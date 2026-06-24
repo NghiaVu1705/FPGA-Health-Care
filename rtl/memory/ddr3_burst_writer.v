@@ -1,9 +1,40 @@
-// ddr3_burst_writer.v - Đóng gói luồng 8 bit thành các lần ghi DDR3 256 bit của Gowin.
+// =============================================================================
+// ddr3_burst_writer.v — DDR3 Burst Write Engine (Gowin DDR3MI native interface)
+// =============================================================================
 //
-// Cổng native DDR3MI của Gowin để lộ dữ liệu ghi 256 bit. Khối này nhận
-// một luồng byte, phát ra một nhịp lệnh/dữ liệu cho mỗi 32 byte, và dùng mask ở
-// nhịp dở dang cuối cùng. CMD_WRITE mặc định là 3'b000, khớp với quy ước wrapper
-// bộ đệm khung video Gowin hiện có trong dự án này.
+// Purpose:
+//   Converts a byte-wide input stream into aligned 256-bit write bursts for the
+//   Gowin DDR3 Memory Interface (DDR3MI).  Every 32 stream bytes are packed into
+//   one DDR beat.  The final (possibly partial) beat uses the byte-mask so no
+//   garbage is written past the payload end.
+//
+// Key Parameters:
+//   CMD_WRITE = 3'b000 — DDR3MI write-command opcode.  Set to match the
+//                         Gowin video-frame-buffer wrapper convention in this
+//                         project (burst-length 8, 256-bit data width).
+//
+// Interface:
+//   - Stream side:  start, base_addr[28:0], byte_count[31:0],
+//                   stream_data[7:0], stream_valid, stream_ready
+//   - DDR3 side:    ddr_cmd[2:0], ddr_cmd_en, ddr_cmd_ready,
+//                   ddr_addr[28:0], ddr_wr_data[255:0], ddr_wr_data_en,
+//                   ddr_wr_data_end, ddr_wr_data_rdy, ddr_wr_data_mask[31:0]
+//
+// FSM (2-bit, 4 states):
+//   ST_IDLE  — Wait for start pulse; latch base_addr and byte_count.
+//   ST_FILL  — Accumulate stream bytes into the 256-bit word_buf shifter.
+//              Transition to ST_ISSUE when word_buf is full (32 bytes) or
+//              the final byte has been received.
+//   ST_ISSUE — Present one CMD+DATA beat to the DDR3 controller.
+//              Word address increments by 32 (256 bits = 32 bytes) per beat.
+//              byte-mask is computed from send_count for the last beat.
+//   ST_DONE  — Assert done for one cycle, then return to ST_IDLE.
+//
+// Timing / Throughput:
+//   - 1 DDR beat issued every 32 stream bytes accepted.
+//   - Back-pressure: stream_ready is only asserted in ST_FILL; the stream
+//     source must respect it.
+// =============================================================================
 module ddr3_burst_writer #(
     parameter CMD_WRITE = 3'b000
 )(
@@ -32,11 +63,12 @@ module ddr3_burst_writer #(
     output reg [31:0]  ddr_wr_data_mask
 );
 
+// ---- FSM state encoding ---------------------------------------------------
 localparam [1:0]
-    ST_IDLE  = 2'd0,
-    ST_FILL  = 2'd1,
-    ST_ISSUE = 2'd2,
-    ST_DONE  = 2'd3;
+    ST_IDLE  = 2'd0,   // Waiting for start
+    ST_FILL  = 2'd1,   // Accumulating bytes into word_buf
+    ST_ISSUE = 2'd2,   // Issuing one DDR3 write command + 256-bit data beat
+    ST_DONE  = 2'd3;   // Completion handshake (one cycle)
 
 reg [1:0] state;
 reg [255:0] word_buf;
@@ -85,7 +117,10 @@ always @(posedge sys_clk or negedge rst_n) begin
         ddr_wr_data_en  <= 1'b0;
         ddr_wr_data_end <= 1'b0;
 
+        // ---- Main FSM -------------------------------------------------------
         case (state)
+            // IDLE: wait for start pulse — latch address, byte_count, reset
+            // word_buf and counters.  Zero-byte payloads skip directly to DONE.
             ST_IDLE: begin
                 busy <= 1'b0;
                 if (start) begin
@@ -102,6 +137,9 @@ always @(posedge sys_clk or negedge rst_n) begin
                 end
             end
 
+            // FILL: shift each accepted byte into word_buf[255:0].
+            // When 32 bytes are collected (or the last byte arrives), latch
+            // send_count and move to ST_ISSUE.
             ST_FILL: begin
                 if (take_byte) begin
                     word_buf[(fill_count*8)+:8] <= stream_data;
@@ -115,6 +153,9 @@ always @(posedge sys_clk or negedge rst_n) begin
                 end
             end
 
+            // ISSUE: wait for DDR3 controller ready (both cmd and data lanes),
+            // then assert cmd+data for one cycle.  Increment address by 32.
+            // If more bytes remain, return to ST_FILL.
             ST_ISSUE: begin
                 if (issue_beat) begin
                     ddr_cmd          <= CMD_WRITE;

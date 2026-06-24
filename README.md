@@ -78,7 +78,7 @@ Resource Usage (top_shared_ai, device GW5AST-LV138PG484AC1/I0):
   I/O:        31%  (91 / 297)
 
 Timing:  0 setup violations, 0 hold violations
-Coverage: 44/44 tests PASS, 100% functional (136/136 bins), ≥90% line coverage
+Coverage: 44/44 tests PASS, 100% functional (136/136 bins), 95.0% line coverage
 ```
 
 ---
@@ -91,10 +91,10 @@ HealthCare_System/
 │   ├── top/                      # Top-level designs
 │   │   ├── top_shared_ai.v       # ★ MAIN TOP (Final build target)
 │   │   ├── top.v                 # Alternative top (parameterized)
-│   │   └── top_full_arch.v       # Full architecture (3-lane, study only)
+│   │   └── top_full_arch.v       # Full architecture (3-lane, STUDY-ONLY — NOT Final build target; exercised by full_instance simulation test only)
 │   ├── system/                   # System integration
-│   │   ├── biomed_shared_ai_system.v   # Shared-AI core (1-lane time-mux)
-│   │   └── biomed_full_system.v        # Full 3-lane wrapper
+│   │   ├── biomed_shared_ai_system.v   # Shared-AI core (1-lane time-mux) — FINAL build target
+│   │   └── biomed_full_system.v        # Full 3-lane wrapper (STUDY-ONLY — NOT Final build target)
 │   ├── healthcare_core/
 │   │   ├── stft/                 # STFT pipeline
 │   │   │   ├── stft_top.v        # STFT orchestrator
@@ -162,6 +162,8 @@ HealthCare_System/
 │   └── Makefile                  # Unified test runner
 ├── docs/                         # Documentation
 │   ├── Spec.md                   # Module catalog & specifications
+│   ├── REPRODUCE.md              # Reproducibility guide (verification)
+│   ├── Performance.md            # (see Spec.md §12 for estimated performance)
 │   ├── Block_Diagram.md          # Block diagrams (Mermaid + ASCII)
 │   ├── software.md               # ML improvement roadmap
 │   └── HealthCare.drawio         # Draw.io diagrams
@@ -205,6 +207,9 @@ make DUT=threshold_proc SIM=icarus
 
 # Run full regression (all 44 tests)
 make regression SIM=icarus WAVES=0
+
+# Reproduce all headline numbers (one command)
+bash verification/scripts/reproduce_report.sh
 
 # Run with Verilator + code coverage
 make coverage_code
@@ -301,9 +306,9 @@ CDC crossings: `cdc_bus_handshake` (decision bundle 9-bit) + `sync_2ff` (status 
 | **Designs Under Test** | 29 |
 | **Tests** | 44 |
 | **Pass Rate** | 100% (44/44) |
-| **Functional Coverage** | 100% (137/137 coverage bins) |
-| **Line Coverage (Verilator)** | ≥ 90% (core RTL) |
-| **SVA Assertions** | 4 modules (FSM, decision, prefetcher) |
+| **Functional Coverage** | 100% (136/136 coverage bins) |
+| **Line Coverage (Verilator)** | 95.0% (core RTL) |
+| **SVA Assertions** | 9 modules (FSM, decision, prefetcher, stft, cnn, uart, i2c, threshold) |
 | **Multi-Seed Testing** | 10 seeds × 4 DUTs (constrained-random) |
 | **Simulators** | Icarus Verilog + Verilator |
 

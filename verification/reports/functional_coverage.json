@@ -292,7 +292,7 @@
       "covered": true,
       "description": "Valid EMG UART frame accepted",
       "dut": "uart_top",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "uart.valid_frame",
       "owner": "tests.unit.test_uart_top"
     },
@@ -300,7 +300,7 @@
       "covered": true,
       "description": "Bad checksum frame rejected",
       "dut": "uart_top",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "uart.bad_checksum",
       "owner": "tests.unit.test_uart_top"
     },
@@ -308,7 +308,7 @@
       "covered": true,
       "description": "Garbage bytes before header are ignored",
       "dut": "uart_top",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "uart.resync_garbage",
       "owner": "tests.unit.test_uart_top"
     },
@@ -316,7 +316,7 @@
       "covered": true,
       "description": "Back-to-back UART frames",
       "dut": "uart_top",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "uart.back_to_back",
       "owner": "tests.unit.test_uart_top"
     },
@@ -324,7 +324,7 @@
       "covered": true,
       "description": "Debug TX ready/busy handshake",
       "dut": "uart_top",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "uart.debug_ready_busy",
       "owner": "tests.unit.test_uart_top"
     },
@@ -388,7 +388,7 @@
       "covered": true,
       "description": "I2C reset default vitals",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.reset_defaults",
       "owner": "tests.unit.test_i2c_slave"
     },
@@ -396,7 +396,7 @@
       "covered": true,
       "description": "Write SpO2 register 0x00",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.write_spo2",
       "owner": "tests.unit.test_i2c_slave"
     },
@@ -404,7 +404,7 @@
       "covered": true,
       "description": "Write temperature register 0x01",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.write_temp",
       "owner": "tests.unit.test_i2c_slave"
     },
@@ -412,7 +412,7 @@
       "covered": true,
       "description": "Invalid I2C address ignored",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.invalid_address",
       "owner": "tests.unit.test_i2c_slave"
     },
@@ -420,7 +420,7 @@
       "covered": true,
       "description": "Invalid I2C register ignored",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.invalid_register",
       "owner": "tests.unit.test_i2c_slave"
     },
@@ -428,7 +428,7 @@
       "covered": true,
       "description": "Repeated start/stop recovery",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.repeated_start_stop",
       "owner": "tests.unit.test_i2c_slave"
     },
@@ -436,7 +436,7 @@
       "covered": true,
       "description": "Slave holds ACK (SDA low) through the full 9th SCL pulse so a real master reads ACK",
       "dut": "i2c_slave",
-      "hit_count": 1,
+      "hit_count": 2,
       "id": "i2c.ack_held_9th_clock",
       "owner": "tests.unit.test_i2c_slave"
     },

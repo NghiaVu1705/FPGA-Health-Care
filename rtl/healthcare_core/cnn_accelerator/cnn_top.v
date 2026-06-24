@@ -1,8 +1,62 @@
-// cnn_top.v ↔ cnn_top.py
-// Bộ điều phối suy luận CNN. Nạp trọng số INT8 từ BSRAM khi khởi động,
-// sau đó chạy toàn bộ pipeline trên mỗi spectrogram 32x32.
-// LƯU Ý: default NUM_CLASSES=3 cho các top cũ (top.v, biomed_full_system.v).
-//   shared-AI (biomed_shared_ai_system.v) override NUM_CLASSES=6.
+// =============================================================================
+// cnn_top.v — Tiny CNN Inference Orchestrator (INT8 Quantized)
+// =============================================================================
+//
+// Purpose:
+//   Loads per-channel INT8 weights from a BSRAM cache at startup, then runs the
+//   full 6-layer CNN forward pass on each incoming 32×32 UINT8 spectrogram:
+//     Block1: DW3×3(1ch) → ReLU → PW1×1(1→8)  → ReLU → MaxPool(→16×16)
+//     Block2: DW3×3(8ch) → ReLU → PW1×1(8→16) → ReLU → MaxPool(→8×8)
+//     GAP (Global MaxPool) → FC(16→NUM_CLASSES) → argmax
+//   All data paths are INT8 weights / INT16 activations / INT32 accumulators
+//   with per-layer right-shift truncation and saturate-to-±127.
+//
+// Key Parameters:
+//   NUM_CLASSES = 3  (default for top.v / biomed_full_system.v)
+//              = 6  (override in biomed_shared_ai_system.v for shared-AI top)
+//   CLASS_BITS   = 2  (for NUM_CLASSES ≤ 4) or 3 (for NUM_CLASSES = 6)
+//
+// Weight BSRAM layout (512×8, 1-cycle registered read):
+//   [  0 :   8]  dw1_w[9]      = 9 B
+//   [ 16 :  23]  pw1_w[8]      = 8 B
+//   [ 24 :  95]  dw2_w[72]     = 72 B
+//   [ 96 : 223]  pw2_w[128]    = 128 B
+//   [224 : ...]  fc_w[NC*16]   = NC*16 B
+//   bias section (4 B each × 33 + NC biases)
+//   shift section (5 × 5-bit shift values)
+//
+// Top-level FSM (3-bit, 5 states):
+//   ST_LOAD  — Sequentially read BSRAM, decode weights/biases/shifts into
+//              local register arrays.  BSRAM latency = 2 cycles (addr register
+//              + data register), so bsram_data at cycle N corresponds to
+//              address N−2.
+//   ST_READY — Wait for spec_start signal from the STFT pipeline.
+//   ST_SPEC  — Stream the 32×32 (=1024) spectrogram bytes into spec_buf[1023:0].
+//   ST_INFER — Execute the 6-stage forward pass (stage 0→6).  The first 1024
+//              cycles feed spec_buf into DW1; subsequent stages are
+//              self-timed via valid/ready handshakes.
+//   ST_DONE  — Latch class_out, assert class_valid, return to ST_READY.
+//
+// Infer sub-stage sequencer:
+//   Stage 0: feed spec_buf → DW1
+//   Stage 1: DW1 → ReLU → PW1 → ReLU → MaxPool1  (Block 1)
+//   Stage 2: Block 2 DW+PW+MaxPool
+//   Stage 3: GAP + FC → argmax
+//   infer_done is asserted when fc_layer produces fc_lv.
+//
+// Sub-modules instantiated:
+//   conv2d_engine    (×4: u_dw1, u_pw1, u_dw2, u_pw2)
+//   relu_unit        (×25: per-output-channel ReLU + saturation)
+//   maxpool_unit     (×2: u_mp1, u_mp2)
+//   global_maxpool_unit (×1: u_gap)
+//   fc_layer         (×1: u_fc)
+//
+// Timing:
+//   - Weight loading: ~300 B ≈ 600 cycles (2-cycle BSRAM latency)
+//   - Spectrogram ingestion: 1024 cycles
+//   - Inference latency: ~8000 cycles (pipeline-dominated)
+//   - Total per-inference: ≈ 10k cycles = 200 µs @ 50 MHz
+// =============================================================================
 module cnn_top #(
     parameter NUM_CLASSES = 3,
     parameter CLASS_BITS = (NUM_CLASSES <= 2) ? 1 : $clog2(NUM_CLASSES)
@@ -47,7 +101,7 @@ localparam integer OFF_SHIFT = OFF_BIAS + (FIXED_BIAS_COUNT + NUM_CLASSES) * 4;
 // phải đạt OFF_SHIFT+6 cho byte cuối (shift_fc) vì bsram_prev=load_addr-2.
 localparam integer LOAD_LAST = OFF_SHIFT + 5;
 
-// ── Máy trạng thái (FSM) mức trên cùng ───────────────────────────────────────
+// ── Top-level FSM: LOAD → READY → SPEC → INFER → DONE ────────────────────
 localparam [2:0]
     ST_LOAD   = 3'd0,
     ST_READY  = 3'd1,
@@ -369,7 +423,7 @@ always @(posedge sys_clk or negedge rst_n) begin
     end
 end
 
-// ── FSM con cho suy luận ─────────────────────────────────────────────────────
+// ── Inference sub-FSM: 4-bit stage counter, self-timed pipeline ───────────
 always @(posedge sys_clk or negedge rst_n) begin
     if (!rst_n) begin
         infer_done <= 1'b0;

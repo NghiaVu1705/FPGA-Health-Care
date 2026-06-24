@@ -44,11 +44,11 @@
 | PASS | `cnn.first_byte_start` | `cnn_top` | `tests.subsystem.test_cnn_top` | First byte spec_start behavior | 2 |
 | PASS | `cnn.valid_gap` | `cnn_top` | `tests.subsystem.test_cnn_top` | Input valid gap tolerance | 2 |
 | PASS | `cnn.numpy_match` | `cnn_top` | `tests.subsystem.test_cnn_top` | RTL class equals numpy Tiny CNN | 2 |
-| PASS | `uart.valid_frame` | `uart_top` | `tests.unit.test_uart_top` | Valid EMG UART frame accepted | 1 |
-| PASS | `uart.bad_checksum` | `uart_top` | `tests.unit.test_uart_top` | Bad checksum frame rejected | 1 |
-| PASS | `uart.resync_garbage` | `uart_top` | `tests.unit.test_uart_top` | Garbage bytes before header are ignored | 1 |
-| PASS | `uart.back_to_back` | `uart_top` | `tests.unit.test_uart_top` | Back-to-back UART frames | 1 |
-| PASS | `uart.debug_ready_busy` | `uart_top` | `tests.unit.test_uart_top` | Debug TX ready/busy handshake | 1 |
+| PASS | `uart.valid_frame` | `uart_top` | `tests.unit.test_uart_top` | Valid EMG UART frame accepted | 2 |
+| PASS | `uart.bad_checksum` | `uart_top` | `tests.unit.test_uart_top` | Bad checksum frame rejected | 2 |
+| PASS | `uart.resync_garbage` | `uart_top` | `tests.unit.test_uart_top` | Garbage bytes before header are ignored | 2 |
+| PASS | `uart.back_to_back` | `uart_top` | `tests.unit.test_uart_top` | Back-to-back UART frames | 2 |
+| PASS | `uart.debug_ready_busy` | `uart_top` | `tests.unit.test_uart_top` | Debug TX ready/busy handshake | 2 |
 | PASS | `spi.eeg_channel` | `spi_slave` | `tests.unit.test_spi_slave` | SPI EEG channel decode | 2 |
 | PASS | `spi.ecg_channel` | `spi_slave` | `tests.unit.test_spi_slave` | SPI ECG channel decode | 2 |
 | PASS | `spi.adc_min` | `spi_slave` | `tests.unit.test_spi_slave` | ADC minimum sample decode | 2 |
@@ -56,13 +56,13 @@
 | PASS | `spi.adc_max` | `spi_slave` | `tests.unit.test_spi_slave` | ADC maximum sample decode | 2 |
 | PASS | `spi.cs_abort` | `spi_slave` | `tests.unit.test_spi_slave` | CS abort/recovery | 2 |
 | PASS | `spi.back_to_back` | `spi_slave` | `tests.unit.test_spi_slave` | Back-to-back SPI frames | 2 |
-| PASS | `i2c.reset_defaults` | `i2c_slave` | `tests.unit.test_i2c_slave` | I2C reset default vitals | 1 |
-| PASS | `i2c.write_spo2` | `i2c_slave` | `tests.unit.test_i2c_slave` | Write SpO2 register 0x00 | 1 |
-| PASS | `i2c.write_temp` | `i2c_slave` | `tests.unit.test_i2c_slave` | Write temperature register 0x01 | 1 |
-| PASS | `i2c.invalid_address` | `i2c_slave` | `tests.unit.test_i2c_slave` | Invalid I2C address ignored | 1 |
-| PASS | `i2c.invalid_register` | `i2c_slave` | `tests.unit.test_i2c_slave` | Invalid I2C register ignored | 1 |
-| PASS | `i2c.repeated_start_stop` | `i2c_slave` | `tests.unit.test_i2c_slave` | Repeated start/stop recovery | 1 |
-| PASS | `i2c.ack_held_9th_clock` | `i2c_slave` | `tests.unit.test_i2c_slave` | Slave holds ACK (SDA low) through the full 9th SCL pulse so a real master reads ACK | 1 |
+| PASS | `i2c.reset_defaults` | `i2c_slave` | `tests.unit.test_i2c_slave` | I2C reset default vitals | 2 |
+| PASS | `i2c.write_spo2` | `i2c_slave` | `tests.unit.test_i2c_slave` | Write SpO2 register 0x00 | 2 |
+| PASS | `i2c.write_temp` | `i2c_slave` | `tests.unit.test_i2c_slave` | Write temperature register 0x01 | 2 |
+| PASS | `i2c.invalid_address` | `i2c_slave` | `tests.unit.test_i2c_slave` | Invalid I2C address ignored | 2 |
+| PASS | `i2c.invalid_register` | `i2c_slave` | `tests.unit.test_i2c_slave` | Invalid I2C register ignored | 2 |
+| PASS | `i2c.repeated_start_stop` | `i2c_slave` | `tests.unit.test_i2c_slave` | Repeated start/stop recovery | 2 |
+| PASS | `i2c.ack_held_9th_clock` | `i2c_slave` | `tests.unit.test_i2c_slave` | Slave holds ACK (SDA low) through the full 9th SCL pulse so a real master reads ACK | 2 |
 | PASS | `display.vga_de` | `vga_timing` | `tests.unit.test_vga_timing` | VGA active display enable region | 1 |
 | PASS | `display.vga_hs_vs` | `vga_timing` | `tests.unit.test_vga_timing` | VGA sync pulse behavior | 1 |
 | PASS | `display.wave_eeg` | `waveform_display` | `tests.unit.test_waveform_display` | EEG waveform color region | 2 |

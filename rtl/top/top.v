@@ -1,5 +1,42 @@
-// top.v - Top tích hợp AI y sinh + HDMI/DVI cho Tang Mega 138K.
-// Lớp vỏ hướng nhà cung cấp nằm trong gowin_fpga/. RTL trung lập công nghệ nằm trong ../rtl/.
+// =============================================================================
+// top.v — FPGA Top-Level Wrapper (Tang Mega 138K / GW5AST-LV138)
+// =============================================================================
+//
+// Purpose:
+//   Top-level FPGA design wrapping sensor ingress (UART/SPI/I²C), STFT + CNN
+//   AI lanes, threshold/vitals processing, decision fusion, waveform display,
+//   OSD overlay, and DVI/HDMI output.  Designed for Sipeed Tang Mega 138K
+//   (Gowin GW5AST-LV138PG484AC1/I0).
+//
+// Parameters:
+//   ENABLE_FULL_AI_LANES = 0   — 1 = instantiate 3 independent STFT+CNN lanes
+//                                     (EEG+ECG+EMG).  Exceeds GW5AST-138B DFF
+//                                     capacity; kept for simulation/study only.
+//                                0 = Lite mode: only sensor+display+thresholds.
+//   ENABLE_EEG_AI_LANE   = 0   — 1 = instantiate one EEG STFT+CNN lane (with
+//                                     its own BSRAM weight ROM).  Default 0 for
+//                                     FPGA bring-up.
+//
+// Clock domains (generated on-chip via Gowin PLLs from 50 MHz input):
+//   sys_clk    = 50 MHz     — Core logic, sensors, STFT, CNN, DDR3 ctrl
+//   pixel_clk  = 73.333 MHz — VGA timing, waveform, OSD, text renderer
+//   serial_clk = 366.667 MHz — TMDS/DVI serializer (5× pixel_clk)
+//
+// Key sub-blocks:
+//   1. PLL + Reset: gowin_pll_sys, TMDS_PLL, reset_sync (×2 domains)
+//   2. Sensor ingress: uart_top (EMG), spi_slave (EEG/ECG), i2c_slave (SpO₂/Temp)
+//   3. Input FIFOs: sync_fifo (×3, 2048×16) to decouple sensor rates
+//   4. STFT+CNN (generate): conditionally instantiated per parameter
+//   5. Threshold: threshold_proc (SpO₂/Temp severity classes)
+//   6. Decision: decision_layer (5-source majority-window fusion)
+//   7. CDC: status bus transfer (sys_clk → pixel_clk via 2-FF chain)
+//   8. Display: vga_timing, waveform_display, osd_overlay, DVI_TX_Top
+//   9. Debug UART TX: serialises status packet (4-byte) on status change
+//
+// Note: DDR3 pins are tied inactive — this top variant does not use DDR3.
+//       The final build target is top_shared_ai, which includes DDR3 controller
+//       and weight-boot infrastructure.
+// =============================================================================
 module top #(
     // Nhân bản đầy đủ STFT+CNN 3 kênh hiện vượt quá dung lượng DFF của GW5AST-138B.
     // Giữ một làn AI cho việc bring-up FPGA; ECG/EMG vẫn cấp cho
@@ -55,6 +92,10 @@ wire pll_sys_lock;
 wire pll_hdmi_lock;
 wire pll_lock = pll_sys_lock & pll_hdmi_lock;
 
+// =========================================================================
+// I. PLL + Reset generation (sys_clk, pixel_clk, serial_clk)
+// =========================================================================
+
 gowin_pll_sys u_pll_sys (
     .clkout0(sys_clk),
     .lock   (pll_sys_lock),
@@ -84,9 +125,9 @@ reset_sync u_rst_pix (
     .rst_sync_n (pixel_rst_n)
 );
 
-// ---------------------------------------------------------------------------
-// Thu nhận tín hiệu cảm biến
-// ---------------------------------------------------------------------------
+// =========================================================================
+// II. Sensor ingress (UART EMG, SPI EEG/ECG, I²C SpO₂/Temp)
+// =========================================================================
 wire [15:0] emg_sample;
 wire        emg_valid;
 wire [15:0] emg_sample_uart;
@@ -140,9 +181,9 @@ i2c_slave #(.I2C_ADDR(7'h48)) u_i2c (
     .data_updated(vitals_updated)
 );
 
-// ---------------------------------------------------------------------------
-// Các FIFO đầu vào
-// ---------------------------------------------------------------------------
+// =========================================================================
+// III. Input FIFOs (decouple sensor rates from STFT/CNN)
+// =========================================================================
 wire [15:0] eeg_sample;
 wire [15:0] ecg_sample_w;
 wire        eeg_valid;
@@ -192,9 +233,9 @@ sync_fifo u_fifo_emg (
     .Full(emg_fifo_full)
 );
 
-// ---------------------------------------------------------------------------
-// Các ROM và pipeline của STFT
-// ---------------------------------------------------------------------------
+// =========================================================================
+// IV. STFT pipeline + ROM (conditional, per generate parameters)
+// =========================================================================
 wire [5:0]  hamming_addr_eeg, hamming_addr_ecg, hamming_addr_emg;
 wire [7:0]  hamming_data_eeg, hamming_data_ecg, hamming_data_emg;
 wire [4:0]  twiddle_addr_eeg, twiddle_addr_ecg, twiddle_addr_emg;
@@ -331,9 +372,9 @@ wire spec_eeg_start = spec_eeg_valid & ~spec_eeg_valid_d;
 wire spec_ecg_start = spec_ecg_valid & ~spec_ecg_valid_d;
 wire spec_emg_start = spec_emg_valid & ~spec_emg_valid_d;
 
-// ---------------------------------------------------------------------------
-// Các bộ tăng tốc CNN
-// ---------------------------------------------------------------------------
+// =========================================================================
+// V. CNN accelerators (conditional, per generate parameters)
+// =========================================================================
 wire [8:0] bsram_addr_eeg, bsram_addr_ecg, bsram_addr_emg;
 wire [7:0] bsram_data_eeg, bsram_data_ecg, bsram_data_emg;
 
@@ -418,9 +459,9 @@ generate
     end
 endgenerate
 
-// ---------------------------------------------------------------------------
-// Ngưỡng chỉ số sinh tồn và hợp nhất quyết định
-// ---------------------------------------------------------------------------
+// =========================================================================
+// VI. Vitals threshold + Decision fusion
+// =========================================================================
 (* syn_keep = 1 *) wire [1:0] spo2_class;
 (* syn_keep = 1 *) wire [1:0] temp_class;
 
@@ -451,9 +492,10 @@ decision_layer u_decision (
     .confidence       (confidence)
 );
 
-// ---------------------------------------------------------------------------
-// Hiển thị và đầu ra DVI
-// ---------------------------------------------------------------------------
+// =========================================================================
+// VIII. Display pipeline (VGA timing → waveform → OSD → DVI_TX)
+//   pixel_clk domain (73.333 MHz), with 2-FF sync chain delay matching
+// =========================================================================
 wire [11:0] hcount;
 wire [11:0] vcount;
 wire        hs;
@@ -496,6 +538,11 @@ waveform_display u_wave (
     .pixel_out  (wave_pixel)
 );
 
+// =========================================================================
+// VII. Status bus + Debug UART TX (4-byte packet on state change)
+//   - captures decision bundle in sys_clk domain
+//   - serialises 0x55 + class/sensors/conf + spo2 + temp over UART
+// =========================================================================
 reg [24:0] status_bus_sys;
 reg        status_toggle_sys;
 
