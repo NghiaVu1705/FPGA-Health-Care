@@ -96,11 +96,32 @@ run_test: preflight
 	@bash -o pipefail -c '$(MAKE) --no-print-directory sim DUT=$(DUT) SIM=$(SIM) SIM_BUILD=$(BUILD_DIR) COCOTB_RESULTS_FILE=$(COCOTB_RESULTS_FILE) 2>&1 | tee $(LOG_DIR)/$(DUT)_$(SIM).log'
 
 regression: preflight
-	@set -e; \
+	@failed=""; \
 	for dut in $(DUTS); do \
 		printf '\n==== Running DUT=%s SIM=$(SIM) ====\n' "$$dut"; \
-		$(MAKE) --no-print-directory run_test DUT=$$dut SIM=$(SIM) WAVES=$(WAVES); \
-	done
+		if $(MAKE) --no-print-directory run_test DUT=$$dut SIM=$(SIM) WAVES=$(WAVES); then \
+			printf '  => PASS\n'; \
+		else \
+			printf '  => FAIL\n'; \
+			failed="$$failed $$dut"; \
+		fi; \
+	done; \
+	printf '\n========================================\n'; \
+	printf '        REGRESSION SUMMARY\n'; \
+	printf '========================================\n'; \
+	total=0; pass=0; fail=0; \
+	for dut in $(DUTS); do \
+		total=$$((total + 1)); \
+		case " $$failed " in *" $$dut "*) fail=$$((fail + 1)); printf '  FAIL  %s\n' "$$dut";; \
+		*) pass=$$((pass + 1)); printf '  PASS  %s\n' "$$dut";; esac; \
+	done; \
+	printf '----------------------------------------\n'; \
+	printf '  TOTAL: %d  PASS: %d  FAIL: %d\n' "$$total" "$$pass" "$$fail"; \
+	printf '========================================\n'; \
+	if [ -n "$$failed" ]; then \
+		printf '\nFAILING DUTs: %s\n' "$$failed"; \
+		exit 1; \
+	fi
 
 coverage: regression coverage_merge
 

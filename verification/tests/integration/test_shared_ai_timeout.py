@@ -49,6 +49,7 @@ async def _reset(dut):
     dut.vitals_updated.value = 0
     dut.hamming_rom_data.value = 0
     dut.twiddle_rom_data.value = 0
+    dut.ddr_calib_ok.value = 1
     dut.ddr_cmd_ready.value = 1
     dut.ddr_rd_data.value = 0
     dut.ddr_rd_data_valid.value = 0

@@ -4,7 +4,7 @@
 [![Board](https://img.shields.io/badge/Board-Sipeed_Tang_Mega_138K-green)](https://wiki.sipeed.com/hardware/en/tang/tang-mega-138k/mega-138k-pro.html)
 [![HDL](https://img.shields.io/badge/HDL-Verilog-red)](https://en.wikipedia.org/wiki/Verilog)
 [![SIM](https://img.shields.io/badge/Sim-cocotb_%2B_Icarus_%2B_Verilator-purple)](https://www.cocotb.org/)
-[![Tests](https://img.shields.io/badge/Tests-43%2F43_PASS-brightgreen)](verification/)
+[![Tests](https://img.shields.io/badge/Tests-44%2F44_PASS-brightgreen)](verification/)
 [![Coverage](https://img.shields.io/badge/Coverage-100%25_functional-brightgreen)](verification/reports/)
 [![Timing](https://img.shields.io/badge/Timing-0_setup_%2F_0_hold-brightgreen)](rtl/constraints/)
 [![License](https://img.shields.io/badge/License-Research%2FAcademic-lightgrey)](LICENSE)
@@ -78,7 +78,7 @@ Resource Usage (top_shared_ai, device GW5AST-LV138PG484AC1/I0):
   I/O:        31%  (91 / 297)
 
 Timing:  0 setup violations, 0 hold violations
-Coverage: 43/43 tests PASS, 100% functional (137/137 bins), ≥90% line coverage
+Coverage: 44/44 tests PASS, 100% functional (136/136 bins), ≥90% line coverage
 ```
 
 ---
@@ -203,7 +203,7 @@ pip install -r requirements.txt
 # Run single test
 make DUT=threshold_proc SIM=icarus
 
-# Run full regression (all 43 tests)
+# Run full regression (all 44 tests)
 make regression SIM=icarus WAVES=0
 
 # Run with Verilator + code coverage
@@ -299,8 +299,8 @@ CDC crossings: `cdc_bus_handshake` (decision bundle 9-bit) + `sync_2ff` (status 
 | Metric | Value |
 |--------|-------|
 | **Designs Under Test** | 29 |
-| **Tests** | 43 |
-| **Pass Rate** | 100% (43/43) |
+| **Tests** | 44 |
+| **Pass Rate** | 100% (44/44) |
 | **Functional Coverage** | 100% (137/137 coverage bins) |
 | **Line Coverage (Verilator)** | ≥ 90% (core RTL) |
 | **SVA Assertions** | 4 modules (FSM, decision, prefetcher) |

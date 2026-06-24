@@ -393,12 +393,6 @@
       "owner": "tests.unit.test_osd_overlay"
     },
     {
-      "id": "display.osd_icon_content_REMOVED",
-      "dut": "osd_overlay",
-      "description": "[REMOVED Phase 3] OSD status icon pixel follows the icon ROM bitmap content — icon layer trimmed to reduce CLS",
-      "owner": "tests.unit.test_osd_overlay"
-    },
-    {
       "id": "display.text_cell_on_off",
       "dut": "text_renderer",
       "description": "Text renderer cell on/off pixels",

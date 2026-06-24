@@ -33,6 +33,7 @@ async def _reset(dut):
         getattr(dut, s).value = 0
     dut.spo2_raw.value = 98
     dut.temp_raw.value = 72
+    dut.ddr_calib_ok.value = 1
     dut.ddr_cmd_ready.value = 1
     for _ in range(8):
         await RisingEdge(dut.sys_clk)
