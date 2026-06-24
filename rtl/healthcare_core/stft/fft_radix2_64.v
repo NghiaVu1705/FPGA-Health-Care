@@ -223,7 +223,9 @@ always @(posedge sys_clk) begin : fft_core
                     end
                 end
 
+                // verilator coverage_off
                 default: ; // hold state — bfly_phase is always driven to valid values (0..4)
+                // verilator coverage_on
             endcase
         end
 

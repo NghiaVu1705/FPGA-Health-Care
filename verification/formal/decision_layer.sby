@@ -1,0 +1,22 @@
+# SymbiYosys bounded model check for decision_layer (safety-critical decision logic).
+# Prepared, requires sby (oss-cad-suite) to run.
+# Run: sby -f verification/formal/decision_layer.sby
+
+[tasks]
+prove_decision
+
+[options]
+prove_decision:
+mode bmc
+depth 20
+
+[engines]
+prove_decision: smtbmc
+
+[script]
+read -formal -sv2k verification/formal/decision_layer_formal.sv
+prep -top decision_layer_formal
+chformal -assume -early
+memory -nomap
+opt
+prove -bg -bmc -skip-save

@@ -83,13 +83,13 @@ COV_DUTS ?= threshold_proc decision_layer fft_radix2_64 severity_mapper stft_top
 COV_CODE_DIR := $(REPORT_DIR)/code_coverage
 
 # DUTs carrying SVA bind checkers (sva/<dut>_sva.sv). Verilator-only.
-SVA_DUTS ?= decision_layer weight_boot_loader ddr3_weight_prefetcher shared_ai_system
+SVA_DUTS ?= decision_layer weight_boot_loader ddr3_weight_prefetcher shared_ai_system stft_top cnn_top uart_top i2c_slave threshold_proc
 
 # Random-stability: DUTs with constrained-random stimulus, swept over many seeds.
 SEED_DUTS ?= threshold_proc decision_layer conv2d_engine_direct stft_top cnn_submodules fft_radix2_64
 SEEDS     ?= 1 2 3 4 5 6 7 8 9 10
 
-.PHONY: run_test preflight regression coverage coverage_merge coverage_code assertions regression_seeds clean lint
+.PHONY: run_test preflight regression coverage coverage_merge coverage_code coverage_gate assertions regression_seeds clean lint formal setup
 
 run_test: preflight
 	@rm -f $(FUNCTIONAL_COVERAGE_FILE)
@@ -228,6 +228,48 @@ lint:
 
 clean::
 	rm -rf build/ logs/ waves/ reports/ __pycache__
+
+# ── Coverage gate: fail build if functional < 100% or total line < 95% ──────
+coverage_gate:
+	@python3 $(VERIF_ROOT)/coverage_gate.py
+
+# ── Formal verification harnesses (requires SymbiYosys / oss-cad-suite) ──────
+# Target detects sby absence and skips gracefully (exit 0), printing a
+# clear message.  All .sby files live under verification/formal/ and target
+# bounded model checking of conservative properties for safety-critical
+# small modules.
+FORMAL_DIR := $(VERIF_ROOT)/formal
+
+formal:
+	@if command -v sby >/dev/null 2>&1; then \
+		set -e; \
+		for sbyfile in $(FORMAL_DIR)/*.sby; do \
+			printf '\n==== formal proof: %s ====\n' "$$(basename $$sbyfile)"; \
+			sby -f "$$sbyfile"; \
+		done; \
+		echo "\nAll formal proofs completed."; \
+	else \
+		echo "------------------------------------------------------"; \
+		echo "  SymbiYosys (sby) is not installed.                   "; \
+		echo "  Install oss-cad-suite to run formal proofs:          "; \
+		echo "    https://github.com/YosysHQ/oss-cad-suite-build     "; \
+		echo "  Then re-run: make -C verification formal             "; \
+		echo "------------------------------------------------------"; \
+	fi
+
+# ── Setup: create a fresh virtualenv and install verification requirements ──
+# NB: independent of any pre-existing broken .venv directories.
+setup:
+	@command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 not found"; exit 127; }
+	@if command -v deactivate >/dev/null 2>&1; then deactivate 2>/dev/null || true; fi
+	@VENV_DIR="$${VENV_DIR:-$$(mktemp -d /tmp/healthcare_venv_XXXX)}"; \
+	echo "Creating virtualenv at $$VENV_DIR ..."; \
+	python3 -m venv "$$VENV_DIR"; \
+	. "$$VENV_DIR/bin/activate" && \
+	pip install --upgrade pip setuptools wheel && \
+	pip install -r "$(VERIF_ROOT)/requirements.txt" && \
+	echo "Virtualenv ready at $$VENV_DIR"; \
+	echo "Activate with: source $$VENV_DIR/bin/activate"
 
 # Include cocotb makefiles
 COCOTB_MAKEFILES := $(shell cocotb-config --makefiles 2>/dev/null)

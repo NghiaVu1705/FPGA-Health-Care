@@ -1,0 +1,22 @@
+# SymbiYosys bounded model check for crc32 (combinational CRC-32 calculator).
+# Prerequisites: sby (oss-cad-suite), yosys.
+# Run: sby -f verification/formal/crc32.sby
+
+[tasks]
+prove_crc32
+
+[options]
+prove_crc32:
+mode bmc
+depth 32
+
+[engines]
+prove_crc32: smtbmc
+
+[script]
+read -formal -sv2k verification/formal/crc32_formal.sv
+prep -top crc32_formal
+chformal -assume -early
+memory -nomap
+opt
+prove -bg -bmc -skip-save
