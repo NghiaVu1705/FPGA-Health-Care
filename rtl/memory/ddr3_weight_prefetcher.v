@@ -82,12 +82,19 @@ always @(posedge sys_clk or negedge rst_n) begin
             end
 
             ST_ISSUE: begin
+                // Watchdog: nếu DDR không bao giờ nhả cmd_ready (vd: chưa calib),
+                // bỏ cuộc thay vì treo vĩnh viễn ở đây. Trước đây ST_ISSUE KHÔNG có
+                // timeout -> cmd_ready kẹt thấp làm prefetcher (và lõi AI ở
+                // ST_PREFETCH) deadlock; nay nó báo error để FSM trên xử lý.
+                wait_timer <= wait_timer + 1'b1;
                 if (ddr_cmd_ready) begin
                     ddr_cmd    <= CMD_READ;
                     ddr_cmd_en <= 1'b1;
                     ddr_addr   <= base_addr + {beat_idx, 5'd0};
                     wait_timer <= 16'd0;
                     state      <= ST_WAIT;
+                end else if (wait_timer == 16'hffff) begin
+                    state <= ST_ERROR;
                 end
             end
 
@@ -112,8 +119,9 @@ always @(posedge sys_clk or negedge rst_n) begin
                     if (last_beat) begin
                         state <= ST_DONE;
                     end else begin
-                        beat_idx <= beat_idx + 1'b1;
-                        state    <= ST_ISSUE;
+                        beat_idx   <= beat_idx + 1'b1;
+                        wait_timer <= 16'd0;        // nạp lại watchdog ST_ISSUE cho beat kế
+                        state      <= ST_ISSUE;
                     end
                 end else begin
                     byte_idx <= byte_idx + 1'b1;

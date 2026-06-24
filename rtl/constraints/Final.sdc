@@ -34,8 +34,8 @@ create_generated_clock -name clk_tmds_5x -source [get_ports {clk}] -master_clock
 create_generated_clock -name clk_pixel -source [get_ports {clk}] -master_clock clk -divide_by 15 -multiply_by 22 [get_pins {u_tmds_pll/u_pll/PLL_inst/CLKOUT1}]
 
 # DDR3 domain (gowin_pll_400M -> DDR3MI). Names ours so we can group them.
-# clk_ddr = DDR PLL CLKOUT0 (~400 MHz); clk_ddr_phy = DDR3MI PHY fclkdiv (~100 MHz).
-create_generated_clock -name clk_ddr -source [get_ports {clk}] -master_clock clk -divide_by 1 -multiply_by 8 [get_pins {u_ddr_pll/u_pll/PLL_inst/CLKOUT0}]
+# clk_ddr = DDR PLL CLKOUT2 (~400 MHz); clk_ddr_phy = DDR3MI PHY fclkdiv (~100 MHz).
+create_generated_clock -name clk_ddr -source [get_ports {clk}] -master_clock clk -divide_by 1 -multiply_by 8 [get_pins {u_ddr_pll/u_pll/PLL_inst/CLKOUT2}]
 create_generated_clock -name clk_ddr_phy -source [get_ports {clk}] -master_clock clk -divide_by 1 -multiply_by 2 [get_pins {u_ddr3/gw3_top/u_ddr_phy_top/fclkdiv/CLKOUT}]
 
 # Asynchronous clock groups. Each clock is its own group => mutually async.

@@ -41,6 +41,7 @@ async def _reset(dut):
     dut.spo2_raw.value = 98
     dut.temp_raw.value = 37
     dut.vitals_updated.value = 0
+    dut.ddr_calib_ok.value = 1   # bình thường: DDR calib OK -> prefetch trọng số thật
     dut.hamming_rom_data.value = 0
     dut.twiddle_rom_data.value = 0
     dut.ddr_cmd_ready.value = 1
@@ -162,3 +163,29 @@ async def test_shared_ai_prefetches_weights_and_runs_one_eeg_slot(dut):
     assert dut.triggered_sensors.value.is_resolvable
     assert dut.confidence.value.is_resolvable
     cover("shared_ai.decision_update", final_class=int(dut.final_class.value))
+
+
+@cocotb.test()
+async def test_fallback_drains_without_ddr_calib(dut):
+    """DDR chưa calib (ddr_calib_ok=0, cmd_ready=0): core BỎ prefetch và vẫn vào
+    ST_COLLECT để RÚT FIFO (giữ waveform replay chạy), không báo prefetch error.
+    Đây là đường chạy trên BO khi DDR không calib (sim mặc định luôn calib=1)."""
+    hamming = _read_hex(HAMMING_HEX)
+    twiddle = _read_hex(TWIDDLE_HEX)
+
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    cocotb.start_soon(_drive_roms(dut, hamming, twiddle))
+    # Cố tình KHÔNG chạy _drive_ddr_reads: mô phỏng DDR không phản hồi.
+    await _reset(dut)
+    dut.ddr_calib_ok.value = 0
+    dut.ddr_cmd_ready.value = 0
+
+    # Core phải tới trạng thái thu mẫu (eeg_ready) mà KHÔNG cần prefetch DDR.
+    await _wait_for(
+        dut,
+        lambda: dut.eeg_ready.value.is_resolvable and int(dut.eeg_ready.value) == 1,
+        4000,
+        "Fallback: core khong vao ST_COLLECT (drain) khi DDR chua calib",
+    )
+    assert int(dut.weight_prefetch_error.value) == 0, \
+        "Fallback bo prefetch nen khong duoc bao loi prefetch"

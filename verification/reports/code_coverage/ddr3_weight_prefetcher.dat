@@ -1,0 +1,23 @@
+# SystemC::Coverage-3
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl101n20tlinepagev_line/ddr3_weight_prefetcherocaseS101-102hddr3_weight_prefetcher' 65568
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl103n17tlinepagev_line/ddr3_weight_prefetcheroelsifS103-106hddr3_weight_prefetcher' 16
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl107n26tbranchpagev_branch/ddr3_weight_prefetcheroifS107-108hddr3_weight_prefetcher' 1
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl107n27tbranchpagev_branch/ddr3_weight_prefetcheroelsehddr3_weight_prefetcher' 65551
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl112n21tlinepagev_line/ddr3_weight_prefetcherocaseS112-115hddr3_weight_prefetcher' 512
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl117n17tbranchpagev_branch/ddr3_weight_prefetcheroifS117-118hddr3_weight_prefetcher' 16
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl117n18tbranchpagev_branch/ddr3_weight_prefetcheroelseS126-127hddr3_weight_prefetcher' 496
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl119n21tbranchpagev_branch/ddr3_weight_prefetcheroifS119-120hddr3_weight_prefetcher' 1
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl119n22tbranchpagev_branch/ddr3_weight_prefetcheroelseS121-124hddr3_weight_prefetcher' 15
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl131n20tlinepagev_line/ddr3_weight_prefetcherocaseS131-134hddr3_weight_prefetcher' 1
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl137n21tlinepagev_line/ddr3_weight_prefetcherocaseS137-140hddr3_weight_prefetcher' 1
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl143n13tlinepagev_line/ddr3_weight_prefetcherocaseS143-145hddr3_weight_prefetcher' 0
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl50n1tlinepagev_line/ddr3_weight_prefetcheroblockS50hddr3_weight_prefetcher' 70578
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl51n5tbranchpagev_branch/ddr3_weight_prefetcheroifS51-65hddr3_weight_prefetcher' 11
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl51n6tbranchpagev_branch/ddr3_weight_prefetcheroelseS66-69,71hddr3_weight_prefetcher' 70567
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl72n20tlinepagev_line/ddr3_weight_prefetcherocaseS72-74hddr3_weight_prefetcher' 4468
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl75n17tbranchpagev_branch/ddr3_weight_prefetcheroifS75-80hddr3_weight_prefetcher' 2
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl75n18tbranchpagev_branch/ddr3_weight_prefetcheroelsehddr3_weight_prefetcher' 4466
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl84n21tlinepagev_line/ddr3_weight_prefetcherocaseS84,89hddr3_weight_prefetcher' 17
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl90n17tlinepagev_line/ddr3_weight_prefetcheroelsifS90-95hddr3_weight_prefetcher' 17
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl96n26tbranchpagev_branch/ddr3_weight_prefetcheroifS96-97hddr3_weight_prefetcher' 0
+C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/ddr3_weight_prefetcher.vl96n27tbranchpagev_branch/ddr3_weight_prefetcheroelsehddr3_weight_prefetcher' 0

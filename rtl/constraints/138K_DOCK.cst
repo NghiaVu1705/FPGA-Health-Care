@@ -37,17 +37,15 @@ IO_PORT "tmds_d_p_0[2]" PULL_MODE=NONE DRIVE=3.5;
 IO_LOC  "tmds_clk_p_0"  G15,G16;
 IO_PORT "tmds_clk_p_0"  PULL_MODE=NONE DRIVE=3.5;
 
-//====== LEDS (disabled - pins conflict with PMOD DVP) ======
-//IO_LOC  "state_led[0]"   T18;  // now cmos_xclk
-//IO_PORT "state_led[0]"   IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
-//IO_LOC  "state_led[1]"   R18;  // now cmos_db[7]
-//IO_PORT "state_led[1]"   IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
-//IO_LOC  "state_led[2]"   R17;  // now cmos_href
-//IO_PORT "state_led[2]"   IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
-//IO_LOC  "state_led[3]"   P16;  // now cmos_pwdn
-//IO_PORT "state_led[3]"   IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
-//IO_LOC  "state_led[4]"   U21;  // now cmos_vsync
-//IO_PORT "state_led[4]"   IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
+//====== DDR DIAG (bring-up) — tái dùng 5 chân LED/PMOD trống (camera không dùng) ======
+// Đo trên bo để xác minh root cause DDR trước khi rework clock-domain.
+// LƯU Ý cực tính LED tuỳ bo (có thể tích cực-thấp); nếu nghi ngờ thì đo bằng scope/LA.
+IO_LOC  "dbg_calib"      T18;
+IO_PORT "dbg_calib"      IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "dbg_sys_hb"     R17;
+IO_PORT "dbg_sys_hb"     IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "dbg_wload_done" P16;
+IO_PORT "dbg_wload_done" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
 
 
 //====== DDR3 ====== 
@@ -190,9 +188,11 @@ IO_PORT "ddr_dqs[1]"    IO_TYPE=SSTL15D PULL_MODE=NONE DRIVE=8 BANK_VCCIO=1.5;
 IO_LOC  "ddr_dqs[0]"    Y3,AA3;
 IO_PORT "ddr_dqs[0]"    IO_TYPE=SSTL15D PULL_MODE=NONE DRIVE=8 BANK_VCCIO=1.5;
 
-// DDR3 and camera capture are disabled in the medical demo renderer.
-// Keep the board pins constrained, but do not constrain removed instances.
-//INS_LOC "u_ddr3/gw3_top/u_ddr_phy_top/u_dll" DDRDLLM_BL;
-//INS_LOC "u_ddr3/gw3_top/u_ddr_phy_top/fclkdiv" LEFTSIDE[4];
-//INS_LOC "Gowin_PLL_m0/u_pll/PLL_inst" PLL_L[0];
-//SET_PARAM "u_ddr3/gw3_top/u_ddr_phy_top/u_dll" CLKIN_SEL=CLKIN5;
+// DDR3 PHY physical constraints — BẮT BUỘC để DDR3 calib + route được (PHY phải dùng
+// tài nguyên clock DDR chuyên dụng thay vì PRIMARY/LW đã đầy 8/8). Khớp reference sipeed
+// TangMega-138K (cam2dvi/138K_DOCK.cst). Tên instance PLL = u_ddr_pll theo top_shared_ai.v
+// (reference dùng Gowin_PLL_m0 vì top của họ đặt tên khác).
+INS_LOC "u_ddr3/gw3_top/u_ddr_phy_top/u_dll" DDRDLLM_BL;
+INS_LOC "u_ddr3/gw3_top/u_ddr_phy_top/fclkdiv" LEFTSIDE[4];
+INS_LOC "u_ddr_pll/u_pll/PLL_inst" PLL_L[0];
+SET_PARAM "u_ddr3/gw3_top/u_ddr_phy_top/u_dll" CLKIN_SEL=CLKIN5;

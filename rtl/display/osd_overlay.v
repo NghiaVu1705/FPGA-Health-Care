@@ -24,6 +24,11 @@ module osd_overlay (
     input  [1:0] class_out,           // 0=Bình thường, 1=Bất thường, 2=Nguy kịch
     input  [4:0] triggered_sensors,   // {EEG[4], ECG[3], EMG[2], SpO₂[1], Temp[0]}
     input  [1:0] confidence,          // 0=THẤP, 1=TRUNG BÌNH, 2=CAO
+    input        ai_ready,            // 1 = nạp trọng số xong (ổn định) -> "AI READY"
+    input        ai_error,            // 1 = lỗi nạp/boot trọng số (ổn định) -> "AI ERROR"
+    input  [2:0] eeg_class,           // lớp CNN per-channel 0..5 (đã hybrid ở top)
+    input  [2:0] ecg_class,
+    input  [2:0] emg_class,
     input  [7:0] spo2_raw,            // UINT8 [0..100]
     input  [7:0] temp_raw,            // UINT8 0.5°C/LSB
 
@@ -70,6 +75,9 @@ localparam [4:0]
     IDX_EEG      = 5'd12,
     IDX_ECG      = 5'd13,
     IDX_EMG      = 5'd14;
+
+// Trạng thái AI hiển thị trên banner (suy ra từ ai_ready/ai_error, đều ổn định)
+localparam [1:0] AI_BOOT = 2'd0, AI_READY = 2'd1, AI_ERR = 2'd2;
 
 function [23:0] palette_rgb;
     input [4:0] idx;
@@ -148,6 +156,10 @@ wire [4:0] class_idx = (class_out == 2'd2) ? IDX_CRITICAL :
 wire [4:0] conf_idx  = (confidence == 2'd2) ? IDX_NORMAL :
                        (confidence == 2'd1) ? IDX_ABNORMAL : IDX_GRAY;
 
+// Trạng thái AI cho banner: ưu tiên lỗi > sẵn sàng > đang boot
+wire [1:0] ai_state     = ai_error ? AI_ERR       : ai_ready ? AI_READY  : AI_BOOT;
+wire [4:0] ai_state_idx = ai_error ? IDX_CRITICAL : ai_ready ? IDX_NORMAL : IDX_GRAY;
+
 wire eeg_trig  = triggered_sensors[4];
 wire ecg_trig  = triggered_sensors[3];
 wire emg_trig  = triggered_sensors[2];
@@ -157,10 +169,38 @@ wire temp_trig = triggered_sensors[0];
 wire spo2_low = (spo2_raw < 8'd95);
 wire temp_err = (temp_raw < 8'd72) || (temp_raw > 8'd75);
 
+// ── Lớp ngưỡng SpO2/Temp ở miền pixel: tái dùng threshold_proc (thuần tổ hợp) ───
+wire [1:0] spo2_cls;
+wire [1:0] temp_cls;
+threshold_proc u_thr_osd (
+    .spo2_raw  (spo2_raw),
+    .temp_raw  (temp_raw),
+    .spo2_class(spo2_cls),
+    .temp_class(temp_cls)
+);
+// Màu thẻ sinh tồn 3 mức (Normal=tối, Abnormal=hổ phách, Critical=đỏ)
+wire [4:0] spo2_card_idx = (spo2_cls==2'd2) ? IDX_CRITICAL : (spo2_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
+wire [4:0] temp_card_idx = (temp_cls==2'd2) ? IDX_CRITICAL : (temp_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
+// Màu CHỮ nhãn lớp EEG/ECG/EMG theo mức nghiêm trọng (mirror map lõi, spec §3.2):
+//   EEG crit=class2, ECG crit=class4, EMG crit=class3; class0 = Normal; còn lại = Abnormal.
+wire [4:0] eeg_cls_idx = (eeg_class==3'd0) ? IDX_NORMAL : (eeg_class==3'd2) ? IDX_CRITICAL : IDX_ABNORMAL;
+wire [4:0] ecg_cls_idx = (ecg_class==3'd0) ? IDX_NORMAL : (ecg_class==3'd4) ? IDX_CRITICAL : IDX_ABNORMAL;
+wire [4:0] emg_cls_idx = (emg_class==3'd0) ? IDX_NORMAL : (emg_class==3'd3) ? IDX_CRITICAL : IDX_ABNORMAL;
+
 wire [8:0]  char_col   = hcount[11:3];   // 1x: 1280/8 = 160 cột (thẻ)
 wire [11:0] char_x     = {char_col, 3'b000};
 wire [7:0]  char_col_b = hcount[11:4];   // 2x: 1280/16 = 80 cột (banner)
 wire [11:0] char_x_b   = {char_col_b, 4'b0000};
+
+// Chọn (kênh, lớp, chỉ-số-ô-trong-zone) dùng CHUNG cho 3 vùng nhãn EEG/ECG/EMG để
+// gọi chan_label_char/class_name8 MỘT lần (1 mux 64-bit thay vì 3) — giảm LUT/CLS,
+// hiển thị y hệt từng pixel. Chỉ dùng khi char_col<96 (vùng nhãn lớp per-channel).
+wire [1:0] lbl_ch  = (char_col < 9'd32) ? 2'd0 :
+                     (char_col < 9'd64) ? 2'd1 : 2'd2;
+wire [2:0] lbl_cls = (char_col < 9'd32) ? eeg_class :
+                     (char_col < 9'd64) ? ecg_class : emg_class;
+wire [4:0] lbl_li  = (char_col < 9'd32) ? char_col[4:0] :
+                     (char_col < 9'd64) ? (char_col - 9'd32) : (char_col - 9'd64);
 
 // ── Giải mã vùng ──────────────────────────────────────────────────────────────
 wire in_osd    = (vcount >= OSD_TOP) && de;
@@ -259,18 +299,19 @@ function [7:0] confidence_char;
     end
 endfunction
 
-function [7:0] ai_char;       // "AI READY"
+function [7:0] ai_char;       // "AI READY" / "AI ERROR" / "AI BOOT" — 8 ký tự
     input [2:0] idx;
+    input [1:0] st;           // AI_ERR / AI_READY / AI_BOOT
     begin
         case (idx)
             3'd0: ai_char = "A";
             3'd1: ai_char = "I";
             3'd2: ai_char = " ";
-            3'd3: ai_char = "R";
-            3'd4: ai_char = "E";
-            3'd5: ai_char = "A";
-            3'd6: ai_char = "D";
-            3'd7: ai_char = "Y";
+            3'd3: ai_char = (st==AI_ERR) ? "E" : (st==AI_READY) ? "R" : "B";
+            3'd4: ai_char = (st==AI_ERR) ? "R" : (st==AI_READY) ? "E" : "O";
+            3'd5: ai_char = (st==AI_ERR) ? "R" : (st==AI_READY) ? "A" : "O";
+            3'd6: ai_char = (st==AI_ERR) ? "O" : (st==AI_READY) ? "D" : "T";
+            3'd7: ai_char = (st==AI_ERR) ? "R" : (st==AI_READY) ? "Y" : " ";
             default: ai_char = " ";
         endcase
     end
@@ -322,6 +363,77 @@ function [7:0] temp_value_char;
     end
 endfunction
 
+// ── Nhãn lớp chẩn đoán per-channel (tên viết tắt 8 ký tự) ─────────────────────
+// Tên theo software/datasets/generate_data.py::CLASS_NAMES (viết tắt cho vừa màn hình).
+function [63:0] class_name8;   // 8 ký tự đóng gói, byte cao = ký tự đầu
+    input [1:0] ch;            // 0=EEG, 1=ECG, 2=EMG
+    input [2:0] cls;
+    begin
+        case ({ch, cls})
+            {2'd0,3'd0}: class_name8 = "NORMAL  ";
+            {2'd0,3'd1}: class_name8 = "ABSENCE ";
+            {2'd0,3'd2}: class_name8 = "SEIZURE ";
+            {2'd0,3'd3}: class_name8 = "ALZHEIM ";
+            {2'd0,3'd4}: class_name8 = "DEPRESS ";
+            {2'd0,3'd5}: class_name8 = "INSOMNIA";
+            {2'd1,3'd0}: class_name8 = "NSR     ";
+            {2'd1,3'd1}: class_name8 = "AFIB    ";
+            {2'd1,3'd2}: class_name8 = "VPC     ";
+            {2'd1,3'd3}: class_name8 = "LBBB    ";
+            {2'd1,3'd4}: class_name8 = "ISCHEMIA";
+            {2'd1,3'd5}: class_name8 = "AFLUTTER";
+            {2'd2,3'd0}: class_name8 = "NORMAL  ";
+            {2'd2,3'd1}: class_name8 = "MYASTHEN";
+            {2'd2,3'd2}: class_name8 = "DYSTROPH";
+            {2'd2,3'd3}: class_name8 = "ALS     ";
+            {2'd2,3'd4}: class_name8 = "POLYMYOS";
+            {2'd2,3'd5}: class_name8 = "NEUROPAT";
+            default:     class_name8 = "??????? ";
+        endcase
+    end
+endfunction
+
+function [7:0] chan_label_char;   // "Exx: <ABBR>" cho 1 ô trong zone 32 ô
+    input [4:0] li;               // chỉ số ô trong zone
+    input [1:0] ch;
+    input [2:0] cls;
+    reg [63:0] nm;
+    begin
+        nm = class_name8(ch, cls);
+        case (li)
+            5'd0:  chan_label_char = "E";
+            5'd1:  chan_label_char = (ch==2'd0) ? "E" : (ch==2'd1) ? "C" : "M";
+            5'd2:  chan_label_char = "G";
+            5'd3:  chan_label_char = ":";
+            5'd4:  chan_label_char = " ";
+            5'd5:  chan_label_char = nm[63:56];
+            5'd6:  chan_label_char = nm[55:48];
+            5'd7:  chan_label_char = nm[47:40];
+            5'd8:  chan_label_char = nm[39:32];
+            5'd9:  chan_label_char = nm[31:24];
+            5'd10: chan_label_char = nm[23:16];
+            5'd11: chan_label_char = nm[15:8];
+            5'd12: chan_label_char = nm[7:0];
+            default: chan_label_char = " ";
+        endcase
+    end
+endfunction
+
+function [7:0] sev_tag_char;   // " NORM"/" ABN "/" CRIT" — nhãn lớp cho SpO2/Temp
+    input [2:0] li;
+    input [1:0] sev;           // 0=Normal,1=Abnormal,2=Critical
+    begin
+        case (li)
+            3'd0: sev_tag_char = " ";
+            3'd1: sev_tag_char = (sev==2'd2) ? "C" : (sev==2'd1) ? "A" : "N";
+            3'd2: sev_tag_char = (sev==2'd2) ? "R" : (sev==2'd1) ? "B" : "O";
+            3'd3: sev_tag_char = (sev==2'd2) ? "I" : (sev==2'd1) ? "N" : "R";
+            3'd4: sev_tag_char = (sev==2'd2) ? "T" : (sev==2'd1) ? " " : "M";
+            default: sev_tag_char = " ";
+        endcase
+    end
+endfunction
+
 // ── Chọn ký tự văn bản + màu (một tầng tổ hợp, đưa vào thanh ghi ở tầng kế)
 reg [7:0]  char_ascii;
 reg [4:0]  text_fg_idx;
@@ -354,28 +466,40 @@ always @(*) begin
                             confidence_char(char_col_b - 8'd25, confidence) : " ";
             text_bg_idx   = conf_idx;
             text_fg_idx   = (confidence == 2'd1) ? IDX_BLACK : IDX_WHITE;
-        end else begin                                    // vùng AI READY (px 800..1279)
-            char_ascii    = ((char_col_b - 8'd50) < 8'd8) ? ai_char(char_col_b - 8'd50) : " ";
+        end else begin                                    // vùng AI <state> (px 800..1279)
+            char_ascii    = ((char_col_b - 8'd50) < 8'd8) ? ai_char(char_col_b - 8'd50, ai_state) : " ";
             text_bg_idx   = IDX_DARK;
-            text_fg_idx   = IDX_NORMAL;
+            text_fg_idx   = ai_state_idx;
         end
     end else if (in_cards_text) begin
         text_scale = 1'b0;
         char_x_sel = char_x;
         char_y_sel = TEXT_Y_CARDS;
-        if (char_col < 9'd96) begin                        // vùng trống (đã gỡ thẻ EEG/ECG/EMG)
-            char_ascii    = " ";
+        if (char_col < 9'd96) begin                        // nhãn lớp EEG/ECG/EMG (px 0..767)
+            // MỘT lần gọi cho cả 3 vùng (1 mux class_name8 thay vì 3); màu chữ vẫn
+            // theo từng kênh. Kết quả hiển thị y hệt bản 3-nhánh trước đó.
+            char_ascii    = chan_label_char(lbl_li, lbl_ch, lbl_cls);
+            text_fg_idx   = (char_col < 9'd32) ? eeg_cls_idx :
+                            (char_col < 9'd64) ? ecg_cls_idx : emg_cls_idx;
             text_bg_idx   = IDX_DARK;
-        end else if (char_col < 9'd128) begin              // thẻ SpO2
-            char_ascii    = ((char_col - 9'd96) < 9'd10) ?
-                            spo2_value_char(char_col - 9'd96, spo2_raw) : " ";
-            text_bg_idx   = spo2_low ? IDX_ABNORMAL : IDX_DARK;
-            text_fg_idx   = spo2_low ? IDX_BLACK : IDX_WHITE;
-        end else begin                                    // thẻ TEMP
-            char_ascii    = ((char_col - 9'd128) < 9'd12) ?
-                            temp_value_char(char_col - 9'd128, temp_raw) : " ";
-            text_bg_idx   = temp_err ? IDX_ABNORMAL : IDX_DARK;
-            text_fg_idx   = temp_err ? IDX_BLACK : IDX_WHITE;
+        end else if (char_col < 9'd128) begin              // thẻ SpO2: giá trị + nhãn lớp
+            if ((char_col - 9'd96) < 9'd10)
+                char_ascii = spo2_value_char(char_col - 9'd96, spo2_raw);
+            else if ((char_col - 9'd96) < 9'd16)
+                char_ascii = sev_tag_char(char_col - 9'd107, spo2_cls);
+            else
+                char_ascii = " ";
+            text_bg_idx   = spo2_card_idx;
+            text_fg_idx   = (spo2_card_idx == IDX_ABNORMAL) ? IDX_BLACK : IDX_WHITE;
+        end else begin                                    // thẻ TEMP: giá trị + nhãn lớp
+            if ((char_col - 9'd128) < 9'd12)
+                char_ascii = temp_value_char(char_col - 9'd128, temp_raw);
+            else if ((char_col - 9'd128) < 9'd18)
+                char_ascii = sev_tag_char(char_col - 9'd141, temp_cls);
+            else
+                char_ascii = " ";
+            text_bg_idx   = temp_card_idx;
+            text_fg_idx   = (temp_card_idx == IDX_ABNORMAL) ? IDX_BLACK : IDX_WHITE;
         end
     end
 end
@@ -392,9 +516,9 @@ always @(*) begin
         else if (hcount < 12'd800) osd_idx = conf_idx;    // CONF
         else                       osd_idx = IDX_DARK;    // AI
     end else if (in_cards) begin
-        if (hcount < 12'd768)       osd_idx = IDX_DARK;       // vùng trống (đã gỡ thẻ EEG/ECG/EMG)
-        else if (hcount < 12'd1024) osd_idx = spo2_low  ? IDX_ABNORMAL : IDX_DARK;
-        else                        osd_idx = temp_err  ? IDX_ABNORMAL : IDX_DARK;
+        if (hcount < 12'd768)       osd_idx = IDX_DARK;       // nền nhãn lớp EEG/ECG/EMG
+        else if (hcount < 12'd1024) osd_idx = spo2_card_idx;  // thẻ SpO2 (3 mức)
+        else                        osd_idx = temp_card_idx;  // thẻ Temp (3 mức)
     end else begin
         osd_idx = wave_rgb_to_idx(wave_pixel);   // màu bảng màu của vùng dạng sóng
     end

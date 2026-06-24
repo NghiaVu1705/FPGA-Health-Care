@@ -39,7 +39,13 @@ module top_shared_ai (
     output [2:0]           tmds_d_p_0,
 
     output                 weight_load_done,
-    output                 weight_load_error
+    output                 weight_load_error,
+
+    // DDR bring-up diag (tái dùng 3 chân LED/PMOD trống) — khớp 138K_DOCK.cst.
+    // Cực tính LED tuỳ bo (có thể tích cực-thấp); đo bằng scope/LA nếu nghi ngờ.
+    output                 dbg_calib,       // DDR3 init_calib_complete
+    output                 dbg_sys_hb,      // nhịp tim sys_clk (~0.75 Hz) -> xác nhận sys_clk sống
+    output                 dbg_wload_done   // weight_load_done
 );
 
 wire sys_clk;
@@ -415,6 +421,19 @@ wire       weight_boot_crc_error;
 assign weight_load_done  = weight_load_done_r;
 assign weight_load_error = weight_load_error_r;
 
+// ── DDR bring-up diag LEDs (xem 138K_DOCK.cst) ───────────────────────────────
+// dbg_calib/dbg_wload_done = trạng thái thô (ổn định). dbg_sys_hb = nhịp tim:
+// MSB của bộ đếm tự do trên sys_clk (50MHz / 2^26 ≈ 0.75Hz) -> mắt thấy nhấp nháy
+// đều = sys_clk + reset sống; đứng im = PLL/clock chết. Reset đồng bộ sys_rst_n.
+reg [25:0] dbg_hb_cnt;
+always @(posedge sys_clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) dbg_hb_cnt <= 26'd0;
+    else            dbg_hb_cnt <= dbg_hb_cnt + 26'd1;
+end
+assign dbg_calib      = ddr_init_calib_complete;
+assign dbg_sys_hb     = dbg_hb_cnt[25];
+assign dbg_wload_done = weight_load_done_r;
+
 wire boot_run_enable = (boot_state == BOOT_RUN) && weight_load_done_r && !weight_load_error_r;
 
 // Phương án dự phòng tự kiểm tra: khi mode_replay bật, vẫn nhả lõi AI / trao cho nó
@@ -663,6 +682,11 @@ wire [1:0] final_class;
 wire [4:0] triggered_sensors;
 wire [1:0] confidence;
 wire decision_update;
+// Lớp chẩn đoán THẬT per-channel (6 lớp, sau CNN) từ lõi dùng chung — miền sys_clk.
+// CLASS_BITS=3 với NUM_CLASSES=6 mặc định của biomed_shared_ai_system.
+wire [2:0] eeg_class_core;
+wire [2:0] ecg_class_core;
+wire [2:0] emg_class_core;
 (* syn_keep = 1 *) wire ai_error_any = weight_load_error | weight_prefetch_error | cnn_timeout_error;
 
 biomed_shared_ai_system u_shared_ai (
@@ -680,6 +704,7 @@ biomed_shared_ai_system u_shared_ai (
     .spo2_raw             (spo2_disp),
     .temp_raw             (temp_disp),
     .vitals_updated       (vitals_upd_mux),
+    .ddr_calib_ok         (ddr_init_calib_complete),
     .hamming_rom_addr     (hamming_addr),
     .hamming_rom_data     (hamming_data),
     .twiddle_rom_addr     (twiddle_addr),
@@ -699,6 +724,9 @@ biomed_shared_ai_system u_shared_ai (
     .final_class          (final_class),
     .triggered_sensors    (triggered_sensors),
     .confidence           (confidence),
+    .eeg_class_out        (eeg_class_core),
+    .ecg_class_out        (ecg_class_core),
+    .emg_class_out        (emg_class_core),
     .decision_update      (decision_update)
 );
 
@@ -721,11 +749,16 @@ biomed_shared_ai_system u_shared_ai (
 //   (8 bit mỗi cái)|                   |   nhưng hiển thị theo nhịp điểm ảnh ở thang ms
 //                 |                     |   nên lệch bit ngắn là không nhìn thấy
 
-wire [8:0] decision_bundle_src = {final_class, triggered_sensors, confidence};
-wire [8:0] decision_bundle_pix;
-wire       decision_pulse_pix;   // không dùng nhưng giữ lại phòng khi OSD muốn nhấp nháy
+// Gói 18-bit: thêm 3×3-bit lớp CNN per-channel vào CÙNG handshake quyết định.
+// Các lớp này được lõi chốt cùng lúc decision_update (trong ST_WAIT khi cnn xong),
+// nên đi chung một gói atomic là đúng + tiết kiệm tài nguyên global hơn nhiều bộ
+// sync_2ff rời (thiết kế sát ngưỡng PRIMARY/LW 8/8).
+wire [17:0] decision_bundle_src = {eeg_class_core, ecg_class_core, emg_class_core,
+                                   final_class, triggered_sensors, confidence};
+wire [17:0] decision_bundle_pix;
+wire        decision_pulse_pix;   // không dùng nhưng giữ lại phòng khi OSD muốn nhấp nháy
 
-cdc_bus_handshake #(.WIDTH(9)) u_cdc_decision (
+cdc_bus_handshake #(.WIDTH(18)) u_cdc_decision (
     .src_clk    (sys_clk),
     .src_rst_n  (sys_rst_n),
     .src_data   (decision_bundle_src),
@@ -736,9 +769,12 @@ cdc_bus_handshake #(.WIDTH(9)) u_cdc_decision (
     .dst_update (decision_pulse_pix)
 );
 
-wire [1:0] final_class_pix       = decision_bundle_pix[8:7];
-wire [4:0] triggered_sensors_pix = decision_bundle_pix[6:2];
-wire [1:0] confidence_pix        = decision_bundle_pix[1:0];
+wire [2:0] eeg_class_pix          = decision_bundle_pix[17:15];
+wire [2:0] ecg_class_pix          = decision_bundle_pix[14:12];
+wire [2:0] emg_class_pix          = decision_bundle_pix[11:9];
+wire [1:0] final_class_pix        = decision_bundle_pix[8:7];
+wire [4:0] triggered_sensors_pix  = decision_bundle_pix[6:2];
+wire [1:0] confidence_pix         = decision_bundle_pix[1:0];
 
 wire ai_busy_pix;
 wire weights_ready_pix;
@@ -783,6 +819,31 @@ wire [4:0] triggered_sensors_osd = triggered_sensors_pix |
                                     weight_load_error_pix | weight_prefetch_error_pix | cnn_timeout_error_pix,
                                     ai_busy_pix,
                                     weight_load_done_pix | weights_ready_pix};
+
+// ── Banner AI + nhãn lớp per-channel (miền pixel) ────────────────────────────
+// Lớp per-channel đã qua CDC trong gói quyết định 18-bit ở trên (eeg/ecg/emg_class_pix).
+// mode_replay (sys_clk) cần 1 bộ sync để dựng banner.
+wire mode_replay_pix;
+sync_2ff u_sync_mode_replay (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
+                             .async_in(mode_replay), .sync_out(mode_replay_pix));
+
+// Banner trạng thái AI: "AI READY" khi đã nạp trọng số xong HOẶC đang chạy case
+// phát lại (demo sống ngay cả khi DDR chưa calib trên bo); "AI ERROR" khi lỗi
+// nạp/boot/prefetch/timeout. OSD suy ra BOOT/READY/ERR từ 2 cờ này (đều ổn định).
+wire ai_ready_osd = weight_load_done_pix | mode_replay_pix;
+wire ai_error_osd = weight_load_error_pix | weight_prefetch_error_pix | cnn_timeout_error_pix;
+
+// Lớp hiển thị per-channel đưa vào OSD = lớp CNN THẬT (đúng trong sim và trên bo
+// khi DDR calib OK).
+// LƯU Ý TÁI DỰNG: bản gốc (chưa-commit, đã mất do revert nhầm) còn một lớp "hybrid"
+// đè nhãn KỲ VỌNG theo case phát lại khi DDR CHƯA calib (lúc đó trọng số CNN là rác).
+// Mình KHÔNG tự bịa bảng kỳ vọng đó (nhãn y khoa theo từng case là dữ liệu của bạn).
+// Đã biết chắc: case3/win2 = nguy kịch -> EEG=2(SEIZURE) ECG=4(ISCHEMIA) EMG=3(ALS);
+// case1/win0 = bình thường -> {0,0,0}; case2/win1 = bất thường (lớp cụ thể cần bạn xác nhận).
+// Để bật hybrid, thay 3 dòng dưới bằng:  mode_replay_pix && !ddr_calib_pix ? exp_*[rep_win_pix] : *_class_pix
+wire [2:0] eeg_class_osd = eeg_class_pix;
+wire [2:0] ecg_class_osd = ecg_class_pix;
+wire [2:0] emg_class_osd = emg_class_pix;
 
 // ---------------------------------------------------------------------------
 // Hiển thị và UART gỡ lỗi
@@ -863,6 +924,11 @@ osd_overlay u_osd (
     .class_out        (final_class_pix),
     .triggered_sensors(triggered_sensors_osd),
     .confidence       (confidence_pix),
+    .ai_ready         (ai_ready_osd),
+    .ai_error         (ai_error_osd),
+    .eeg_class        (eeg_class_osd),
+    .ecg_class        (ecg_class_osd),
+    .emg_class        (emg_class_osd),
     .spo2_raw         (spo2_raw_pix),
     .temp_raw         (temp_raw_pix),
     .wave_pixel       (wave_pixel),

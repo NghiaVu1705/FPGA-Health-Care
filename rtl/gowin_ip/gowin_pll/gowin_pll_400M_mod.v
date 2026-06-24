@@ -88,7 +88,7 @@ PLL PLL_inst (
 defparam PLL_inst.FCLKIN = "50";
 defparam PLL_inst.IDIV_SEL = 1;
 defparam PLL_inst.FBDIV_SEL = 1;
-defparam PLL_inst.ODIV0_SEL = 50;
+defparam PLL_inst.ODIV0_SEL = 50;   // CLKOUT0=24MHz (cmos, KHÔNG dùng). DDR 400MHz nằm trên CLKOUT2 (ODIV2_SEL=3). IP nguyên bản, khớp reference sipeed cam2dvi.
 defparam PLL_inst.ODIV1_SEL = 127;
 defparam PLL_inst.ODIV2_SEL = 3;
 defparam PLL_inst.ODIV3_SEL = 8;

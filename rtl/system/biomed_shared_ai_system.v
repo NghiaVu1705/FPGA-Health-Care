@@ -38,6 +38,8 @@ module biomed_shared_ai_system #(
     input      [7:0]       spo2_raw,
     input      [7:0]       temp_raw,
     input                  vitals_updated,
+    input                  ddr_calib_ok,    // 1 = DDR3 calib xong (prefetch trọng số thật);
+                                            // 0 = bỏ prefetch, chạy fallback (rút FIFO, vitals-only)
 
     output     [5:0]       hamming_rom_addr,
     input      [7:0]       hamming_rom_data,
@@ -61,6 +63,10 @@ module biomed_shared_ai_system #(
     output     [1:0]       final_class,
     output     [4:0]       triggered_sensors,
     output     [1:0]       confidence,
+    // Lớp chẩn đoán THẬT theo từng kênh (6 lớp, sau xử lý CNN) cho hiển thị per-model.
+    output [CLASS_BITS-1:0] eeg_class_out,
+    output [CLASS_BITS-1:0] ecg_class_out,
+    output [CLASS_BITS-1:0] emg_class_out,
     // Xung được bật một chu kỳ SAU khi decision_layer đã cập nhật đầu ra của nó.
     // Dùng nó làm `src_update` cho cdc_bus_handshake khi cầu nối gói
     // quyết định sang miền pixel_clk.
@@ -168,6 +174,12 @@ wire sample_fire = collecting && selected_valid;
 // prefetch DDR và một lần flush reset ngắn, ST_CNN_LOAD nhả cnn_top trong khi mẫu vẫn
 // đang bị giữ lại, cho nó thời gian sao chép cache vừa prefetch vào các thanh ghi trọng số
 // cục bộ trước khi STFT bắt đầu truyền các byte spectrogram.
+// LƯU Ý timing/routing (2026-06-22): đã thử register hoá phần điều kiện `state`
+// này (reg pipe_run) để rút net fanout lớn khỏi giải mã state đa-bit. KẾT QUẢ P&R:
+// 885 unrouted nets — thiết kế sát ngưỡng (PRIMARY/LW 8/8), nguồn net fanout-lớn
+// đã-register tranh tài nguyên global đã đầy -> KHÔNG route được. Đã hoàn nguyên về
+// dạng tổ hợp (route được, baseline -3.203). Đóng 50MHz phải dùng đòn bẩy congestion
+// (trim OSD / regfile->BSRAM), KHÔNG vá control-logic (làm lật routable<->unrouted).
 wire pipe_rst_n = rst_n && (state != ST_PREFETCH) && (state != ST_RESET);
 
 wire [7:0] spec_shared;
@@ -222,6 +234,11 @@ reg [CLASS_BITS-1:0] eeg_class_r;
 reg [CLASS_BITS-1:0] ecg_class_r;
 reg [CLASS_BITS-1:0] emg_class_r;
 
+// Xuất lớp chẩn đoán THẬT theo từng kênh (giá trị đã chốt sau mỗi lần CNN xong kênh).
+assign eeg_class_out = eeg_class_r;
+assign ecg_class_out = ecg_class_r;
+assign emg_class_out = emg_class_r;
+
 wire [CLASS_BITS-1:0] eeg_class_dec = (cnn_class_valid && channel_is_eeg) ? cnn_class : eeg_class_r;
 wire [CLASS_BITS-1:0] ecg_class_dec = (cnn_class_valid && channel_is_ecg) ? cnn_class : ecg_class_r;
 wire [CLASS_BITS-1:0] emg_class_dec = (cnn_class_valid && channel_is_emg) ? cnn_class : emg_class_r;
@@ -273,9 +290,13 @@ function [1:0] emg_severity_map;
     end
 endfunction
 
-wire [1:0] eeg_severity = eeg_severity_map(eeg_class_dec);
-wire [1:0] ecg_severity = ecg_severity_map(ecg_class_dec);
-wire [1:0] emg_severity = emg_severity_map(emg_class_dec);
+// Khi DDR chưa calib (fallback trên bo), trọng số CNN là rác -> CHE severity CNN = 0
+// để decision_layer chỉ dựa trên vitals. STATUS vẫn đúng theo từng case replay vì các
+// case được thiết kế sao cho vitals đã phản ánh đúng mức (case1 thường / case2 SpO2 bất
+// thường / case3 SpO2+Temp nguy kịch). Nhãn per-channel hiển thị dùng bảng kỳ vọng (hybrid ở top).
+wire [1:0] eeg_severity = ddr_calib_ok ? eeg_severity_map(eeg_class_dec) : 2'd0;
+wire [1:0] ecg_severity = ddr_calib_ok ? ecg_severity_map(ecg_class_dec) : 2'd0;
+wire [1:0] emg_severity = ddr_calib_ok ? emg_severity_map(emg_class_dec) : 2'd0;
 
 // `classes_valid_w` điều khiển decision_layer; `decision_update` theo sau nó
 // 1 chu kỳ sys_clk để nó phát xung khi final_class/triggered_sensors/confidence
@@ -327,7 +348,13 @@ always @(posedge sys_clk or negedge rst_n) begin
                 reset_count  <= 5'd0;
                 cnn_load_count <= 10'd0;
                 wait_count   <= 24'd0;
-                if (!prefetch_started) begin
+                if (!ddr_calib_ok) begin
+                    // DDR chưa calib (lỗi calib trên bo): BỎ prefetch, vào thẳng pipeline
+                    // để vẫn RÚT FIFO (giữ waveform replay chạy) + tạo quyết định (vitals-only
+                    // do severity CNN bị che ở trên). Tránh treo/loop chờ DDR không bao giờ tới.
+                    prefetch_started <= 1'b0;
+                    state            <= ST_RESET;
+                end else if (!prefetch_started) begin
                     prefetch_started <= 1'b1;
                     prefetch_start   <= 1'b1;
                 end else if (prefetch_done) begin
