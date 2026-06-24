@@ -330,8 +330,10 @@
  004224                 mag_m_r        <= mag_m_w;
         
  004096                 if (!mag_fetch_valid || !mag_fetch_last) begin
- 004096                     mag_re_r        <= fft_re[mag_cnt];
+                            /* verilator lint_off WIDTHEXPAND */
+ 004096                     mag_re_r        <= fft_re[mag_cnt];  // mag_cnt (5-bit, max 31) zero-extended to 6-bit for 64-entry array — safe
  004096                     mag_im_r        <= fft_im[mag_cnt];
+                            /* verilator lint_on WIDTHEXPAND */
  004096                     mag_fetch_idx   <= mag_cnt;
  004096                     mag_fetch_last  <= (mag_cnt == 5'd31);
  004096                     mag_fetch_valid <= 1'b1;
@@ -343,7 +345,9 @@
                     end
  160815         end else if (mag_pass2) begin
                     // Lượt 2: một bin mỗi chu kỳ — chuẩn hóa về [0,127]
- 004096             tmp_r = {24'd0, mag[mag_cnt]} >> sh_r;
+                    /* verilator lint_off BLKSEQ */
+ 004096             tmp_r = {24'd0, mag[mag_cnt]} >> sh_r;  // local temp computed and used in same cycle
+                    /* verilator lint_on BLKSEQ */
 ~004096             mag[mag_cnt] <= (tmp_r > 32'd127) ? 8'd127 : tmp_r[7:0];
 ~004096             spec_buf[{hop, mag_cnt}] <= (tmp_r > 32'd127) ? 8'd127 : tmp_r[7:0];
  003968             if (mag_cnt == 5'd31) begin

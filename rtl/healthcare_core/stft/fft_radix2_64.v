@@ -222,6 +222,8 @@ always @(posedge sys_clk) begin : fft_core
                         pair_i <= pair_i + 6'd1;
                     end
                 end
+
+                default: ; // hold state — bfly_phase is always driven to valid values (0..4)
             endcase
         end
 

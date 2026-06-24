@@ -7,6 +7,8 @@
         //   sample:      giá trị ADC 12 bit không dấu, ánh xạ sang INT16 qua (sample - 2048)
         //
         // SPI Mode 0: CPOL=0, CPHA=0 (chốt ở cạnh lên SCK, dịch ở cạnh xuống)
+        /* verilator lint_off WIDTHEXPAND */
+        // ADC 12-bit value extended to 16-bit for signed subtraction; safe zero-extension.
         module spi_slave (
             input  sys_clk,
             input  rst_n,

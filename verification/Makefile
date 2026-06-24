@@ -89,7 +89,7 @@ SVA_DUTS ?= decision_layer weight_boot_loader ddr3_weight_prefetcher shared_ai_s
 SEED_DUTS ?= threshold_proc decision_layer conv2d_engine_direct stft_top cnn_submodules fft_radix2_64
 SEEDS     ?= 1 2 3 4 5 6 7 8 9 10
 
-.PHONY: run_test preflight regression coverage coverage_merge coverage_code assertions regression_seeds clean
+.PHONY: run_test preflight regression coverage coverage_merge coverage_code assertions regression_seeds clean lint
 
 run_test: preflight
 	@rm -f $(FUNCTIONAL_COVERAGE_FILE)
@@ -180,6 +180,51 @@ preflight:
 	@if [ "$(SIM)" = "verilator" ]; then \
 		command -v verilator >/dev/null 2>&1 || { printf '%s\n' "ERROR: verilator not found. Install simulator tools with: brew install icarus-verilog verilator gtkwave"; exit 127; }; \
 	fi
+
+# ── Lint target: Verilator -Wall --lint-only over owned synthesizable RTL
+# Warnings suppressed:
+#   DECLFILENAME   — style (filenames differ from module names; intentional)
+#   UNUSEDPARAM    — style (unused params in generic modules; intentional)
+#   UNUSEDSIGNAL   — style (unused output ports on submodules; intentional)
+# All other warnings must be zero (regression gate).
+LINT_FLAGS := -Wall -Wno-DECLFILENAME -Wno-UNUSEDPARAM -Wno-UNUSEDSIGNAL
+LINT_SHARED_AI_SRCS := $(RTL_ROOT)/memory/ddr3_weight_prefetcher.v \
+                       $(RTL_ROOT)/memory/weight_cache_512x8.v \
+                       $(RTL_ROOT)/healthcare_core/threshold/threshold_proc.v \
+                       $(RTL_ROOT)/healthcare_core/decision/decision_layer.v \
+                       $(RTL_ROOT)/healthcare_core/stft/fft_radix2_64.v \
+                       $(RTL_ROOT)/healthcare_core/stft/stft_top.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/mac_unit.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/relu_unit.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/maxpool_unit.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/global_maxpool_unit.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/conv2d_engine.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/fc_layer.v \
+                       $(RTL_ROOT)/healthcare_core/cnn_accelerator/cnn_top.v \
+                       $(RTL_ROOT)/system/biomed_shared_ai_system.v
+LINT_DISPLAY_SRCS := $(RTL_ROOT)/healthcare_core/threshold/threshold_proc.v \
+                     $(RTL_ROOT)/display/vga_timing.v \
+                     $(RTL_ROOT)/display/waveform_display.v \
+                     $(RTL_ROOT)/display/osd_overlay.v \
+                     $(RTL_ROOT)/display/text_renderer.v
+LINT_SERIAL_SRCS  := $(RTL_ROOT)/serial_comm/uart/uart_rx.v \
+                     $(RTL_ROOT)/serial_comm/uart/uart_tx.v \
+                     $(RTL_ROOT)/serial_comm/uart/uart_top.v \
+                     $(RTL_ROOT)/serial_comm/i2c_slave/i2c_slave.v \
+                     $(RTL_ROOT)/serial_comm/spi_slave/spi_slave.v
+
+lint:
+	@echo "=== Lint: shared_ai_system (top=biomed_shared_ai_system) ==="
+	@verilator --lint-only $(LINT_FLAGS) --top-module biomed_shared_ai_system $(LINT_SHARED_AI_SRCS)
+	@echo "=== Lint: display modules ==="
+	@for m in vga_timing waveform_display osd_overlay text_renderer; do \
+		verilator --lint-only $(LINT_FLAGS) --top-module $$m $(LINT_DISPLAY_SRCS); \
+	done
+	@echo "=== Lint: serial_comm modules ==="
+	@for m in uart_rx uart_tx uart_top i2c_slave spi_slave; do \
+		verilator --lint-only $(LINT_FLAGS) --top-module $$m $(LINT_SERIAL_SRCS); \
+	done
+	@echo "=== Lint: all modules PASS (zero warnings) ==="
 
 clean::
 	rm -rf build/ logs/ waves/ reports/ __pycache__

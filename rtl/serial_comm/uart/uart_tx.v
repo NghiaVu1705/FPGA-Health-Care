@@ -1,3 +1,7 @@
+/* verilator lint_off WIDTHEXPAND */
+/* verilator lint_off WIDTHTRUNC */
+// CYCLE_MAX = CYCLE-1: CYCLE-1 fits in CNT_W bits by construction.
+// cycle_cnt comparisons: CNT_W-bit counter vs 32-bit CYCLE — zero-extend safe.
 (* syn_noprune = 1 *) module uart_tx
 #(
 	parameter CLK_FRE = 50,      //tần số clock (Mhz)

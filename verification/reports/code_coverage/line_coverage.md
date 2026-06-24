@@ -1,6 +1,6 @@
 # Verilator Line Coverage (owned RTL)
 
-- Total: 1854/1952 lines = **95.0%**
+- Total: 1854/1953 lines = **94.9%**
 - Metric: line coverage (toggle excluded — memory/bus-dominated, not a meaningful gate here)
 
 | File | Lines hit/found | % |
@@ -13,7 +13,7 @@
 | `ddr3_weight_prefetcher.v` | 68/73 | 93% |
 | `decision_layer.v` | 48/50 | 96% |
 | `fc_layer.v` | 69/74 | 93% |
-| `fft_radix2_64.v` | 107/107 | 100% |
+| `fft_radix2_64.v` | 107/108 | 99% |
 | `global_maxpool_unit.v` | 21/21 | 100% |
 | `gowin_ip_models.v` | 4/4 | 100% |
 | `maxpool_unit.v` | 47/47 | 100% |

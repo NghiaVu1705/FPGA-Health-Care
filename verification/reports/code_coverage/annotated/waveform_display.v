@@ -211,7 +211,9 @@
         end
         
         // ---- S3: so sánh tia (±2 px), lưới và nền (đều có thanh ghi) ----
+        /* verilator lint_off UNSIGNED */
         wire draw_eeg_c = (vcount_r2 >= W_EEG_T) && (vcount_r2 < W_ECG_T) &&
+        // W_EEG_T=12'd0 makes the >= check a constant true; intentional (first zone).
                           (vcount_r2 >= eeg_y2 - 12'd2) && (vcount_r2 <= eeg_y2 + 12'd2);
         wire draw_ecg_c = (vcount_r2 >= W_ECG_T) && (vcount_r2 < W_EMG_T) &&
                           (vcount_r2 >= ecg_y2 - 12'd2) && (vcount_r2 <= ecg_y2 + 12'd2);

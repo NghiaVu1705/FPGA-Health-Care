@@ -75,7 +75,9 @@
 ~005488         sa_valid  <= 1'b0;
 ~005488         y_valid   <= 1'b0;
 ~005488         y_out     <= {CW{1'b0}};
+                /* verilator lint_off BLKSEQ */
 ~005488         hmax_w    = {CW{1'b0}};
+                /* verilator lint_on BLKSEQ */
  132651     end else begin
                 // ---- Tầng B: max cuối hai max-ngang -> y_out ----
  132651         y_valid  <= sa_valid;
@@ -90,22 +92,28 @@
         
 ~131883         if (x_valid) begin
                     // max-ngang cặp hiện tại = max(x_in, h_prev) theo từng kênh (hợp lệ ở cột lẻ)
+                    /* verilator lint_off BLKSEQ */
 ~024576             for (mp_c = 0; mp_c < C; mp_c = mp_c+1) begin
 ~024576                 mp_a = x_in  [(mp_c*16)+:16];
 ~024576                 mp_b = h_prev[(mp_c*16)+:16];
 ~024576                 hmax_w[(mp_c*16)+:16] = (mp_a >= mp_b) ? mp_a : mp_b;
                     end
+                    /* verilator lint_on BLKSEQ */
         
 ~001536             if (!col_cnt[0]) begin
                         // Cột CHẴN: ở hàng lẻ, phát địa chỉ đọc rb[pair] cho cột lẻ kế tiếp
                         // (cùng `pair` với cột lẻ). Đọc có thanh ghi -> dout sẵn ở cột lẻ.
 ~000768                 if (row_cnt[0])
-~000768                     rb_rdata <= rb[pair];
+                            /* verilator lint_off WIDTHTRUNC */
+~000768                     rb_rdata <= rb[pair];  // pair high bit is always 0 — safe truncation (PW=W/2)
+                            /* verilator lint_on WIDTHTRUNC */
 ~001536             end else begin
                         // Cột LẺ: cặp ngang hoàn tất.
 ~000768                 if (!row_cnt[0]) begin
                             // Hàng chẵn: lưu max-ngang vào rb[pair] (GHI cùng chỉ số `pair`).
-~000768                     rb[pair] <= hmax_w;
+                            /* verilator lint_off WIDTHTRUNC */
+~000768                     rb[pair] <= hmax_w;  // pair high bit is always 0 — safe truncation (PW=W/2)
+                            /* verilator lint_on WIDTHTRUNC */
 ~000768                 end else begin
                             // Hàng lẻ: chốt max-ngang hàng lẻ + max-ngang hàng chẵn đã đọc.
 ~000768                     sa_odd   <= hmax_w;
@@ -116,9 +124,11 @@
         
 ~003072             h_prev <= x_in;
         
+                    /* verilator lint_off WIDTHEXPAND */
 ~002976             if (col_cnt == W-1) begin
 ~000096                 col_cnt <= 0;
 ~000093                 if (row_cnt == H-1) row_cnt <= 0;
+                        /* verilator lint_on WIDTHEXPAND */
 ~000093                 else row_cnt <= row_cnt + 1'b1;
 ~002976             end else begin
 ~002976                 col_cnt <= col_cnt + 1'b1;

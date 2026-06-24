@@ -74,7 +74,9 @@ always @(posedge sys_clk or negedge rst_n) begin
         sa_valid  <= 1'b0;
         y_valid   <= 1'b0;
         y_out     <= {CW{1'b0}};
+        /* verilator lint_off BLKSEQ */
         hmax_w    = {CW{1'b0}};
+        /* verilator lint_on BLKSEQ */
     end else begin
         // ---- Tầng B: max cuối hai max-ngang -> y_out ----
         y_valid  <= sa_valid;
@@ -89,22 +91,28 @@ always @(posedge sys_clk or negedge rst_n) begin
 
         if (x_valid) begin
             // max-ngang cặp hiện tại = max(x_in, h_prev) theo từng kênh (hợp lệ ở cột lẻ)
+            /* verilator lint_off BLKSEQ */
             for (mp_c = 0; mp_c < C; mp_c = mp_c+1) begin
                 mp_a = x_in  [(mp_c*16)+:16];
                 mp_b = h_prev[(mp_c*16)+:16];
                 hmax_w[(mp_c*16)+:16] = (mp_a >= mp_b) ? mp_a : mp_b;
             end
+            /* verilator lint_on BLKSEQ */
 
             if (!col_cnt[0]) begin
                 // Cột CHẴN: ở hàng lẻ, phát địa chỉ đọc rb[pair] cho cột lẻ kế tiếp
                 // (cùng `pair` với cột lẻ). Đọc có thanh ghi -> dout sẵn ở cột lẻ.
                 if (row_cnt[0])
-                    rb_rdata <= rb[pair];
+                    /* verilator lint_off WIDTHTRUNC */
+                    rb_rdata <= rb[pair];  // pair high bit is always 0 — safe truncation (PW=W/2)
+                    /* verilator lint_on WIDTHTRUNC */
             end else begin
                 // Cột LẺ: cặp ngang hoàn tất.
                 if (!row_cnt[0]) begin
                     // Hàng chẵn: lưu max-ngang vào rb[pair] (GHI cùng chỉ số `pair`).
-                    rb[pair] <= hmax_w;
+                    /* verilator lint_off WIDTHTRUNC */
+                    rb[pair] <= hmax_w;  // pair high bit is always 0 — safe truncation (PW=W/2)
+                    /* verilator lint_on WIDTHTRUNC */
                 end else begin
                     // Hàng lẻ: chốt max-ngang hàng lẻ + max-ngang hàng chẵn đã đọc.
                     sa_odd   <= hmax_w;
@@ -115,9 +123,11 @@ always @(posedge sys_clk or negedge rst_n) begin
 
             h_prev <= x_in;
 
+            /* verilator lint_off WIDTHEXPAND */
             if (col_cnt == W-1) begin
                 col_cnt <= 0;
                 if (row_cnt == H-1) row_cnt <= 0;
+                /* verilator lint_on WIDTHEXPAND */
                 else row_cnt <= row_cnt + 1'b1;
             end else begin
                 col_cnt <= col_cnt + 1'b1;

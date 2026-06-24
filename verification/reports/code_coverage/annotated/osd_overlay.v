@@ -200,8 +200,13 @@
  481625                      (char_col < 9'd64) ? 2'd1 : 2'd2;
  590535 wire [2:0] lbl_cls = (char_col < 9'd32) ? eeg_class :
  481625                      (char_col < 9'd64) ? ecg_class : emg_class;
+        /* verilator lint_off WIDTHEXPAND */
+        /* verilator lint_off WIDTHTRUNC */
  590535 wire [4:0] lbl_li  = (char_col < 9'd32) ? char_col[4:0] :
  481625                      (char_col < 9'd64) ? (char_col - 9'd32) : (char_col - 9'd64);
+        // char_col range [0..95] in labels zone; subtraction fits in 5 bits, truncation safe.
+        /* verilator lint_on WIDTHTRUNC */
+        /* verilator lint_on WIDTHEXPAND */
         
         // ── Giải mã vùng ──────────────────────────────────────────────────────────────
         wire in_osd    = (vcount >= OSD_TOP) && de;
@@ -250,7 +255,9 @@
 ~000029         else if (value >= 8'd20) rem = value - 8'd20;
 ~000029         else if (value >= 8'd10) rem = value - 8'd10;
 ~000029         else                     rem = value;
-~000551         digit_ones_0_99 = 8'h30 + rem[3:0];
+                /* verilator lint_off WIDTHEXPAND */
+~000551         digit_ones_0_99 = 8'h30 + rem[3:0];  // rem[3:0] (4-bit) zero-extends to 8-bit safely
+                /* verilator lint_on WIDTHEXPAND */
             end
         endfunction
         
@@ -446,6 +453,10 @@
         wire [23:0] text_fg_color = palette_rgb(text_fg_idx);
         wire [23:0] text_bg_color = palette_rgb(text_bg_idx);
         
+        /* verilator lint_off WIDTHTRUNC */
+        // Function argument width truncation: char_col/char_col_b are bounded
+        // by enclosing if-conditions; the subtractions produce values that
+        // always fit within the function parameter widths.
  702021 always @(*) begin
  702021     char_ascii    = " ";
  702021     text_fg_idx   = IDX_WHITE;
@@ -504,6 +515,7 @@
                 end
             end
         end
+        /* verilator lint_on WIDTHTRUNC */
         
         // ── Lớp tổng hợp nền (tổ hợp, đánh chỉ số theo bảng màu) ─────────────────────
         reg [4:0] osd_idx;

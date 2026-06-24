@@ -156,7 +156,9 @@ always @(posedge sys_clk or negedge rst_n) begin
                 end else begin
                     co    <= co + 1'b1;
                     ci    <= 0;
-                    acc   <= $signed(b[((co + 1)*32)+:32]);
+                    /* verilator lint_off WIDTHEXPAND */
+                    acc   <= $signed(b[((co + 1)*32)+:32]);  // co+1 bounded to [2..C_OUT]; zero-extends safely
+                    /* verilator lint_on WIDTHEXPAND */
                     state <= ST_FETCH;
                 end
             end

@@ -140,12 +140,14 @@ if (MODE == "DW") begin : g_dw
         input [1:0]                buf_sel;
         input [$clog2(W+1)-1:0]    col;
         begin
+            /* verilator lint_off WIDTHTRUNC */
             case (buf_sel)
-                2'd0:    read_line = lb0[col];
+                2'd0:    read_line = lb0[col];  // col msb always 0 for valid range [0,W-1]
                 2'd1:    read_line = lb1[col];
                 2'd2:    read_line = lb2[col];
                 default: read_line = lb3[col];
             endcase
+            /* verilator lint_on WIDTHTRUNC */
         end
     endfunction
 
@@ -221,12 +223,14 @@ if (MODE == "DW") begin : g_dw
 
             // ---- THU NHẬN ĐẦU VÀO ----
             if (x_valid && in_row < H) begin
+                /* verilator lint_off WIDTHTRUNC */
                 case (in_buf)
-                    2'd0: lb0[in_col] <= x_in;
+                    2'd0: lb0[in_col] <= x_in;  // in_col msb always 0 for valid range [0,W-1]
                     2'd1: lb1[in_col] <= x_in;
                     2'd2: lb2[in_col] <= x_in;
                     default: lb3[in_col] <= x_in;
                 endcase
+                /* verilator lint_on WIDTHTRUNC */
 
                 if (in_col == W-1) begin
                     in_col <= 0;

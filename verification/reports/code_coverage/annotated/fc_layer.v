@@ -157,7 +157,9 @@
 ~000015                 end else begin
 ~000015                     co    <= co + 1'b1;
 ~000015                     ci    <= 0;
-~000015                     acc   <= $signed(b[((co + 1)*32)+:32]);
+                            /* verilator lint_off WIDTHEXPAND */
+~000015                     acc   <= $signed(b[((co + 1)*32)+:32]);  // co+1 bounded to [2..C_OUT]; zero-extends safely
+                            /* verilator lint_on WIDTHEXPAND */
 ~000015                     state <= ST_FETCH;
                         end
                     end

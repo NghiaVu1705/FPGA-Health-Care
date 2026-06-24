@@ -90,6 +90,9 @@
         assign vs = vs_reg;
         assign de = h_active & v_active;
         
+        /* verilator lint_off WIDTHEXPAND */
+        // h_cnt/v_cnt are 12-bit; comparisons with 16/32-bit parameters are bounded
+        // and zero-extend unambiguously.
         
         //đếm cột
  138137 always@(posedge clk or posedge rst)

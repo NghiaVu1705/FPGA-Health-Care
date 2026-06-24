@@ -50,7 +50,9 @@ wire [2:0] font_col = scale ? dx[3:1] : dx[2:0];
 
 wire [6:0]  char_idx = (char_ascii >= 8'h20 && char_ascii <= 8'h7E) ?
                         char_ascii[6:0] - 7'h20 : 7'd0;
-wire [10:0] rom_addr = char_idx * 16 + font_row;
+/* verilator lint_off WIDTHEXPAND */
+wire [10:0] rom_addr = char_idx * 16 + font_row;  // font_row (4-bit) zero-extends to rom_addr width safely
+/* verilator lint_on WIDTHEXPAND */
 
 // ── Tầng A: đọc BSRAM có thanh ghi + các tín hiệu điều khiển căn chỉnh ────────
 reg [7:0]  row_bits_a;

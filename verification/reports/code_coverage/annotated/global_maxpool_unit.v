@@ -42,12 +42,14 @@
                 end
         
 ~132459         if (x_valid) begin
+                    /* verilator lint_off BLKSEQ */
 ~003072             for (c = 0; c < C; c = c+1) begin
-~003072                 x_ch = x_in[(c*16)+:16];
-~003072                 max_ch = gap_out[(c*16)+:16];
+~003072                 x_ch = x_in[(c*16)+:16];     // local temp read later in same cycle
+~003072                 max_ch = gap_out[(c*16)+:16]; // local temp read later in same cycle
 ~002923                 if (x_ch > max_ch)
 ~000149                     gap_out[(c*16)+:16] <= x_ch;
                     end
+                    /* verilator lint_on BLKSEQ */
 ~000189             if (pixel_cnt == TOTAL - 1) begin
 %000003                 gap_valid <= 1'b1;
 %000003                 pixel_cnt <= 0;

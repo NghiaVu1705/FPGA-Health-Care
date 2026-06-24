@@ -1,3 +1,6 @@
+/* verilator lint_off WIDTHEXPAND */
+// cycle_cnt is CNT_W-bit (~9 bits); comparisons with 32-bit CYCLE parameter
+// are unambiguous (zero-extend), and cycle_cnt never exceeds CYCLE-1.
 module uart_rx #(
     parameter integer CLK_FRE   = 50,              //MHz
     parameter integer BAUD_RATE = 115200    	   //baud

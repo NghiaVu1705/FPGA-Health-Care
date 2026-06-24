@@ -41,12 +41,14 @@ always @(posedge sys_clk or negedge rst_n) begin
         end
 
         if (x_valid) begin
+            /* verilator lint_off BLKSEQ */
             for (c = 0; c < C; c = c+1) begin
-                x_ch = x_in[(c*16)+:16];
-                max_ch = gap_out[(c*16)+:16];
+                x_ch = x_in[(c*16)+:16];     // local temp read later in same cycle
+                max_ch = gap_out[(c*16)+:16]; // local temp read later in same cycle
                 if (x_ch > max_ch)
                     gap_out[(c*16)+:16] <= x_ch;
             end
+            /* verilator lint_on BLKSEQ */
             if (pixel_cnt == TOTAL - 1) begin
                 gap_valid <= 1'b1;
                 pixel_cnt <= 0;

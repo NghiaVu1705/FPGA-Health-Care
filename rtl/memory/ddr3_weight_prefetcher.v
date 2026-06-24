@@ -90,7 +90,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                 if (ddr_cmd_ready) begin
                     ddr_cmd    <= CMD_READ;
                     ddr_cmd_en <= 1'b1;
-                    ddr_addr   <= base_addr + {beat_idx, 5'd0};
+                    ddr_addr   <= base_addr + {19'd0, beat_idx, 5'd0};  // explicit 29-bit zero-extend
                     wait_timer <= 16'd0;
                     state      <= ST_WAIT;
                 end else if (wait_timer == 16'hffff) begin
@@ -111,7 +111,7 @@ always @(posedge sys_clk or negedge rst_n) begin
 
             ST_DRAIN: begin
                 cache_wr_en   <= 1'b1;
-                    cache_wr_addr <= cache_addr_base + byte_idx;
+                    cache_wr_addr <= cache_addr_base + {4'd0, byte_idx};  // explicit 9-bit zero-extend
                 cache_wr_data <= rd_buf[(byte_idx * 8) +: 8];
 
                 if (byte_idx == 5'd31) begin

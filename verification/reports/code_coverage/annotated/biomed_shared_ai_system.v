@@ -22,7 +22,9 @@
             parameter [23:0] CNN_INFER_TIMEOUT     = 24'd1_000_000  // số chu kỳ watchdog của ST_WAIT (~20ms@50MHz)
         )(
             input                  sys_clk,
-            input                  rst_n,
+            /* verilator lint_off SYNCASYNCNET */
+            input                  rst_n,  // async-assert/sync-release: fans out to both async-reset and sync-reset blocks by design
+            /* verilator lint_on SYNCASYNCNET */
         
             input      signed [15:0] eeg_sample,
             input                    eeg_valid,
@@ -181,7 +183,9 @@
         // đã-register tranh tài nguyên global đã đầy -> KHÔNG route được. Đã hoàn nguyên về
         // dạng tổ hợp (route được, baseline -3.203). Đóng 50MHz phải dùng đòn bẩy congestion
         // (trim OSD / regfile->BSRAM), KHÔNG vá control-logic (làm lật routable<->unrouted).
-        wire pipe_rst_n = rst_n && (state != ST_PREFETCH) && (state != ST_RESET);
+        /* verilator lint_off SYNCASYNCNET */
+        wire pipe_rst_n = rst_n && (state != ST_PREFETCH) && (state != ST_RESET);  // async-assert/sync-release: derived functional reset fans to both async (stft_top) and sync (fft_radix2_64) blocks
+        /* verilator lint_on SYNCASYNCNET */
         
         wire [7:0] spec_shared;
         wire       spec_shared_valid;

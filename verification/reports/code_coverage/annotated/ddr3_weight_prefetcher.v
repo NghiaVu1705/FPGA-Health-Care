@@ -91,7 +91,7 @@
  000049                 if (ddr_cmd_ready) begin
  000049                     ddr_cmd    <= CMD_READ;
  000049                     ddr_cmd_en <= 1'b1;
- 000049                     ddr_addr   <= base_addr + {beat_idx, 5'd0};
+ 000049                     ddr_addr   <= base_addr + {19'd0, beat_idx, 5'd0};  // explicit 29-bit zero-extend
  000049                     wait_timer <= 16'd0;
  000049                     state      <= ST_WAIT;
 %000000                 end else if (wait_timer == 16'hffff) begin
@@ -112,7 +112,7 @@
         
  001550             ST_DRAIN: begin
  001550                 cache_wr_en   <= 1'b1;
- 001550                     cache_wr_addr <= cache_addr_base + byte_idx;
+ 001550                     cache_wr_addr <= cache_addr_base + {4'd0, byte_idx};  // explicit 9-bit zero-extend
  001550                 cache_wr_data <= rd_buf[(byte_idx * 8) +: 8];
         
  001502                 if (byte_idx == 5'd31) begin

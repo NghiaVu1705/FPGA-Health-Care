@@ -270,6 +270,15 @@ always @(posedge sys_clk or negedge rst_n) begin
                 bsram_addr <= load_addr;
                 // Đọc cache có thanh ghi => độ trễ 2 chu kỳ: bsram_data ở chu kỳ này
                 // là cache[load_addr-2]. (Trước đây là load_addr-1 với cache bất đồng bộ cũ.)
+                /* verilator lint_off BLKSEQ */
+                /* verilator lint_off WIDTHTRUNC */
+                /* verilator lint_off WIDTHEXPAND */
+                // BLKSEQ: bsram_prev/bias_base/bias_delta/bias_idx are local temps
+                //         computed & used in same cycle; non-blocking would break.
+                // WIDTHTRUNC: array index expressions are bounded by known address ranges;
+                //             bias_delta always fits in 9 bits by construction.
+                // WIDTHEXPAND: comparisons of 9-bit signals with 32-bit localparams are
+                //              bounded — zero-extension is unambiguous.
                 if (load_addr > 9'd1) begin
                     bsram_prev = load_addr - 9'd2;
                     if      (bsram_prev <= 9'd8)                               dw1_w[bsram_prev[3:0]]             <= $signed(bsram_data);
@@ -313,6 +322,9 @@ always @(posedge sys_clk or negedge rst_n) begin
                 end
                 if (load_addr <= LOAD_LAST)
                     load_addr <= load_addr + 1'b1;
+                /* verilator lint_on BLKSEQ */
+                /* verilator lint_on WIDTHTRUNC */
+                /* verilator lint_on WIDTHEXPAND */
             end
 
             ST_READY: begin
