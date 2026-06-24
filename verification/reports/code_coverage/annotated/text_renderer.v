@@ -62,12 +62,12 @@
         
  138136 always @(posedge pixel_clk or negedge rst_n) begin
 ~138128     if (!rst_n) begin
-%000008         row_bits_a <= 8'd0;
-%000008         col_sel_a  <= 3'd0;
-%000008         in_cell_a  <= 1'b0;
-%000008         fg_a       <= 24'd0;
-%000008         bg_a       <= 24'd0;
-%000008         bg_en_a    <= 1'b0;
+~000034         row_bits_a <= 8'd0;
+~000034         col_sel_a  <= 3'd0;
+~000034         in_cell_a  <= 1'b0;
+~000034         fg_a       <= 24'd0;
+~000034         bg_a       <= 24'd0;
+~000034         bg_en_a    <= 1'b0;
  138128     end else begin
  138128         row_bits_a <= font_rom[rom_addr];   // đọc ROM có thanh ghi -> BSRAM
  138128         col_sel_a  <= font_col;
@@ -83,13 +83,13 @@
         
  138136 always @(posedge pixel_clk or negedge rst_n) begin
 ~138128     if (!rst_n) begin
-%000008         pixel_out <= 24'd0;
-%000008         pixel_on  <= 1'b0;
+~000034         pixel_out <= 24'd0;
+~000034         pixel_on  <= 1'b0;
  138128     end else begin
  138128         pixel_on <= in_cell_a && bit_on;
 ~138128         if (in_cell_a) begin
-~000048             pixel_out <= bit_on ? fg_a :
-~000024                          bg_en_a ? bg_a : 24'd0;
+~003649             pixel_out <= bit_on ? fg_a :
+~003649                          bg_en_a ? bg_a : 24'd0;
 ~138128         end else begin
 ~138128             pixel_out <= 24'd0;
                 end

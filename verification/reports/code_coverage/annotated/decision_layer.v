@@ -36,7 +36,7 @@
  3233837     begin
  3233837         case (class_in)
  1989941             2'd0: safe_class = 2'd0;
-~563882             2'd1: safe_class = 2'd1;
+ 563882             2'd1: safe_class = 2'd1;
  680014             2'd2: safe_class = 2'd2;
 ~000067             default: safe_class = 2'd2;
                 endcase

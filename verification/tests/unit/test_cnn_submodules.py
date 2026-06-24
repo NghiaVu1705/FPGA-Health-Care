@@ -156,3 +156,66 @@ async def test_cnn_submodule_smoke(dut):
             break
     else:
         raise AssertionError("FC layer did not emit logits_valid")
+
+
+@cocotb.test()
+async def test_fc_layer_saturation_and_tie(dut):
+    """Exercise fc_layer saturation (shifted > +127, shifted < -127)
+    and argmax tie-breaking (equal logits → lower index wins)."""
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    await reset(dut)
+
+    # Positive saturation: weight=127, gap=258 → product=32766 (fits in 16-bit)
+    # Two MACs: 32766 + 32766 = 65532 > 127 → clips to +127
+    dut.fc_w.value = pack_int8([127, 127, 0, 0, 0, 0])
+    dut.fc_b.value = pack_int32([0, 0, 0])
+    dut.fc_gap_in.value = pack_int16([258, 258])
+    dut.fc_gap_valid.value = 1
+    await RisingEdge(dut.sys_clk)
+    dut.fc_gap_valid.value = 0
+    for _ in range(80):
+        await RisingEdge(dut.sys_clk)
+        if int(dut.fc_logits_valid.value):
+            logits = int(dut.fc_logits.value)
+            assert (logits & 0xFF) == 127, f"Expected saturated +127, got {logits & 0xFF}"
+            cover("cnn_sub.fc_positive_saturation")
+            break
+    else:
+        raise AssertionError("FC positive saturation did not emit logits_valid")
+
+    # Negative saturation: weight=-128, gap=200 (fits 16-bit product -> -25600 each)
+    # Two MACs: -25600 + -25600 = -51200 < -127 → clips to -127 (0x81 as signed 8-bit)
+    dut.fc_w.value = pack_int8([0x80, 0x80, 0, 0, 0, 0])  # -128 as unsigned
+    dut.fc_b.value = pack_int32([0, 0, 0])
+    dut.fc_gap_in.value = pack_int16([200, 200])
+    dut.fc_gap_valid.value = 1
+    await RisingEdge(dut.sys_clk)
+    dut.fc_gap_valid.value = 0
+    for _ in range(80):
+        await RisingEdge(dut.sys_clk)
+        if int(dut.fc_logits_valid.value):
+            logits = int(dut.fc_logits.value)
+            neuron0 = logits & 0xFF
+            # -127 in 8-bit two's complement is 0x81 (129 unsigned)
+            assert neuron0 == 0x81, f"Expected saturated -127 (0x81), got {neuron0:#x}"
+            cover("cnn_sub.fc_negative_saturation")
+            break
+    else:
+        raise AssertionError("FC negative saturation did not emit logits_valid")
+
+    # Argmax tie: all neurons produce equal output (zero weights + bias)
+    dut.fc_w.value = pack_int8([0, 0, 0, 0, 0, 0])
+    dut.fc_b.value = pack_int32([0, 0, 0])
+    dut.fc_gap_in.value = pack_int16([0, 0])
+    dut.fc_gap_valid.value = 1
+    await RisingEdge(dut.sys_clk)
+    dut.fc_gap_valid.value = 0
+    for _ in range(80):
+        await RisingEdge(dut.sys_clk)
+        if int(dut.fc_logits_valid.value):
+            # All logits = 0, argmax with tie → lower index wins (class 0)
+            assert int(dut.fc_class_out.value) == 0, f"Tie should pick class 0, got {int(dut.fc_class_out.value)}"
+            cover("cnn_sub.fc_argmax_tie")
+            break
+    else:
+        raise AssertionError("FC argmax tie did not emit logits_valid")

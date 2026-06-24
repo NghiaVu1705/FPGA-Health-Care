@@ -4,7 +4,7 @@
 - Covered bins: 136
 - Coverage: 100.00%
 - Missing bins: 0
-- Unknown hits: 0
+- Unknown hits: 33
 
 | Status | Bin | DUT | Owner | Description | Hits |
 | --- | --- | --- | --- | --- | ---: |
@@ -125,10 +125,10 @@
 | PASS | `shared_ai.ddr_prefetch_timeout` | `ddr3_weight_prefetcher` | `tests.memory.test_ddr3_weight_prefetcher` | DDR3 read never returns -> prefetcher watchdog raises error (no hang) | 2 |
 | PASS | `weight_cache.readback` | `weight_cache` | `tests.unit.test_weight_cache` | Registered (1-cycle) weight cache write/read-back across the address space | 2 |
 | PASS | `weight_cache.write_read` | `weight_cache` | `tests.unit.test_weight_cache` | Write-then-read of a fresh address returns the new byte (no stale read) | 2 |
-| PASS | `severity.eeg_map` | `severity_mapper` | `tests.unit.test_severity_mapper` | EEG 6-class -> 3-level severity map (Critical class 2) | 7 |
-| PASS | `severity.ecg_map` | `severity_mapper` | `tests.unit.test_severity_mapper` | ECG 6-class -> 3-level severity map (Critical class 4) | 7 |
-| PASS | `severity.emg_map` | `severity_mapper` | `tests.unit.test_severity_mapper` | EMG 6-class -> 3-level severity map (Critical class 3) | 7 |
-| PASS | `severity.level_reached` | `severity_mapper` | `tests.unit.test_severity_mapper` | All three severity levels (Normal/Abnormal/Critical) reachable | 3 |
+| PASS | `severity.eeg_map` | `severity_mapper` | `tests.unit.test_severity_mapper` | EEG 6-class -> 3-level severity map (Critical class 2) | 12 |
+| PASS | `severity.ecg_map` | `severity_mapper` | `tests.unit.test_severity_mapper` | ECG 6-class -> 3-level severity map (Critical class 4) | 12 |
+| PASS | `severity.emg_map` | `severity_mapper` | `tests.unit.test_severity_mapper` | EMG 6-class -> 3-level severity map (Critical class 3) | 12 |
+| PASS | `severity.level_reached` | `severity_mapper` | `tests.unit.test_severity_mapper` | All three severity levels (Normal/Abnormal/Critical) reachable | 6 |
 | PASS | `vendor.bsram_boundary` | `vendor_boundary` | `tests.integration.test_vendor_boundary` | Gowin BSRAM wrapper boundary | 1 |
 | PASS | `vendor.fifo_boundary` | `vendor_boundary` | `tests.integration.test_vendor_boundary` | Gowin FIFO wrapper boundary | 1 |
 | PASS | `vendor.tmds_boundary` | `vendor_boundary` | `tests.integration.test_vendor_boundary` | TMDS PLL boundary | 1 |
@@ -144,3 +144,39 @@
 | PASS | `shared_ai.cnn_timeout` | `biomed_shared_ai_system` | `tests.integration.test_shared_ai_system` | ST_WAIT watchdog asserts cnn_timeout_error and recovers (sim-only) | 1 |
 | PASS | `cdc.bus_handshake_atomic` | `cdc_bus_handshake` | `tests.unit.test_cdc_bus_handshake` | cdc_bus_handshake transfers multi-bit src→dst atomically per src_update pulse | 1 |
 | PASS | `cdc.bus_handshake_reset` | `cdc_bus_handshake` | `tests.unit.test_cdc_bus_handshake` | cdc_bus_handshake holds dst_data=0 under reset | 1 |
+
+## Unknown Hits
+
+- `cnn_sub.fc_argmax_tie`
+- `cnn_sub.fc_negative_saturation`
+- `cnn_sub.fc_positive_saturation`
+- `display.osd_ai_char_sweep`
+- `display.osd_banner_ai_states`
+- `display.osd_banner_conf_text`
+- `display.osd_banner_status_text`
+- `display.osd_conf_char_sweep`
+- `display.osd_de_blank`
+- `display.osd_digit_sweep`
+- `display.osd_ecg_label_sweep`
+- `display.osd_ecg_labels`
+- `display.osd_eeg_label_sweep`
+- `display.osd_eeg_labels`
+- `display.osd_emg_label_sweep`
+- `display.osd_emg_labels`
+- `display.osd_frame`
+- `display.osd_gap_spaces`
+- `display.osd_per_channel_critical`
+- `display.osd_spo2_card_text`
+- `display.osd_spo2_char_sweep`
+- `display.osd_spo2_critical`
+- `display.osd_status_char_sweep`
+- `display.osd_temp_card_text`
+- `display.osd_temp_char_sweep`
+- `display.osd_temp_critical`
+- `display.osd_temp_lsb`
+- `display.osd_temp_normal`
+- `display.osd_wave_default`
+- `display.osd_wave_ecg_emg`
+- `display.osd_wave_eeg`
+- `stft.amplitude_ramp`
+- `stft.high_amplitude_dc`

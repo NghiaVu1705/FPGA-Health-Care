@@ -55,9 +55,9 @@
         (* syn_ramstyle = "block_ram" *) reg signed [31:0] buf_im_b [0:63];
         
         // ── LUT đảo bit (đảo 6 bit cho N=64) ─────────────────────────────────────────
- 024576 function [5:0] bit_rev6;
+ 032768 function [5:0] bit_rev6;
             input [5:0] x;
- 024576     bit_rev6 = {x[0],x[1],x[2],x[3],x[4],x[5]};
+ 032768     bit_rev6 = {x[0],x[1],x[2],x[3],x[4],x[5]};
         endfunction
         
         // ── Thanh ghi trạng thái ──────────────────────────────────────────────────────
@@ -104,8 +104,8 @@
         wire signed [63:0] t_im_full_w = p_bre_wim_r + p_bim_wre_r;
         
         // ── Khối always hợp nhất — driver duy nhất cho buf_re_a/_b, buf_im_a/_b và mọi trạng thái ─
- 138136 always @(posedge sys_clk) begin : fft_core
-~132651     if (!rst_n) begin
+ 169424 always @(posedge sys_clk) begin : fft_core
+~169391     if (!rst_n) begin
 ~005485         load_cnt     <= 6'd0;
 ~005485         loading      <= 1'b0;
 ~005485         do_fft       <= 1'b0;
@@ -132,110 +132,110 @@
 ~005485         p_bim_wre_r  <= 64'sd0;
 ~005485         t_re_r       <= 32'sd0;
 ~005485         t_im_r       <= 32'sd0;
- 132651     end else begin
- 132651         frame_done <= 1'b0;
- 132651         bin_valid  <= 1'b0;
+ 169391     end else begin
+ 169391         frame_done <= 1'b0;
+ 169391         bin_valid  <= 1'b0;
         
-~132555         if (frame_start) begin
-~000096             loading  <= 1'b1;
-~000096             load_cnt <= 6'd0;
-~000096             do_fft   <= 1'b0;
-~000096             copy_out <= 1'b0;
+~169263         if (frame_start) begin
+~000128             loading  <= 1'b1;
+~000128             load_cnt <= 6'd0;
+~000128             do_fft   <= 1'b0;
+~000128             copy_out <= 1'b0;
                 end
         
                 // ── Pha nạp: lấp buf bằng đầu vào đã đảo bit ──────────────────────
- 126507         if (loading && x_valid) begin
- 006144             buf_re_a[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
- 006144             buf_re_b[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
- 006144             buf_im_a[bit_rev6(load_cnt)] <= 32'd0;
- 006144             buf_im_b[bit_rev6(load_cnt)] <= 32'd0;
-~006048             if (load_cnt == 6'd63) begin
-~000096                 loading  <= 1'b0;
-~000096                 do_fft   <= 1'b1;
-~000096                 stage    <= 3'd0;
-~000096                 group_i  <= 6'd0;
-~000096                 pair_i   <= 6'd0;
-~000096                 bfly_phase <= PH_FETCH;
+ 161199         if (loading && x_valid) begin
+ 008192             buf_re_a[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
+ 008192             buf_re_b[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
+ 008192             buf_im_a[bit_rev6(load_cnt)] <= 32'd0;
+ 008192             buf_im_b[bit_rev6(load_cnt)] <= 32'd0;
+~008064             if (load_cnt == 6'd63) begin
+~000128                 loading  <= 1'b0;
+~000128                 do_fft   <= 1'b1;
+~000128                 stage    <= 3'd0;
+~000128                 group_i  <= 6'd0;
+~000128                 pair_i   <= 6'd0;
+~000128                 bfly_phase <= PH_FETCH;
                     end
- 006144             load_cnt <= load_cnt + 6'd1;
+ 008192             load_cnt <= load_cnt + 6'd1;
                 end
         
                 // ── Pha butterfly: nạp, nhân, cộng, ghi lại ───────────────────────
- 092160         if (do_fft) begin
- 092160             case (bfly_phase)
- 018432                 PH_FETCH: begin
- 018432                     twiddle_addr <= tw_k_w[4:0];
- 018432                     a_idx_r      <= a_idx_w;
- 018432                     b_idx_r      <= b_idx_w;
- 018432                     a_re_r       <= buf_re_a[a_idx_w];
- 018432                     a_im_r       <= buf_im_a[a_idx_w];
- 018432                     b_re_r       <= buf_re_b[b_idx_w];
- 018432                     b_im_r       <= buf_im_b[b_idx_w];
- 018432                     bfly_phase   <= PH_MUL;
+ 122880         if (do_fft) begin
+ 122880             case (bfly_phase)
+ 024576                 PH_FETCH: begin
+ 024576                     twiddle_addr <= tw_k_w[4:0];
+ 024576                     a_idx_r      <= a_idx_w;
+ 024576                     b_idx_r      <= b_idx_w;
+ 024576                     a_re_r       <= buf_re_a[a_idx_w];
+ 024576                     a_im_r       <= buf_im_a[a_idx_w];
+ 024576                     b_re_r       <= buf_re_b[b_idx_w];
+ 024576                     b_im_r       <= buf_im_b[b_idx_w];
+ 024576                     bfly_phase   <= PH_MUL;
                         end
         
- 018432                 PH_MUL: begin
- 018432                     p_bre_wre_r <= $signed(b_re_r) * $signed(w_re);
- 018432                     p_bim_wim_r <= $signed(b_im_r) * $signed(w_im);
- 018432                     p_bre_wim_r <= $signed(b_re_r) * $signed(w_im);
- 018432                     p_bim_wre_r <= $signed(b_im_r) * $signed(w_re);
- 018432                     bfly_phase  <= PH_SUM;
+ 024576                 PH_MUL: begin
+ 024576                     p_bre_wre_r <= $signed(b_re_r) * $signed(w_re);
+ 024576                     p_bim_wim_r <= $signed(b_im_r) * $signed(w_im);
+ 024576                     p_bre_wim_r <= $signed(b_re_r) * $signed(w_im);
+ 024576                     p_bim_wre_r <= $signed(b_im_r) * $signed(w_re);
+ 024576                     bfly_phase  <= PH_SUM;
                         end
         
- 018432                 PH_SUM: begin
- 018432                     t_re_r      <= t_re_full_w[45:14];
- 018432                     t_im_r      <= t_im_full_w[45:14];
- 018432                     bfly_phase  <= PH_WRITE;
+ 024576                 PH_SUM: begin
+ 024576                     t_re_r      <= t_re_full_w[45:14];
+ 024576                     t_im_r      <= t_im_full_w[45:14];
+ 024576                     bfly_phase  <= PH_WRITE;
                         end
         
- 018432                 PH_WRITE: begin
+ 024576                 PH_WRITE: begin
                             // Nhánh a → ghi cùng giá trị vào CẢ HAI bản sao (giữ đồng bộ)
- 018432                     buf_re_a[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
- 018432                     buf_re_b[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
- 018432                     buf_im_a[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
- 018432                     buf_im_b[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
- 018432                     bfly_phase <= PH_WRITE2;
+ 024576                     buf_re_a[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
+ 024576                     buf_re_b[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
+ 024576                     buf_im_a[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
+ 024576                     buf_im_b[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
+ 024576                     bfly_phase <= PH_WRITE2;
                         end
         
- 018432                 PH_WRITE2: begin
+ 024576                 PH_WRITE2: begin
                             // Nhánh b → ghi cùng giá trị vào CẢ HAI bản sao (giữ đồng bộ)
- 018432                     buf_re_a[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
- 018432                     buf_re_b[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
- 018432                     buf_im_a[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
- 018432                     buf_im_b[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
- 018432                     bfly_phase <= PH_FETCH;
+ 024576                     buf_re_a[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
+ 024576                     buf_re_b[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
+ 024576                     buf_im_a[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
+ 024576                     buf_im_b[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
+ 024576                     bfly_phase <= PH_FETCH;
         
- 012384                     if (last_pair_w) begin
- 006048                         pair_i <= 6'd0;
- 005472                         if (last_group_w) begin
- 000576                             group_i <= 6'd0;
-~000480                             if (stage == 3'd5) begin
-~000096                                 do_fft   <= 1'b0;
-~000096                                 copy_out <= 1'b1;
-~000096                                 copy_cnt <= 6'd0;
- 000480                             end else begin
- 000480                                 stage <= stage + 3'd1;
+ 016512                     if (last_pair_w) begin
+ 008064                         pair_i <= 6'd0;
+ 007296                         if (last_group_w) begin
+ 000768                             group_i <= 6'd0;
+~000640                             if (stage == 3'd5) begin
+~000128                                 do_fft   <= 1'b0;
+~000128                                 copy_out <= 1'b1;
+~000128                                 copy_cnt <= 6'd0;
+ 000640                             end else begin
+ 000640                                 stage <= stage + 3'd1;
                                     end
- 005472                         end else begin
- 005472                             group_i <= group_i + 6'd1;
+ 007296                         end else begin
+ 007296                             group_i <= group_i + 6'd1;
                                 end
- 012384                     end else begin
- 012384                         pair_i <= pair_i + 6'd1;
+ 016512                     end else begin
+ 016512                         pair_i <= pair_i + 6'd1;
                             end
                         end
                     endcase
                 end
         
                 // ── Pha sao chép đầu ra: truyền buf ra re_out/im_out ──────────────
- 126507         if (copy_out) begin
- 006144             re_out    <= buf_re_a[copy_cnt];
- 006144             im_out    <= buf_im_a[copy_cnt];
- 006144             bin_valid <= 1'b1;
-~006048             if (copy_cnt == 6'd63) begin
-~000096                 copy_out   <= 1'b0;
-~000096                 frame_done <= 1'b1;
- 006048             end else begin
- 006048                 copy_cnt <= copy_cnt + 1'b1;
+ 161199         if (copy_out) begin
+ 008192             re_out    <= buf_re_a[copy_cnt];
+ 008192             im_out    <= buf_im_a[copy_cnt];
+ 008192             bin_valid <= 1'b1;
+~008064             if (copy_cnt == 6'd63) begin
+~000128                 copy_out   <= 1'b0;
+~000128                 frame_done <= 1'b1;
+ 008064             end else begin
+ 008064                 copy_cnt <= copy_cnt + 1'b1;
                     end
                 end
             end

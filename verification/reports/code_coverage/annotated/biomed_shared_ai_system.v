@@ -112,7 +112,7 @@
             input [1:0] ch;
  702020     begin
  702020         case (ch)
- 272086             CH_EEG: weight_base_for_channel = EEG_WEIGHT_BASE;
+ 272157             CH_EEG: weight_base_for_channel = EEG_WEIGHT_BASE;
 ~226562             CH_ECG: weight_base_for_channel = ECG_WEIGHT_BASE;
 ~226562             default: weight_base_for_channel = EMG_WEIGHT_BASE;
                 endcase
@@ -258,12 +258,12 @@
  702023 function [1:0] eeg_severity_map;
             input [CLASS_BITS-1:0] c;
  702023     begin
- 268908         if (c == EEG_NORMAL_CLASS[CLASS_BITS-1:0])
- 268908             eeg_severity_map = SEVERITY_NORMAL;    // Nghỉ ngơi thức tỉnh bình thường
+ 268968         if (c == EEG_NORMAL_CLASS[CLASS_BITS-1:0])
+ 268968             eeg_severity_map = SEVERITY_NORMAL;    // Nghỉ ngơi thức tỉnh bình thường
 ~453233         else if (c == EEG_CRITICAL_CLASS[CLASS_BITS-1:0])
 ~453233             eeg_severity_map = SEVERITY_CRITICAL;  // Động kinh co cứng-co giật
                 else
-%000000             eeg_severity_map = SEVERITY_ABNORMAL;  // Vắng ý thức / Alzheimer / Trầm cảm / Mất ngủ
+%000007             eeg_severity_map = SEVERITY_ABNORMAL;  // Vắng ý thức / Alzheimer / Trầm cảm / Mất ngủ
             end
         endfunction
         
@@ -275,7 +275,7 @@
 ~226670         else if (c == ECG_CRITICAL_CLASS[CLASS_BITS-1:0])
 ~226670             ecg_severity_map = SEVERITY_CRITICAL;  // Thiếu máu cơ tim
                 else
-%000000             ecg_severity_map = SEVERITY_ABNORMAL;  // Rung nhĩ / Ngoại tâm thu thất / Block nhánh trái / Cuồng nhĩ
+%000007             ecg_severity_map = SEVERITY_ABNORMAL;  // Rung nhĩ / Ngoại tâm thu thất / Block nhánh trái / Cuồng nhĩ
             end
         endfunction
         
@@ -287,7 +287,7 @@
 ~000107         else if (c == EMG_CRITICAL_CLASS[CLASS_BITS-1:0])
 ~000107             emg_severity_map = SEVERITY_CRITICAL;  // ALS (Xơ cứng teo cơ một bên)
                 else
-%000000             emg_severity_map = SEVERITY_ABNORMAL;  // Nhược cơ / Loạn dưỡng cơ / Viêm đa cơ / Bệnh thần kinh
+%000007             emg_severity_map = SEVERITY_ABNORMAL;  // Nhược cơ / Loạn dưỡng cơ / Viêm đa cơ / Bệnh thần kinh
             end
         endfunction
         

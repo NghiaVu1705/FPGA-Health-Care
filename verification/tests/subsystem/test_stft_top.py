@@ -162,3 +162,71 @@ async def test_stft_reset_and_zero_input_smoke(dut):
     assert len(observed) == 1024
     assert max(observed) <= 1
     cover("stft.zero_input")
+
+
+@cocotb.test()
+async def test_stft_high_amplitude_dc(dut):
+    """Drive 2048 samples of full-scale DC to exercise norm_shift ladder."""
+    hamming = _read_hex(HAMMING_HEX)
+    twiddle = _read_hex(TWIDDLE_HEX)
+
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    cocotb.start_soon(_drive_sync_roms(dut, hamming, twiddle))
+    await _reset(dut)
+
+    samples = np.full(2048, 32767, dtype=np.int16)
+
+    for sample in samples:
+        dut.sample_in.value = int(sample) & 0xFFFF
+        dut.sample_valid.value = 1
+        await RisingEdge(dut.sys_clk)
+    dut.sample_valid.value = 0
+
+    observed = []
+    for _ in range(120000):
+        await RisingEdge(dut.sys_clk)
+        if int(dut.spec_valid.value):
+            observed.append(int(dut.spec_out.value))
+            if len(observed) == 1024:
+                break
+
+    assert len(observed) == 1024, f"Timed out after {len(observed)} bins"
+    rtl = np.array(observed, dtype=np.uint8).reshape(32, 32)
+    assert np.max(rtl) > 0
+    cover("stft.high_amplitude_dc")
+
+
+@cocotb.test()
+async def test_stft_amplitude_sweep(dut):
+    """Drive a sine with amplitude ramp from 0 to INT16_MAX over 2048 samples.
+    This exercises multiple norm_shift tiers across the 32 hops."""
+    hamming = _read_hex(HAMMING_HEX)
+    twiddle = _read_hex(TWIDDLE_HEX)
+
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    cocotb.start_soon(_drive_sync_roms(dut, hamming, twiddle))
+    await _reset(dut)
+
+    n = np.arange(2048)
+    ramp = np.linspace(0, 32767, 2048, dtype=np.float64)
+    sine_bin = 8
+    samples = np.rint(ramp * np.sin(2.0 * np.pi * sine_bin * n / 64.0)).astype(np.int16)
+
+    for sample in samples:
+        dut.sample_in.value = int(sample) & 0xFFFF
+        dut.sample_valid.value = 1
+        await RisingEdge(dut.sys_clk)
+    dut.sample_valid.value = 0
+
+    observed = []
+    for _ in range(120000):
+        await RisingEdge(dut.sys_clk)
+        if int(dut.spec_valid.value):
+            observed.append(int(dut.spec_out.value))
+            if len(observed) == 1024:
+                break
+
+    assert len(observed) == 1024, f"Timed out after {len(observed)} bins"
+    rtl = np.array(observed, dtype=np.uint8).reshape(32, 32)
+    assert np.max(rtl[:, sine_bin]) > 0
+    cover("stft.amplitude_ramp")

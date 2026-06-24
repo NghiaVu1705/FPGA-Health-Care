@@ -374,8 +374,8 @@
         
             // Kiểm tra lúc elaboration: dừng với trạng thái lỗi (không phải $stop tương tác)
             // nếu bố cục tổng thành phần (tối đa 9 ô tích) bị vượt quá.
-%000001     initial begin
-%000001         if (C_IN > 9)
+%000002     initial begin
+%000002         if (C_IN > 9)
                     $fatal(1, "conv2d_engine PW: C_IN=%0d > 9 not supported by partial-sum layout", C_IN);
             end
         

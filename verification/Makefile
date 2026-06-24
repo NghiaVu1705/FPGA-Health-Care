@@ -86,7 +86,7 @@ COV_CODE_DIR := $(REPORT_DIR)/code_coverage
 SVA_DUTS ?= decision_layer weight_boot_loader ddr3_weight_prefetcher shared_ai_system
 
 # Random-stability: DUTs with constrained-random stimulus, swept over many seeds.
-SEED_DUTS ?= threshold_proc decision_layer conv2d_engine_direct stft_top
+SEED_DUTS ?= threshold_proc decision_layer conv2d_engine_direct stft_top cnn_submodules fft_radix2_64
 SEEDS     ?= 1 2 3 4 5 6 7 8 9 10
 
 .PHONY: run_test preflight regression coverage coverage_merge coverage_code assertions regression_seeds clean
