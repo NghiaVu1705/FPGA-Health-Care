@@ -1,4 +1,4 @@
 # SystemC::Coverage-3
-C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/weight_cache_512x8.vl26n1tlinepagev_line/weight_cache_512x8oblockS26,29hweight_cache_512x8' 111
-C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/weight_cache_512x8.vl27n5tbranchpagev_branch/weight_cache_512x8oifS27-28hweight_cache_512x8' 38
-C 'f/Users/vuhieunghia/Documents/HealthCare_System/rtl/memory/weight_cache_512x8.vl27n6tbranchpagev_branch/weight_cache_512x8oelsehweight_cache_512x8' 73
+C 'frtl/memory/weight_cache_512x8.vl26n1tlinepagev_line/weight_cache_512x8oblockS26,29hweight_cache_512x8' 111
+C 'frtl/memory/weight_cache_512x8.vl27n5tbranchpagev_branch/weight_cache_512x8oifS27-28hweight_cache_512x8' 38
+C 'frtl/memory/weight_cache_512x8.vl27n6tbranchpagev_branch/weight_cache_512x8oelsehweight_cache_512x8' 73

@@ -154,8 +154,8 @@ always @(posedge sys_clk or negedge rst_n) begin
             boot_write_count <= boot_write_count + 1'b1;
             for (byte_i = 0; byte_i < 32; byte_i = byte_i + 1) begin
                 if (!boot_ddr_wr_data_mask[byte_i] &&
-                    ((boot_ddr_addr + byte_i) < DDR_BYTES)) begin
-                    ddr_mem[boot_ddr_addr + byte_i] <= boot_ddr_wr_data[(byte_i * 8) +: 8];
+                    (({3'd0, boot_ddr_addr} + byte_i) < DDR_BYTES)) begin
+                    ddr_mem[{3'd0, boot_ddr_addr} + byte_i] <= boot_ddr_wr_data[(byte_i * 8) +: 8];
                 end
             end
         end
@@ -164,8 +164,8 @@ always @(posedge sys_clk or negedge rst_n) begin
             ddr_read_seen  <= 1'b1;
             ai_read_count  <= ai_read_count + 1'b1;
             for (byte_i = 0; byte_i < 32; byte_i = byte_i + 1) begin
-                if ((ai_ddr_addr + byte_i) < DDR_BYTES)
-                    ai_ddr_rd_data[(byte_i * 8) +: 8] <= ddr_mem[ai_ddr_addr + byte_i];
+                if (({3'd0, ai_ddr_addr} + byte_i) < DDR_BYTES)
+                    ai_ddr_rd_data[(byte_i * 8) +: 8] <= ddr_mem[{3'd0, ai_ddr_addr} + byte_i];
                 else
                     ai_ddr_rd_data[(byte_i * 8) +: 8] <= 8'd0;
             end
@@ -179,6 +179,9 @@ wire [5:0]  hamming_addr;
 wire [7:0]  hamming_data;
 wire [4:0]  twiddle_addr;
 wire [31:0] twiddle_data;
+wire [2:0]  eeg_class_unused;
+wire [2:0]  ecg_class_unused;
+wire [2:0]  emg_class_unused;
 
 gowin_bsram_hamming u_hamming_rom (
     .clk (sys_clk),
@@ -197,12 +200,15 @@ biomed_shared_ai_system u_shared_ai (
     .rst_n                (rst_n && run_enable),
     .eeg_sample           (eeg_sample),
     .eeg_valid            (eeg_valid),
+    .eeg_frame_ready      (1'b1),
     .eeg_ready            (eeg_ready),
     .ecg_sample           (ecg_sample),
     .ecg_valid            (ecg_valid),
+    .ecg_frame_ready      (1'b1),
     .ecg_ready            (ecg_ready),
     .emg_sample           (emg_sample),
     .emg_valid            (emg_valid),
+    .emg_frame_ready      (1'b1),
     .emg_ready            (emg_ready),
     .spo2_raw             (spo2_raw),
     .temp_raw             (temp_raw),
@@ -227,7 +233,10 @@ biomed_shared_ai_system u_shared_ai (
     .final_class          (final_class),
     .triggered_sensors    (triggered_sensors),
     .confidence           (confidence),
-    .decision_update      (decision_update)
+    .decision_update      (decision_update),
+    .eeg_class_out        (eeg_class_unused),
+    .ecg_class_out        (ecg_class_unused),
+    .emg_class_out        (emg_class_unused)
 );
 
 wire hs_unused;

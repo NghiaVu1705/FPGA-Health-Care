@@ -91,15 +91,16 @@ reg signed [31:0] pw2_b [0:15];
 reg signed [31:0] fc_b  [0:NUM_CLASSES-1];
 reg [4:0]         shift_dw1, shift_pw1, shift_dw2, shift_pw2, shift_fc;
 
-localparam integer OFF_FC_W = 224;
-localparam integer FC_W_BYTES = NUM_CLASSES * 16;
-localparam integer OFF_BIAS = OFF_FC_W + FC_W_BYTES;
-localparam integer FIXED_BIAS_COUNT = 33;
-localparam integer OFF_SHIFT = OFF_BIAS + (FIXED_BIAS_COUNT + NUM_CLASSES) * 4;
+localparam [8:0] OFF_FC_W = 9'd224;
+localparam [8:0] FC_W_BYTES = NUM_CLASSES * 16;
+localparam [8:0] OFF_BIAS = OFF_FC_W + FC_W_BYTES;
+localparam [8:0] FIXED_BIAS_BYTES = 9'd132;
+localparam [8:0] CLASS_BIAS_BYTES = NUM_CLASSES * 9'd4;
+localparam [8:0] OFF_SHIFT = OFF_BIAS + FIXED_BIAS_BYTES + CLASS_BIAS_BYTES;
 // +1 so với số byte: việc đọc cache trọng số nay ĐÃ ĐƯA VÀO THANH GHI (BSRAM), nên
 // đường nạp mất 2 chu kỳ (bsram_addr có thanh ghi + đọc cache có thanh ghi). load_addr
 // phải đạt OFF_SHIFT+6 cho byte cuối (shift_fc) vì bsram_prev=load_addr-2.
-localparam integer LOAD_LAST = OFF_SHIFT + 5;
+localparam [8:0] LOAD_LAST = OFF_SHIFT + 9'd5;
 
 // ── Top-level FSM: LOAD → READY → SPEC → INFER → DONE ────────────────────
 localparam [2:0]
@@ -347,19 +348,19 @@ always @(posedge sys_clk or negedge rst_n) begin
                             if (bias_base == OFF_BIAS) begin
                                 dw1_b <= {bsram_data, b_asm[31:8]};
                             end else if (bias_base >= OFF_BIAS + 4 && bias_base < OFF_BIAS + 36) begin
-                                bias_delta = bias_base - (OFF_BIAS + 4);
+                                bias_delta = bias_base - OFF_BIAS - 9'd4;
                                 bias_idx = bias_delta[7:2];
                                 pw1_b[bias_idx] <= {bsram_data, b_asm[31:8]};
                             end else if (bias_base >= OFF_BIAS + 36 && bias_base < OFF_BIAS + 68) begin
-                                bias_delta = bias_base - (OFF_BIAS + 36);
+                                bias_delta = bias_base - OFF_BIAS - 9'd36;
                                 bias_idx = bias_delta[7:2];
                                 dw2_b[bias_idx] <= {bsram_data, b_asm[31:8]};
                             end else if (bias_base >= OFF_BIAS + 68 && bias_base < OFF_BIAS + 132) begin
-                                bias_delta = bias_base - (OFF_BIAS + 68);
+                                bias_delta = bias_base - OFF_BIAS - 9'd68;
                                 bias_idx = bias_delta[7:2];
                                 pw2_b[bias_idx] <= {bsram_data, b_asm[31:8]};
                             end else if (bias_base >= OFF_BIAS + 132 && bias_base < OFF_SHIFT) begin
-                                bias_delta = bias_base - (OFF_BIAS + 132);
+                                bias_delta = bias_base - OFF_BIAS - 9'd132;
                                 bias_idx = bias_delta[7:2];
                                 fc_b[bias_idx] <= {bsram_data, b_asm[31:8]};
                             end

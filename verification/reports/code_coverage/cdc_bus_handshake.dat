@@ -1,0 +1,13 @@
+# SystemC::Coverage-3
+C 'frtl/common/cdc_bus_handshake.vl57n1tlinepagev_line/cdc_bus_handshakeoblockS57hcdc_bus_handshake' 253
+C 'frtl/common/cdc_bus_handshake.vl58n5tlinepagev_line/cdc_bus_handshakeoelsifS58-60hcdc_bus_handshake' 18
+C 'frtl/common/cdc_bus_handshake.vl61n14tbranchpagev_branch/cdc_bus_handshakeoifS61-63hcdc_bus_handshake' 8
+C 'frtl/common/cdc_bus_handshake.vl61n15tbranchpagev_branch/cdc_bus_handshakeoelsehcdc_bus_handshake' 227
+C 'frtl/common/cdc_bus_handshake.vl80n1tlinepagev_line/cdc_bus_handshakeoblockS80hcdc_bus_handshake' 196
+C 'frtl/common/cdc_bus_handshake.vl81n5tbranchpagev_branch/cdc_bus_handshakeoifS81-84hcdc_bus_handshake' 16
+C 'frtl/common/cdc_bus_handshake.vl81n6tbranchpagev_branch/cdc_bus_handshakeoelseS85-87hcdc_bus_handshake' 180
+C 'frtl/common/cdc_bus_handshake.vl88n10tbranchpagev_branch/cdc_bus_handshakeoelsehcdc_bus_handshake' 172
+C 'frtl/common/cdc_bus_handshake.vl88n9tbranchpagev_branch/cdc_bus_handshakeoifS88-89hcdc_bus_handshake' 8
+C 'frtl/common/sync_2ff.vl36n1tlinepagev_line/sync_2ffoblockS36hcdc_bus_handshake.u_toggle_sync' 196
+C 'frtl/common/sync_2ff.vl37n5tbranchpagev_branch/sync_2ffoifS37-38hcdc_bus_handshake.u_toggle_sync' 16
+C 'frtl/common/sync_2ff.vl37n6tbranchpagev_branch/sync_2ffoelseS40hcdc_bus_handshake.u_toggle_sync' 180

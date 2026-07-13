@@ -27,14 +27,17 @@ module biomed_shared_ai_system #(
 
     input      signed [15:0] eeg_sample,
     input                    eeg_valid,
+    input                    eeg_frame_ready,
     output                   eeg_ready,
 
     input      signed [15:0] ecg_sample,
     input                    ecg_valid,
+    input                    ecg_frame_ready,
     output                   ecg_ready,
 
     input      signed [15:0] emg_sample,
     input                    emg_valid,
+    input                    emg_frame_ready,
     output                   emg_ready,
 
     input      [7:0]       spo2_raw,
@@ -162,6 +165,14 @@ assign emg_ready = collecting && channel_is_emg;
 wire selected_valid = (channel_is_eeg && eeg_valid) ||
                       (channel_is_ecg && ecg_valid) ||
                       (channel_is_emg && emg_valid);
+
+// Một channel chỉ chiếm shared STFT khi đã có trọn một frame 2048 mẫu. Nếu
+// scheduler chờ từng mẫu của EEG trong 8 giây, FIFO ECG/EMG sẽ đầy và mất dữ
+// liệu. Top-level dùng cờ Full của từng FIFO 2048-sample làm frame_ready; core
+// quay vòng nhanh qua các channel chưa sẵn sàng và drain channel đầy ở 50 MHz.
+wire selected_frame_ready = (channel_is_eeg && eeg_frame_ready) ||
+                            (channel_is_ecg && ecg_frame_ready) ||
+                            (channel_is_emg && emg_frame_ready);
 
 wire signed [15:0] selected_sample =
     channel_is_eeg ? eeg_sample :
@@ -386,7 +397,11 @@ always @(posedge sys_clk or negedge rst_n) begin
             end
 
             ST_COLLECT: begin
-                if (sample_fire) begin
+                if ((sample_count == 12'd0) && !selected_frame_ready) begin
+                    // Không giữ lane trong lúc chờ acquisition. Sang channel kế
+                    // và quay lại sau; không có dữ liệu một phần trong STFT.
+                    state <= ST_NEXT;
+                end else if (sample_fire) begin
                     if (sample_count == 12'd2047) begin
                         sample_count <= 12'd2048;
                         wait_count   <= 24'd0;

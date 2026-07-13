@@ -34,10 +34,13 @@ async def _reset(dut):
     dut.rst_n.value = 0
     dut.eeg_sample.value = 0
     dut.eeg_valid.value = 0
+    dut.eeg_frame_ready.value = 1
     dut.ecg_sample.value = 0
     dut.ecg_valid.value = 0
+    dut.ecg_frame_ready.value = 1
     dut.emg_sample.value = 0
     dut.emg_valid.value = 0
+    dut.emg_frame_ready.value = 1
     dut.spo2_raw.value = 98
     dut.temp_raw.value = 37
     dut.vitals_updated.value = 0
@@ -189,3 +192,33 @@ async def test_fallback_drains_without_ddr_calib(dut):
     )
     assert int(dut.weight_prefetch_error.value) == 0, \
         "Fallback bo prefetch nen khong duoc bao loi prefetch"
+
+
+@cocotb.test()
+async def test_scheduler_skips_incomplete_channel_frames(dut):
+    """An incomplete slow channel must not monopolize the shared accelerator."""
+    hamming = _read_hex(HAMMING_HEX)
+    twiddle = _read_hex(TWIDDLE_HEX)
+    memories = {
+        0: _read_hex(EEG_WEIGHTS_HEX, 512),
+        4096: _read_hex(ECG_WEIGHTS_HEX, 512),
+        8192: _read_hex(EMG_WEIGHTS_HEX, 512),
+    }
+
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    cocotb.start_soon(_drive_roms(dut, hamming, twiddle))
+    cocotb.start_soon(_drive_ddr_reads(dut, memories))
+    await _reset(dut)
+
+    dut.eeg_frame_ready.value = 0
+    dut.ecg_frame_ready.value = 1
+    dut.emg_frame_ready.value = 0
+
+    await _wait_for(
+        dut,
+        lambda: int(dut.active_channel.value) == 1 and int(dut.ecg_ready.value) == 1,
+        6000,
+        "scheduler waited on incomplete EEG instead of selecting complete ECG",
+    )
+    assert int(dut.eeg_ready.value) == 0
+    cover("shared_ai.skip_incomplete_frame")

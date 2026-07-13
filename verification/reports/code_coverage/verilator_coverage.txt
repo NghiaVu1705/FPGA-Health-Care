@@ -1,3 +1,3 @@
 Annotation Summary:
-  lines with all attached points covered : 37.00%  (725/1952)
-See lines with '%00' in /Users/vuhieunghia/Documents/HealthCare_System/verification/reports/code_coverage/annotated
+  lines with all attached points covered : 38.00%  (859/2222)
+See lines with '%00' in reports/code_coverage/annotated

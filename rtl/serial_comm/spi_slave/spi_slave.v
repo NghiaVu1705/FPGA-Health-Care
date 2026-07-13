@@ -1,11 +1,17 @@
-// spi_slave.v — slave SPI Mode 0, khung 16 bit
+// spi_slave.v — slave SPI Mode 0, khung 16 bit MSB-first
 // Dùng để nhận mẫu EEG (256 Hz) và ECG (500 Hz) từ ESP32.
 //
-// Định dạng khung: {signal_type[3:0], sample[11:0]}
-//   signal_type: 4'h0 = EEG, 4'h1 = ECG
-//   sample:      giá trị ADC 12 bit không dấu, ánh xạ sang INT16 qua (sample - 2048)
+// Định dạng khung (CHUẨN — khớp docs/Spec.md §3 và test_spi_slave.py):
+//   {signal_type[3:0], sample[11:0]}
+//   signal_type nibble: 4'h0 = EEG, 4'h8 = ECG
+//   -> bit PHÂN KÊNH là bit15 của khung (= signal_type[3]); firmware ESP32 PHẢI
+//      gửi 0x0xxx cho EEG và 0x8xxx cho ECG. (Comment cũ ghi "4'h1 = ECG" là SAI
+//      so với RTL/spec/testbench: với 4'h1, bit15=0 nên mọi frame đều rơi vào EEG.)
+//   sample: giá trị ADC 12 bit không dấu, ánh xạ sang INT16 qua (sample - 2048)
 //
-// SPI Mode 0: CPOL=0, CPHA=0 (chốt ở cạnh lên SCK, dịch ở cạnh xuống)
+// SPI Mode 0: CPOL=0, CPHA=0 (chốt ở cạnh lên SCK, dịch ở cạnh xuống).
+// Ràng buộc tần số: SCK được lấy mẫu bằng sys_clk 50 MHz qua 3-FF; yêu cầu
+// f_SCK <= sys_clk/6 (~8 MHz) để mọi cạnh đều được thấy.
 /* verilator lint_off WIDTHEXPAND */
 // ADC 12-bit value extended to 16-bit for signed subtraction; safe zero-extension.
 module spi_slave (
@@ -67,7 +73,9 @@ always @(posedge sys_clk or negedge rst_n) begin
                 bit_cnt  <= 4'd0;
                 // mở rộng dấu ADC 12 bit sang INT16: (adc - 2048)
                 rx_data  <= $signed({1'b0, shift_reg[10:0], mosi_d1}) - $signed(16'd2048);
-                channel  <= {1'b0, shift_reg[14]};  // bit14 = signal_type[0]
+                // Sau 15 lần dịch, shift_reg[14] = bit ĐẦU TIÊN của khung = bit15
+                // = signal_type[3] (EEG nibble 0x0 -> 0, ECG nibble 0x8 -> 1).
+                channel  <= {1'b0, shift_reg[14]};
                 rx_valid <= 1'b1;
             end else begin
                 bit_cnt <= bit_cnt + 1'b1;

@@ -1,0 +1,275 @@
+%% =====================================================================
+%%  A Shared STFT-CNN FPGA Accelerator for Multi-Modal Biomedical
+%%  Edge Monitoring
+%%
+%%  Target Venue: IEEE ISCAS 2027 (4-Page Standard, Hardware-Centric)
+%% =====================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+
+% --- compile-safe figure placeholder: \figph{caption text}{height} -----
+\newcommand{\figph}[2]{%
+  \fbox{\begin{minipage}[c][#2][c]{0.95\columnwidth}\centering
+    \footnotesize\itshape #1\end{minipage}}}
+\newcommand{\figphwide}[2]{%
+  \fbox{\begin{minipage}[c][#2][c]{0.97\textwidth}\centering
+    \footnotesize\itshape #1\end{minipage}}}
+
+\begin{document}
+
+\title{A Shared STFT--CNN FPGA Accelerator for Multi-Modal\\
+Biomedical Edge Monitoring}
+
+\author{
+\IEEEauthorblockN{Vu Hieu Nghia}
+\IEEEauthorblockA{\textit{Faculty of Computer Engineering} \\
+\textit{Vietnam-Korea University of Information and Communication Technology}\\
+Danang, Vietnam \\
+vuhieunghia1705@gmail.com}
+}
+
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+Continuous, multi-modal biomedical monitoring is vital for point-of-care diagnostics, yet deploying parallel digital signal processing (DSP) and convolutional neural network (CNN) pipelines for multiple signal types exceeds the resource budget of low-cost edge FPGAs. This paper presents a resource-efficient, multi-modal FPGA accelerator featuring a single physical Short-Time Fourier Transform (STFT) and quantized INT8 CNN lane time-multiplexed across electroencephalography (EEG), electrocardiography (ECG), and electromyography (EMG) signals. Modality-specific weights are packaged in a CRC32-validated boot image, stored in external DDR3 SDRAM, and streamed via a high-bandwidth prefetcher into a local registered BSRAM cache. To close timing at 50~MHz on a Gowin GW5AST-138 FPGA, the Conv2D engine utilizes a 5-stage pipeline with split-adder tree arithmetic. The system integrates vital-sign thresholding for $\text{SpO}_2$ and temperature, a five-source majority-voting decision layer, and a clock-domain crossing (CDC) toggle-handshake bridge driving a 720p HDMI on-screen display. Post-place-and-route results show that the design utilizes 38\% logic, 35\% registers, 77\% DSP blocks, and 29\% block RAM, closing timing with zero setup/hold violations. A hardware/software co-verification framework achieves byte-exact parity with the PyTorch reference, achieving 100\% functional coverage (170/170 bins) and 96.2\% line coverage.
+\end{abstract}
+
+\begin{IEEEkeywords}
+FPGA, Edge AI, Biomedical monitoring, Shared accelerator, STFT, Quantized CNN, Clock Domain Crossing.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+Real-time, edge-based processing of multi-modal physiological signals (EEG, ECG, EMG, $\text{SpO}_2$, temperature) is critical for clinical triage and wearable diagnostics. By processing signals locally, edge medical devices mitigate wireless latency, minimize bandwidth consumption, and preserve data privacy~\cite{warden2019tinyml}. FPGAs are highly suited for this domain due to their deterministic processing latency, fine-grained parallelism, and direct interface with analog-to-digital converters (ADCs) and displays.
+
+However, executing parallel machine learning pipelines for multiple signals consumes prohibitive logic, Block RAM, and DSP resources on low-cost edge FPGAs. Specifically, duplicating the STFT front-end and Tiny CNN classifier three times for EEG, ECG, and EMG signals exceeds the logic cell and Block RAM capacity of devices such as the Gowin GW5AST-138.
+
+To address this challenge, we propose a time-multiplexed, shared-lane architecture. Rather than replicating the compute pipelines, a single physical STFT-CNN lane processes EEG, ECG, and EMG round-robin. We stream modality-specific INT8 weights on demand from external DDR3 memory into a local cache, allowing a multi-modal neural network pipeline to fit comfortably on a cost-sensitive FPGA.
+
+Our contributions are as follows:
+\begin{enumerate}
+\item A resource-efficient, time-multiplexed STFT-CNN datapath that dynamically swaps weights to process three physiological signals using a single physical lane.
+\item A 5-stage pipelined Conv2D engine featuring split-adder tree arithmetic to eliminate routing bottlenecks and close timing.
+\item A DDR3-backed weight prefetching subsystem with integrated CRC32 verification and a registered Block RAM local cache.
+\item A robust verification flow achieving byte-exact parity between the RTL implementation and PyTorch/NumPy reference models with 100\% functional coverage.
+\end{enumerate}
+
+We emphasize that the system is a hardware feasibility prototype. The reported classification metrics represent synthetic bench tests designed to validate the deployment flow, not clinical diagnostic performance.
+
+% =====================================================================
+\section{Micro-Architecture of the Shared STFT-CNN Lane}
+The system architecture centers around the Main Top module (\texttt{top\_shared\_ai}). Note that alternative tops (\texttt{top} and \texttt{top\_full\_arch}) are simulation-only (study-only) wrappers; \texttt{top\_shared\_ai} is the sole physical place-and-route (P\&R) target.
+
+\subsection{STFT Front-End Pipeline}
+The STFT front-end receives raw 16-bit signed integer ($\text{INT16}$) ADC samples. For each modality, a frame of 2048 samples is accumulated and processed as 32 non-overlapping hops of $N = 64$ samples. Each hop is multiplied by a Hamming window to reduce spectral leakage, transformed via a 64-point radix-2 FFT, and converted to spectral magnitude.
+
+The Hamming window coefficients are stored in a 64-entry pROM. The windowing multiplication is formulated as:
+\begin{equation}
+x_w[n] = \lfloor \left( x[mN + n] \cdot w[n] \right) \cdot 2^{-8} \rfloor
+\end{equation}
+where $x[mN+n]$ is the $\text{INT16}$ input sample, $w[n]$ is the 8-bit unsigned window coefficient, $m \in [0, 31]$ is the hop index, and $n \in [0, 63]$ is the sample index within the hop.
+
+The 64-point FFT utilizes a radix-2 Decimation-in-Frequency (DIF) topology with twiddle factor coefficients stored in block RAM. The butterfly stage operations are represented as:
+\begin{equation}
+X_{p+1}[i] = X_p[i] + X_p[j]
+\end{equation}
+\begin{equation}
+X_{p+1}[j] = (X_p[i] - X_p[j]) \cdot W_N^r
+\end{equation}
+where $p \in [0, 5]$ is the stage index, $j = i + 2^{5-p}$, and twiddle factor $W_N^r = e^{-j\frac{2\pi r}{N}}$ is stored in a 32-bit complex format.
+
+To calculate the bin magnitude without resource-heavy square-root circuits, we implement a linear $\alpha$-max/$\beta$-min approximation:
+\begin{equation}
+|X[m, k]| \approx \alpha \max(a, b) + \beta \min(a, b)
+\end{equation}
+where $a = |\text{Re}(X[m, k])|$, $b = |\text{Im}(X[m, k])|$, and $k \in [0, 31]$ represents the lower 32 frequency bins. The optimal theoretical coefficients are $\alpha = 0.9604$ and $\beta = 0.3978$. To optimize for hardware mapping, we approximate these coefficients using bit shifts:
+\begin{equation}
+|X[m, k]|_{\text{RTL}} = \max(a, b) + \left(\min(a, b) \gg 1\right)
+\end{equation}
+which corresponds to $\alpha = 1.0$ and $\beta = 0.5$. The resulting magnitude array is dynamically normalized using a custom priority-encoder shifter (\texttt{norm\_shift}) and saturated to $[0, 127]$ to generate a 1024-byte $\text{UINT8}$ spectrogram matrix.
+
+\subsection{Quantized Tiny CNN Accelerator}
+The CNN classifier operates entirely in the integer-only domain. Activations and weights are quantized to $\text{INT8}$, while biases are stored as 32-bit integers ($\text{INT32}$). The quantization scaling converts a real value $r$ to its integer representation $q$ via:
+\begin{equation}
+r = s \cdot (q - z)
+\end{equation}
+where $s$ is the scale parameter and $z$ is the zero-point.
+
+The CNN topology consists of two depthwise-separable blocks. Block~1 features a $3\times3$ depthwise (DW) convolution, a $1\times1$ pointwise (PW) convolution expanding the channel count to 8, ReLU, and $2\times2$ Max Pooling (output size: $16\times16\times8$). Block~2 performs another $3\times3$ DW, a $1\times1$ PW expanding to 16 channels, ReLU, and Max Pooling (output size: $8\times8\times16$). A Global Max Pooling layer collapses the features into a 16-element vector, and a Fully Connected (FC) layer outputs 6 logits, parsed by an argmax unit to emit the predicted class.
+
+\subsection{5-Stage Pipelined Conv2D Engine}
+Under standard synthesis, a deep 9-input adder tree for $3\times3$ convolutions creates a long critical path, introducing negative timing slack. To solve this routing bottleneck, we redesign the \texttt{conv2d\_engine} into a 5-stage pipeline with a split-adder tree:
+\begin{itemize}
+\item \textbf{Stage 0}: Latch input and assemble the sliding $3\times3$ spatial window.
+\item \textbf{Stage 1}: Perform nine parallel multiplications:
+  \begin{equation}
+  P_i = X_i \cdot W_i, \quad i \in [0, 8]
+  \end{equation}
+\item \textbf{Stage 2}: Sum the products in three independent 3-input groups to calculate partial sums:
+  \begin{equation}
+  S_0 = P_0 + P_1 + P_2, \quad S_1 = P_3 + P_4 + P_5, \quad S_2 = P_6 + P_7 + P_8
+  \end{equation}
+\item \textbf{Stage 3}: Accumulate the partial sums with the bias:
+  \begin{equation}
+  Acc = S_0 + S_1 + S_2 + Bias
+  \end{equation}
+\item \textbf{Stage 4}: Truncate the bit depth via right shifts and apply clipping saturation:
+  \begin{equation}
+  Y_{\text{out}} = \max(-127, \min(127, Acc \gg SHIFT))
+  \end{equation}
+\end{itemize}
+This split reduces the maximum combinational gate depth by half, allowing the clock frequency to meet the target constraints easily.
+
+% =====================================================================
+\section{CDC \& Memory Subsystem}
+
+\subsection{Clock Domain Strategy}
+The system operates across four primary clock domains to isolate low-speed serial ingress, high-speed compute, and memory/video interfaces:
+\begin{enumerate}
+\item \texttt{sys\_clk} (50~MHz): Core scheduling FSM, STFT pipeline, CNN accelerator, and DDR3 controller.
+\item \texttt{clk\_pixel} (73.33~MHz): VGA timing, OSD overlay, and waveform rendering (for 720p@60Hz).
+\item \texttt{serial\_clk} (366.67~MHz): High-speed TMDS differential serialization.
+\item \texttt{clk\_ddr} (400~MHz) / \texttt{clk\_ddr\_phy} (100~MHz): DDR3 SDRAM controller and PHY.
+\end{enumerate}
+
+\subsection{Clock-Domain Crossing (CDC) Analysis}
+Crossings between the asynchronous domains \texttt{sys\_clk} and \texttt{clk\_pixel} are tightly controlled. The 9-bit decision vector (severity, confidence, triggered sensors) is crossed atomically via a toggle-handshake bridge (\texttt{cdc\_bus\_handshake}). As shown in Fig.~\ref{fig:cdc}, the source domain toggles a control bit when data is updated. Once this control bit is synchronized in the destination domain via a 2-FF synchronizer, the destination latches the stable data vector. The maximum update rate of the source is bounded by:
+\begin{equation}
+f_{\text{update}} < \frac{f_{\text{dst}}}{2 + N_{\text{sync}}} = \frac{73.33\text{~MHz}}{4} \approx 18.33\text{~MHz}
+\end{equation}
+where $N_{\text{sync}}=2$ stages. Since the decision updates at a frequency of $\approx \text{kHz}$ (aligned with I2C and CNN outputs), this timing condition is satisfied with a large margin. Isolated flags use 2-FF synchronizers, whereas waveform data buffers employ dual-port RAMs with Gray-coded read/write pointers.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig1_arch.png}
+\caption{End-to-end shared-lane architecture and the atomic CDC boundary feeding the display domain.}
+\label{fig:cdc}
+\end{figure}
+
+\subsection{Weight Prefetching and DDR3 Interface}
+Modality-specific weights are packed into a 3607-byte image ROM. At boot, the \texttt{weight\_boot\_loader} parses the image, validates the payload using an IEEE 802.3 reflected CRC32 generator, and writes the weights to DDR3 SDRAM.
+
+During runtime, the scheduler selects the modality base address (EEG: 0, ECG: 4096, EMG: 8192). The prefetcher initiates 16 native burst read commands (256 bits per beat), copying the 512-byte weight tile into the local cache. The theoretical transfer bandwidth is formulated as:
+\begin{equation}
+BW = \frac{256\text{~bits} \cdot 50\text{~MHz}}{32} = 400\text{~MB/s}
+\end{equation}
+The local cache is a registered $512\times8$ BSRAM block with 1-cycle read latency. Swapping weights takes $\approx 320$ cycles for the DDR3 read burst plus 512 cycles for the CNN to transfer cache parameters to internal registers, totaling $832$ cycles ($16.64~\mu\text{s}$ at 50~MHz).
+
+% =====================================================================
+\section{HW/SW Co-Verification}
+The verification architecture guarantees byte-exact consistency between the synthesizable Verilog RTL and software models.
+
+\subsection{Bit-Exact Software Models}
+A PyTorch model is trained using Quantization-Aware Training (QAT), then fine-tuned with straight-through estimators in the accelerator's exact fixed-shift integer domain. A bit-exact NumPy reference replicates the fixed-point STFT and CNN calculations (including the $\alpha$-max magnitude and bit-shifting scale truncations). Golden test vectors generated by this NumPy model are used during RTL verification.
+
+\subsection{Cocosimulation Stack and Coverage}
+Unit and system-level testbenches are built in Python using the Cocotb framework. Cocotb drives inputs and monitors outputs in Icarus Verilog and Verilator simulations. SVA assertions are bound to verify FSM transitions and CDC protocol behaviors.
+
+The Cocotb suite executes 55 test cases, achieving a 100\% pass rate. Over the owned synthesizable RTL, the verification stack collects code coverage:
+\begin{itemize}
+\item \textbf{Functional Coverage}: 100\% (170/170 bins defined in the coverage plan, tracking thresholds, CDC states, CRC check passes, scheduling, display states, and correct classes).
+\item \textbf{Line Coverage}: 96.2\% over the core RTL.
+\end{itemize}
+
+% =====================================================================
+\section{Experimental Results}
+
+\subsection{FPGA Resource Utilization}
+The design is implemented for the Gowin GW5AST-LV138PG484AC1/I0 FPGA on a Sipeed Tang Mega 138K board using the Gowin IDE (V1.9.11). Table~\ref{tab:resources} details the post-place-and-route resource utilization, reported verbatim from the tool's final reports.
+
+\begin{table}[t]
+\caption{Post-Place-and-Route Resource Utilization}
+\label{tab:resources}
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Resource} & \textbf{Used} & \textbf{Available} & \textbf{Utilization} \\
+\midrule
+Logic (LUT4)   & 52{,}268 & 138{,}240 & 38\% \\
+Registers      & 48{,}222 & 139{,}095 & 35\% \\
+CLS            & 51{,}462 & 69{,}120  & 75\% \\
+DSP Multipliers & 229      & 298       & 77\% \\
+BSRAM Blocks   & 98       & 340       & 29\% \\
+I/O Ports      & 94       & 297       & 32\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Timing and Power Results}
+The design successfully closes timing on all clock domains. The static timing analysis (STA) results are summarized in Table~\ref{tab:timing}. The system clock closes with a worst-case setup slack of $+2.004\text{~ns}$ and a worst hold slack of $+0.140\text{~ns}$.
+
+The Gowin tool estimates a total power dissipation of $785.530\text{~mW}$, with a quiescent component of $96.115\text{~mW}$ and a dynamic component of $689.414\text{~mW}$ (assuming a default toggle rate of 0.125).
+
+\begin{table}[t]
+\caption{Timing Constraints and Achieved Frequencies}
+\label{tab:timing}
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Clock Domain} & \textbf{Target (MHz)} & \textbf{Achieved Fmax} & \textbf{Slack (ns)} \\
+\midrule
+\texttt{sys\_clk}       & 50.000  & 55.569  & $+2.004$ \\
+\texttt{clk\_pixel}     & 73.333  & 107.730  & $+4.354$ \\
+\texttt{clk\_ddr\_phy}  & 100.000 & 127.171 & $+2.136$ \\
+\texttt{clk\_ddr}       & 400.000 & (PHY bound) & (Constrained) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AI Classification Benchmarks}
+The Tiny CNN's classification accuracy is evaluated on a controlled synthetic benchmark. Each modality is split into 6 classes with 1000 samples per class, using a 70/15/15 train/val/test split. Table~\ref{tab:ai_results} compares the performance of the floating-point, QAT, and hardware-equivalent INT8 test sets. The QAT model closely matches the floating-point accuracy, and the INT8 execution maintains robust performance across all target modalities.
+
+\begin{table}[t]
+\caption{AI Classification Performance on Synthetic Benchmark}
+\label{tab:ai_results}
+\centering
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Modality} & \textbf{Float Val} & \textbf{QAT Val} & \textbf{INT Test} & \textbf{Macro-F1} \\
+\midrule
+EEG & 89.11\% & 89.00\% & 89.56\% & 89.70\% \\
+ECG & 84.44\% & 85.67\% & 82.67\% & 82.54\% \\
+EMG & 76.78\% & 77.22\% & 75.78\% & 75.23\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Conclusion}
+This paper presented a time-multiplexed shared STFT-CNN accelerator for multi-modal biomedical edge monitoring on a resource-constrained FPGA. By multiplexing a single physical STFT-CNN lane and prefetching weights from DDR3 memory, the design avoids pipeline replication and achieves a $\sim$3$\times$ logic reduction. Timing is closed on a Gowin GW5AST-138 FPGA by utilizing a 5-stage split-adder Conv2D pipeline. The design is validated by a Cocotb verification framework achieving byte-exact parity with a NumPy reference, backed by 100\% functional coverage. Future work will investigate clinical dataset integration, board-level power measurements, and memory bus congestion optimization.
+
+% =====================================================================
+\begin{thebibliography}{00}
+\bibitem{warden2019tinyml}
+P.~Warden and D.~Situnayake, \emph{TinyML: Machine Learning with TensorFlow Lite on Arduino and Ultra-Low-Power Microcontrollers}. O'Reilly Media, 2019.
+\bibitem{cooley1965fft}
+J.~W. Cooley and J.~W. Tukey, ``An algorithm for the machine calculation of complex Fourier series,'' \emph{Math. Comput.}, vol. 19, no. 90, pp. 297--301, 1965.
+\bibitem{harris1978windows}
+F.~J. Harris, ``On the use of windows for harmonic analysis with the discrete Fourier transform,'' \emph{Proc. IEEE}, vol. 66, no. 1, pp. 51--83, Jan. 1978.
+\bibitem{lyons2010dsp}
+R.~G. Lyons, \emph{Understanding Digital Signal Processing}, 3rd ed. Prentice Hall, 2010.
+\bibitem{howard2017mobilenets}
+A.~G. Howard \emph{et al.}, ``MobileNets: Efficient convolutional neural networks for mobile vision applications,'' 2017, \emph{arXiv:1704.04861}.
+\bibitem{jacob2018quant}
+B.~Jacob \emph{et al.}, ``Quantization and training of neural networks for efficient integer-arithmetic-only inference,'' in \emph{Proc. CVPR}, 2018, pp. 2704--2713.
+\bibitem{cocotb}
+cocotb developers, ``cocotb: A coroutine-based cosimulation testbench environment.'' [Online]. Available: \url{https://www.cocotb.org}
+\bibitem{verilator}
+W.~Snyder, ``Verilator: Open-source SystemVerilog simulator.'' [Online]. Available: \url{https://www.veripool.org/verilator}
+\end{thebibliography}
+
+\end{document}

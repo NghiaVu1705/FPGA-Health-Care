@@ -116,7 +116,11 @@ always @(posedge sys_clk or negedge rst_n) begin
                 // Đưa trọng số + kích hoạt đã chọn vào thanh ghi. Đây là mux toán
                 // hạng 768 bit dài; cách ly nó sau w_sel/a_sel giúp đường đầu vào
                 // của bộ nhân ngắn lại.
+                // Small unit-test parameterizations can make ci narrower than
+                // the integer expression; arithmetic promotion is intentional.
+                /* verilator lint_off WIDTHEXPAND */
                 w_sel <= $signed(w[((co*C_IN + ci)*8)+:8]);
+                /* verilator lint_on WIDTHEXPAND */
                 a_sel <= $signed(gap_in[(ci*16)+:16]);
                 state <= ST_MAC;
             end

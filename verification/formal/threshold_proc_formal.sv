@@ -2,8 +2,7 @@
 // Prepared, requires sby (oss-cad-suite) to run.
 //
 // Properties:
-//   - spo2_class is always in {0, 1, 2}.
-//   - temp_class is always in {0, 1, 2}.
+//   - Both classifiers exactly implement the clinical threshold table in config.py.
 
 module threshold_proc_formal (
     input [7:0]  spo2_raw,
@@ -19,7 +18,9 @@ module threshold_proc_formal (
     );
 
     always @* begin
-        assert (spo2_class <= 2'd2);
-        assert (temp_class <= 2'd2);
+        assert (spo2_class == ((spo2_raw < 8'd90) ? 2'd2 :
+                              (spo2_raw < 8'd95) ? 2'd1 : 2'd0));
+        assert (temp_class == ((temp_raw > 8'd78 || temp_raw < 8'd70) ? 2'd2 :
+                              (temp_raw > 8'd75 || temp_raw < 8'd72) ? 2'd1 : 2'd0));
     end
 endmodule

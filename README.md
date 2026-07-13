@@ -4,10 +4,10 @@
 [![Board](https://img.shields.io/badge/Board-Sipeed_Tang_Mega_138K-green)](https://wiki.sipeed.com/hardware/en/tang/tang-mega-138k/mega-138k-pro.html)
 [![HDL](https://img.shields.io/badge/HDL-Verilog-red)](https://en.wikipedia.org/wiki/Verilog)
 [![SIM](https://img.shields.io/badge/Sim-cocotb_%2B_Icarus_%2B_Verilator-purple)](https://www.cocotb.org/)
-[![Tests](https://img.shields.io/badge/Tests-44%2F44_PASS-brightgreen)](verification/)
+[![Tests](https://img.shields.io/badge/Tests-55%2F55_PASS-brightgreen)](verification/)
 [![Coverage](https://img.shields.io/badge/Coverage-100%25_functional-brightgreen)](verification/reports/)
-[![Timing](https://img.shields.io/badge/Timing-0_setup_%2F_0_hold-brightgreen)](rtl/constraints/)
-[![License](https://img.shields.io/badge/License-Research%2FAcademic-lightgrey)](LICENSE)
+[![Timing](https://img.shields.io/badge/Timing-closed_%400_violations%2C_DDR_enabled-brightgreen)](rtl/constraints/)
+[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 > ⚕️ Edge-AI real-time biomedical monitoring system running entirely on FPGA. Acquires EEG, ECG, EMG, SpO₂, and temperature; processes through **STFT → Tiny CNN** for diagnosis; outputs severity alerts + live waveform to HDMI.
 
@@ -68,18 +68,44 @@ One shared STFT+CNN lane is **time-multiplexed** across EEG/ECG/EMG with per-cha
 ## 📊 Results (Post P&R)
 
 ```
-Resource Usage (top_shared_ai, device GW5AST-LV138PG484AC1/I0):
+Build 2026-07-13 (./run_gowin_macos.sh, V1.9.11.03 Education, place_option 1,
+DDR3 memory_clk = PLL CLKOUT2 400 MHz — cấu hình DDR ĐÚNG):
 
-  Logic:      44%  (59,560 / 138,240)
-  Register:   38%  (52,593 / 139,095)
-  CLS:        85%  (58,428 / 69,120)
+Resource Usage (top_shared_ai, GW5AST-LV138PG484AC1/I0):
+  Logic:      38%  (52,268 / 138,240)
+  Register:   35%  (48,222 / 139,095)
+  CLS:        75%  (51,462 / 69,120)
   DSP:        77%  (229 / 298)
-  BSRAM:      23%  (75 / 340)
-  I/O:        31%  (91 / 297)
+  BSRAM:      29%  (98 / 340 = 2 SP + 53 SDPB + 16 SDPX9B + 27 pROM)
+  I/O:        32%  (94 / 297)
+  Clock nets: PRIMARY 8/8, LW 8/8 (bão hòa — cẩn trọng khi thêm clock/reset mới)
 
-Timing:  0 setup violations, 0 hold violations
-Coverage: 44/44 tests PASS, 100% functional (136/136 bins), 95.0% line coverage
+Timing (STA, mọi clock domain TNS = 0, KHÔNG có vi phạm setup/hold):
+  sys_clk     50.000 MHz constraint → Fmax 55.569 MHz  (worst setup +2.004 ns)
+  clk_pixel   73.333 MHz constraint → Fmax 107.730 MHz
+  clk_ddr    400.000 MHz constraint → thoả (PHY hard-block)
+  clk_ddr_phy 100.000 MHz constraint → Fmax 127.171 MHz
+  worst hold  +0.140 ns (toàn chip)
+  TA1123: 0 — clk_ddr khớp CLKOUT2; STA xác nhận clk_ddr CÓ timing path
+  (nếu thấy "No timing paths to get frequency of clk_ddr!" nghĩa là memory_clk
+   đang nối nhầm CLKOUT0 24 MHz — xem comment tại u_ddr_pll trong top_shared_ai.v)
+
+Quyền sở hữu DDR đã được đăng ký, nâng biên sys_clk từ 0.002 ns
+lên 2.004 ns. Tuy vậy PRIMARY/LW đều bão hòa 8/8; sau MỌI thay đổi
+RTL vẫn phải re-run STA, không suy diễn từ build cũ.
+
+Coverage: 29/29 DUT PASS (55 testcase, 0 FAIL), 100% functional (170/170 bins),
+          96.2% line coverage (2,138/2,222)
 ```
+
+Hardware-equivalent INT8 evaluation on the balanced synthetic test split
+(900 records/modality; research benchmark, not clinical validation):
+
+| Modality | Accuracy | Macro F1 | RTL parity |
+|----------|----------|----------|------------|
+| EEG | 89.56% | 89.70% | 10/10 frames exact |
+| ECG | 82.67% | 82.54% | 10/10 frames exact |
+| EMG | 75.78% | 75.23% | 10/10 frames exact |
 
 ---
 
@@ -142,6 +168,7 @@ HealthCare_System/
 ├── software/                     # Python ML pipeline
 │   ├── train.py                  # Float pretrain + QAT fine-tune
 │   ├── export_weights.py         # INT8 weight export (hex + pack)
+│   ├── hardware_finetune.py      # Exact RTL-shift-domain STE fine-tuning
 │   ├── pack_weight_image.py      # Weight image packing for DDR3
 │   ├── inference.py              # Sample inference
 │   ├── common/
@@ -205,7 +232,7 @@ pip install -r requirements.txt
 # Run single test
 make DUT=threshold_proc SIM=icarus
 
-# Run full regression (all 44 tests)
+# Run full regression (all 55 tests)
 make regression SIM=icarus WAVES=0
 
 # Reproduce all headline numbers (one command)
@@ -245,6 +272,10 @@ python train.py --device cpu --pretrain-epochs 30 --qat-epochs 15
 
 # Export INT8 weights for RTL
 python export_weights.py
+
+# Fine-tune directly in the RTL integer/shift domain, then verify parity
+python hardware_finetune.py --device auto --epochs 20
+python inference.py --modalities all --parity-frames 10
 ```
 
 ---
@@ -304,11 +335,12 @@ CDC crossings: `cdc_bus_handshake` (decision bundle 9-bit) + `sync_2ff` (status 
 | Metric | Value |
 |--------|-------|
 | **Designs Under Test** | 29 |
-| **Tests** | 44 |
-| **Pass Rate** | 100% (44/44) |
-| **Functional Coverage** | 100% (136/136 coverage bins) |
-| **Line Coverage (Verilator)** | 95.0% (core RTL) |
+| **Tests** | 55 |
+| **Pass Rate** | 100% (55/55) |
+| **Functional Coverage** | 100% (170/170 coverage bins) |
+| **Line Coverage (Verilator)** | 96.2% (2,138/2,222 core RTL lines) |
 | **SVA Assertions** | 9 modules (FSM, decision, prefetcher, stft, cnn, uart, i2c, threshold) |
+| **Formal BMC** | 4 harnesses PASS (CDC, CRC32, decision, thresholds) |
 | **Multi-Seed Testing** | 10 seeds × 4 DUTs (constrained-random) |
 | **Simulators** | Icarus Verilog + Verilator |
 

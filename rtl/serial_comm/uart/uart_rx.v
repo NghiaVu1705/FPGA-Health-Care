@@ -22,23 +22,30 @@ localparam [2:0] S_STOP     = 3'd4;					//bit kết thúc (stop bit)
 localparam [2:0] S_DATA     = 3'd5;
 
 reg [2:0]  		state, next_state;
-reg        		rx_d0, rx_d1;						//độ trễ rx_pin
-wire       		rx_negedge;							
+reg        		rx_d0, rx_d1, rx_d2;				//chuỗi đồng bộ rx_pin (3 tầng)
+wire       		rx_negedge;
 
-reg [7:0]  		rx_bits;							
-reg [CNT_W-1:0] cycle_cnt;							
+reg [7:0]  		rx_bits;
+reg [CNT_W-1:0] cycle_cnt;
 reg [2:0]  		bit_cnt;							//bộ đếm bit
 
-assign rx_negedge = rx_d1 & ~rx_d0;
+// CDC: rx_d0 là tầng FF ĐẦU TIÊN sau chân bất đồng bộ — có thể metastable, nên
+// TUYỆT ĐỐI không dùng nó trong logic fabric. Mọi logic (phát hiện cạnh, lấy mẫu
+// bit) chỉ dùng rx_d1 (đã qua 2 FF) và rx_d2. Bản cũ dùng rx_d0 trong
+// rx_negedge/lấy mẫu — vi phạm quy tắc 2-FF kinh điển. Trễ thêm 1 chu kỳ sys_clk
+// (20 ns) là không đáng kể so với 1 bit UART (CYCLE ≈ 434 chu kỳ @115200).
+assign rx_negedge = rx_d2 & ~rx_d1;
 
-// đồng bộ 2-FF
+// đồng bộ 2-FF + 1 FF phát hiện cạnh (logic chỉ nhìn từ tầng 2 trở đi)
 always @(posedge clk or negedge rst_n) begin
     if(!rst_n) begin
         rx_d0 <= 1'b1;
         rx_d1 <= 1'b1;
+        rx_d2 <= 1'b1;
     end else begin
         rx_d0 <= rx_pin;
         rx_d1 <= rx_d0;
+        rx_d2 <= rx_d1;
     end
 end
 
@@ -59,7 +66,7 @@ always @(*) begin
         // bit khởi đầu: xác nhận tại nửa-bit
         S_START: begin
             if(cycle_cnt == (CYCLE/2 - 1)) begin
-                if(rx_d0 == 1'b0) next_state = S_REC_BYTE; // khởi đầu hợp lệ
+                if(rx_d1 == 1'b0) next_state = S_REC_BYTE; // khởi đầu hợp lệ
                 else              next_state = S_IDLE;     // nhiễu (glitch)
             end else begin
                 next_state = S_START;
@@ -76,7 +83,7 @@ always @(*) begin
         // bit kết thúc: lấy mẫu giữa-bit; yêu cầu phải là '1'
         S_STOP: begin
             if(cycle_cnt == (CYCLE - 1)) begin
-                if(rx_d0 == 1'b1) next_state = S_DATA;  // bit kết thúc tốt
+                if(rx_d1 == 1'b1) next_state = S_DATA;  // bit kết thúc tốt
                 else              next_state = S_IDLE;  // lỗi khung (framing) -> bỏ
             end else begin
                 next_state = S_STOP;
@@ -130,7 +137,7 @@ always @(posedge clk or negedge rst_n) begin
         rx_bits <= 8'd0;
     end
     else if(state == S_REC_BYTE && cycle_cnt == (CYCLE - 1)) begin
-        rx_bits[bit_cnt] <= rx_d0;
+        rx_bits[bit_cnt] <= rx_d1;
     end
 end
 

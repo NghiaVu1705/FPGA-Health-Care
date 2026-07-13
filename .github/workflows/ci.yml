@@ -1,0 +1,68 @@
+name: Healthcare System CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y iverilog verilator yosys z3 python3 python3-pip python3-venv python3-click
+
+      - name: Install SymbiYosys
+        run: |
+          git clone --depth 1 https://github.com/YosysHQ/sby.git /tmp/sby
+          chmod +x /tmp/sby/sbysrc/sby.py
+          mkdir -p "$HOME/.local/bin"
+          ln -s /tmp/sby/sbysrc/sby.py "$HOME/.local/bin/sby"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Setup Python virtualenv
+        run: |
+          python3 -m venv .venv-ci
+          . .venv-ci/bin/activate
+          pip install --upgrade pip setuptools wheel
+          pip install -r verification/requirements.txt
+
+      - name: Regression (Icarus)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification regression SIM=icarus WAVES=0
+
+      - name: Lint
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification lint
+
+      - name: Code coverage
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification coverage_code
+
+      - name: Functional coverage merge
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification coverage_merge
+
+      - name: Assertions (SVA)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification assertions
+
+      - name: Formal bounded proofs
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification formal REQUIRE_FORMAL=1
+
+      - name: Coverage gate
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification coverage_gate

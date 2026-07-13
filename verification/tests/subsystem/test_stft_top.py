@@ -115,9 +115,11 @@ async def test_stft_top_sine_matches_scipy_model(dut):
 
     peak_values = rtl[np.arange(rtl.shape[0]), rtl_peak]
 
-    assert peak_hit_rate >= 0.75
+    # Corrected fixed-point FFT must preserve the dominant frequency for every
+    # hop and remain numerically close to the independent SciPy transform.
+    assert peak_hit_rate == 1.0
     assert peak_values.mean() > max(4.0, float(rtl.mean() + rtl.std()))
-    assert mse < 6000.0
+    assert mse < 100.0
     cover("stft.sine_bin", sine_bin=sine_bin)
     cover("stft.amplitude_sweep", amplitudes=[4000, 8000, 12000])
     cover("stft.timeout_guard")
@@ -194,6 +196,63 @@ async def test_stft_high_amplitude_dc(dut):
     rtl = np.array(observed, dtype=np.uint8).reshape(32, 32)
     assert np.max(rtl) > 0
     cover("stft.high_amplitude_dc")
+
+
+@cocotb.test()
+async def test_stft_output_backpressure_holds_last_beat(dut):
+    """spec_ready toggles 0/1 during the whole 1024-byte drain, including the
+    cycle the LAST byte is presented.  A compliant valid/ready producer must
+    hold every stalled byte until it is accepted; the pre-fix FSM left
+    ST_OUTPUT as soon as byte 1023 was *loaded*, so a stall on its single
+    presentation cycle silently dropped it (only 1023 bytes ever transfer).
+    """
+    hamming = _read_hex(HAMMING_HEX)
+    twiddle = _read_hex(TWIDDLE_HEX)
+
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    cocotb.start_soon(_drive_sync_roms(dut, hamming, twiddle))
+    await _reset(dut)
+
+    # Any deterministic frame works; zero input keeps magnitudes <= 1.
+    for _ in range(2048):
+        dut.sample_in.value = 0
+        dut.sample_valid.value = 1
+        await RisingEdge(dut.sys_clk)
+    dut.sample_valid.value = 0
+
+    # Alternating ready stalls every other cycle, including around the final
+    # byte.  A transfer commits at a clock edge iff valid && ready were BOTH
+    # high during the cycle ending at that edge — measured strictly from the
+    # DUT side (read spec_ready back from the net, do not trust the driver's
+    # own bookkeeping: cocotb deposits reach the DUT one cycle later).
+    observed = []
+    prev_v = 0
+    prev_r = 0
+    prev_d = 0
+    for cyc in range(400000):
+        dut.spec_ready.value = cyc & 1
+        await RisingEdge(dut.sys_clk)
+        if prev_v and prev_r:
+            observed.append(prev_d)
+            if len(observed) == 1024:
+                break
+        prev_v = int(dut.spec_valid.value)
+        prev_r = int(dut.spec_ready.value)
+        if prev_v:
+            prev_d = int(dut.spec_out.value)
+
+    assert len(observed) == 1024, (
+        f"bytes withdrawn under backpressure: only {len(observed)}/1024 "
+        "bytes were accepted (valid&&ready seen by the DUT)"
+    )
+    assert max(observed) <= 1
+
+    # Frame must terminate: with ready held high, valid deasserts and stays low.
+    dut.spec_ready.value = 1
+    for _ in range(8):
+        await RisingEdge(dut.sys_clk)
+    assert int(dut.spec_valid.value) == 0, "spec_valid stuck after final byte"
+    cover("stft.backpressure")
 
 
 @cocotb.test()

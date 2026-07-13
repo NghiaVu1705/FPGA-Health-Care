@@ -10,27 +10,27 @@
         )(
             input              sys_clk,
             input              rst_n,
-        
+
             input              start,
             input      [28:0]  base_addr,
             output reg         busy,
             output reg         done,
             output reg         error,
-        
+
             input              ddr_cmd_ready,
             output reg [2:0]   ddr_cmd,
             output reg         ddr_cmd_en,
             output reg [28:0]  ddr_addr,
-        
+
             input      [255:0] ddr_rd_data,
             input              ddr_rd_data_valid,
             input              ddr_rd_data_end,
-        
+
             output reg         cache_wr_en,
             output reg [8:0]   cache_wr_addr,
             output reg [7:0]   cache_wr_data
         );
-        
+
         localparam [2:0]
             ST_IDLE  = 3'd0,
             ST_ISSUE = 3'd1,
@@ -38,18 +38,18 @@
             ST_DRAIN = 3'd3,
             ST_DONE  = 3'd4,
             ST_ERROR = 3'd5;
-        
+
         reg [2:0] state;
         reg [4:0] beat_idx;
         reg [4:0] byte_idx;
         reg [255:0] rd_buf;
         reg [15:0] wait_timer;
-        
+
         wire last_beat = (beat_idx == (BEATS - 1));
         wire [8:0] cache_addr_base = {beat_idx[3:0], 5'd0};
-        
- 138136 always @(posedge sys_clk or negedge rst_n) begin
- 134410     if (!rst_n) begin
+
+ 156568 always @(posedge sys_clk or negedge rst_n) begin
+ 152842     if (!rst_n) begin
  003726         state             <= ST_IDLE;
  003726         beat_idx          <= 5'd0;
  003726         byte_idx          <= 5'd0;
@@ -64,41 +64,41 @@
  003726         cache_wr_en       <= 1'b0;
  003726         cache_wr_addr     <= 9'd0;
  003726         cache_wr_data     <= 8'd0;
- 134410     end else begin
- 134410         done        <= 1'b0;
- 134410         ddr_cmd_en  <= 1'b0;
- 134410         cache_wr_en <= 1'b0;
-        
- 134410         case (state)
- 132710             ST_IDLE: begin
- 132710                 busy       <= 1'b0;
- 132710                 wait_timer <= 16'd0;
-~132706                 if (start) begin
-%000004                     busy     <= 1'b1;
-%000004                     error    <= 1'b0;
-%000004                     beat_idx <= 5'd0;
-%000004                     byte_idx <= 5'd0;
-%000004                     state    <= ST_ISSUE;
+ 152842     end else begin
+ 152842         done        <= 1'b0;
+ 152842         ddr_cmd_en  <= 1'b0;
+ 152842         cache_wr_en <= 1'b0;
+
+ 152842         case (state)
+ 151142             ST_IDLE: begin
+ 151142                 busy       <= 1'b0;
+ 151142                 wait_timer <= 16'd0;
+~151138                 if (start) begin
+%000005                     busy     <= 1'b1;
+%000005                     error    <= 1'b0;
+%000005                     beat_idx <= 5'd0;
+%000005                     byte_idx <= 5'd0;
+%000005                     state    <= ST_ISSUE;
                         end
                     end
-        
- 000049             ST_ISSUE: begin
+
+ 000050             ST_ISSUE: begin
                         // Watchdog: nếu DDR không bao giờ nhả cmd_ready (vd: chưa calib),
                         // bỏ cuộc thay vì treo vĩnh viễn ở đây. Trước đây ST_ISSUE KHÔNG có
                         // timeout -> cmd_ready kẹt thấp làm prefetcher (và lõi AI ở
                         // ST_PREFETCH) deadlock; nay nó báo error để FSM trên xử lý.
- 000049                 wait_timer <= wait_timer + 1'b1;
- 000049                 if (ddr_cmd_ready) begin
- 000049                     ddr_cmd    <= CMD_READ;
- 000049                     ddr_cmd_en <= 1'b1;
- 000049                     ddr_addr   <= base_addr + {19'd0, beat_idx, 5'd0};  // explicit 29-bit zero-extend
- 000049                     wait_timer <= 16'd0;
- 000049                     state      <= ST_WAIT;
+ 000050                 wait_timer <= wait_timer + 1'b1;
+ 000050                 if (ddr_cmd_ready) begin
+ 000050                     ddr_cmd    <= CMD_READ;
+ 000050                     ddr_cmd_en <= 1'b1;
+ 000050                     ddr_addr   <= base_addr + {19'd0, beat_idx, 5'd0};  // explicit 29-bit zero-extend
+ 000050                     wait_timer <= 16'd0;
+ 000050                     state      <= ST_WAIT;
 %000000                 end else if (wait_timer == 16'hffff) begin
 %000000                     state <= ST_ERROR;
                         end
                     end
-        
+
  065568             ST_WAIT: begin
  065568                 wait_timer <= wait_timer + 1'b1;
  000049                 if (ddr_rd_data_valid) begin
@@ -109,12 +109,12 @@
 %000001                     state <= ST_ERROR;
                         end
                     end
-        
+
  001550             ST_DRAIN: begin
  001550                 cache_wr_en   <= 1'b1;
  001550                     cache_wr_addr <= cache_addr_base + {4'd0, byte_idx};  // explicit 9-bit zero-extend
  001550                 cache_wr_data <= rd_buf[(byte_idx * 8) +: 8];
-        
+
  001502                 if (byte_idx == 5'd31) begin
  000048                     byte_idx <= 5'd0;
 ~000045                     if (last_beat) begin
@@ -128,19 +128,19 @@
  001502                     byte_idx <= byte_idx + 1'b1;
                         end
                     end
-        
+
 %000003             ST_DONE: begin
 %000003                 busy  <= 1'b0;
 %000003                 done  <= 1'b1;
 %000003                 state <= ST_IDLE;
                     end
-        
+
 %000001             ST_ERROR: begin
 %000001                 busy  <= 1'b0;
 %000001                 error <= 1'b1;
 %000001                 state <= ST_IDLE;
                     end
-        
+
 %000000             default: begin
 %000000                 busy  <= 1'b0;
 %000000                 state <= ST_IDLE;
@@ -148,6 +148,6 @@
                 endcase
             end
         end
-        
+
         endmodule
-        
+

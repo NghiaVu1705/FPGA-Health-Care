@@ -17,29 +17,29 @@
         module fft_radix2_64 (
             input  sys_clk,
             input  rst_n,
-        
+
             // Đầu vào: 64 mẫu INT16 đã áp cửa sổ, đưa vào tuần tự
             input  signed [15:0] x_in,
             input                x_valid,     // phát xung 64 lần để nạp khung
             input                frame_start, // phát xung trước x_valid đầu tiên
-        
+
             // Đầu ra: Re/Im INT32 nối tiếp, một bin mỗi chu kỳ trong lúc sao chép ra
             output reg signed [31:0] re_out,
             output reg signed [31:0] im_out,
             output reg               bin_valid,
             output reg               frame_done,
-        
+
             // Giao diện pROM, được điều khiển bởi thực thể IP cha
             output [4:0]             twiddle_addr_out,
             input  [31:0]            twiddle_data
         );
-        
+
         // ── Giao diện ROM twiddle ─────────────────────────────────────────────────────
         reg  [4:0]  twiddle_addr;
-        
+
         wire signed [15:0] w_re = $signed(twiddle_data[15:0]);
         wire signed [15:0] w_im = $signed(twiddle_data[31:16]);
-        
+
         // ── Bộ đệm làm việc nội bộ (mỗi cái 64×32 = 2K bit — suy luận thành BSRAM) ────
         // Butterfly đọc đồng thời 2 địa chỉ (a_idx, b_idx) VÀ ghi đồng thời 2 địa chỉ,
         // nên một BSRAM (SDPB: 1 đọc + 1 ghi) không đủ cổng → trước đây bị suy luận
@@ -53,13 +53,13 @@
         (* syn_ramstyle = "block_ram" *) reg signed [31:0] buf_re_b [0:63];
         (* syn_ramstyle = "block_ram" *) reg signed [31:0] buf_im_a [0:63];
         (* syn_ramstyle = "block_ram" *) reg signed [31:0] buf_im_b [0:63];
-        
+
         // ── LUT đảo bit (đảo 6 bit cho N=64) ─────────────────────────────────────────
- 032768 function [5:0] bit_rev6;
+ 040960 function [5:0] bit_rev6;
             input [5:0] x;
- 032768     bit_rev6 = {x[0],x[1],x[2],x[3],x[4],x[5]};
+ 040960     bit_rev6 = {x[0],x[1],x[2],x[3],x[4],x[5]};
         endfunction
-        
+
         // ── Thanh ghi trạng thái ──────────────────────────────────────────────────────
         reg [5:0] load_cnt;
         reg       loading;
@@ -72,14 +72,15 @@
         reg [2:0] bfly_phase;
         reg       copy_out;
         reg [5:0] copy_cnt;
-        
+
         localparam [2:0]
             PH_FETCH  = 3'd0,
-            PH_MUL    = 3'd1,
-            PH_SUM    = 3'd2,
-            PH_WRITE  = 3'd3,   // ghi nhánh a (cùng dữ liệu vào cả 2 bản sao)
-            PH_WRITE2 = 3'd4;   // ghi nhánh b + cập nhật bộ đếm butterfly
-        
+            PH_TW_WAIT= 3'd1,   // chờ 1 chu kỳ cho pROM twiddle đồng bộ trả dữ liệu
+            PH_MUL    = 3'd2,
+            PH_SUM    = 3'd3,
+            PH_WRITE  = 3'd4,   // ghi nhánh a (cùng dữ liệu vào cả 2 bản sao)
+            PH_WRITE2 = 3'd5;   // ghi nhánh b + cập nhật bộ đếm butterfly
+
         // ── Tham số butterfly từ các bộ đếm nhỏ, rồi đưa vào thanh ghi bởi PH_FETCH ───
         wire [5:0] stride_w     = (6'd1 << stage);
         wire [5:0] group_base_w = group_i << (stage + 3'd1);
@@ -88,10 +89,10 @@
         wire [5:0] tw_step_w    = (6'd32 >> stage);
         wire [5:0] tw_k_w       = pair_i * tw_step_w;
         wire [5:0] groups_w     = (6'd32 >> stage);
-        
+
         wire       last_pair_w  = (pair_i == (stride_w - 6'd1));
         wire       last_group_w = (group_i == (groups_w - 6'd1));
-        
+
         // ── Pipeline tính toán butterfly ─────────────────────────────────────────────
         reg signed [63:0] p_bre_wre_r;
         reg signed [63:0] p_bim_wim_r;
@@ -99,13 +100,13 @@
         reg signed [63:0] p_bim_wre_r;
         reg signed [31:0] t_re_r;
         reg signed [31:0] t_im_r;
-        
+
         wire signed [63:0] t_re_full_w = p_bre_wre_r - p_bim_wim_r;
         wire signed [63:0] t_im_full_w = p_bre_wim_r + p_bim_wre_r;
-        
+
         // ── Khối always hợp nhất — driver duy nhất cho buf_re_a/_b, buf_im_a/_b và mọi trạng thái ─
- 169424 always @(posedge sys_clk) begin : fft_core
-~169391     if (!rst_n) begin
+ 243527 always @(posedge sys_clk) begin : fft_core
+~243486     if (!rst_n) begin
 ~005485         load_cnt     <= 6'd0;
 ~005485         loading      <= 1'b0;
 ~005485         do_fft       <= 1'b0;
@@ -132,120 +133,126 @@
 ~005485         p_bim_wre_r  <= 64'sd0;
 ~005485         t_re_r       <= 32'sd0;
 ~005485         t_im_r       <= 32'sd0;
- 169391     end else begin
- 169391         frame_done <= 1'b0;
- 169391         bin_valid  <= 1'b0;
-        
-~169263         if (frame_start) begin
-~000128             loading  <= 1'b1;
-~000128             load_cnt <= 6'd0;
-~000128             do_fft   <= 1'b0;
-~000128             copy_out <= 1'b0;
+ 243486     end else begin
+ 243486         frame_done <= 1'b0;
+ 243486         bin_valid  <= 1'b0;
+
+~243326         if (frame_start) begin
+~000160             loading  <= 1'b1;
+~000160             load_cnt <= 6'd0;
+~000160             do_fft   <= 1'b0;
+~000160             copy_out <= 1'b0;
                 end
-        
+
                 // ── Pha nạp: lấp buf bằng đầu vào đã đảo bit ──────────────────────
- 161199         if (loading && x_valid) begin
- 008192             buf_re_a[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
- 008192             buf_re_b[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
- 008192             buf_im_a[bit_rev6(load_cnt)] <= 32'd0;
- 008192             buf_im_b[bit_rev6(load_cnt)] <= 32'd0;
-~008064             if (load_cnt == 6'd63) begin
-~000128                 loading  <= 1'b0;
-~000128                 do_fft   <= 1'b1;
-~000128                 stage    <= 3'd0;
-~000128                 group_i  <= 6'd0;
-~000128                 pair_i   <= 6'd0;
-~000128                 bfly_phase <= PH_FETCH;
+ 233246         if (loading && x_valid) begin
+ 010240             buf_re_a[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
+ 010240             buf_re_b[bit_rev6(load_cnt)] <= {{16{x_in[15]}}, x_in};
+ 010240             buf_im_a[bit_rev6(load_cnt)] <= 32'd0;
+ 010240             buf_im_b[bit_rev6(load_cnt)] <= 32'd0;
+~010080             if (load_cnt == 6'd63) begin
+~000160                 loading  <= 1'b0;
+~000160                 do_fft   <= 1'b1;
+~000160                 stage    <= 3'd0;
+~000160                 group_i  <= 6'd0;
+~000160                 pair_i   <= 6'd0;
+~000160                 bfly_phase <= PH_FETCH;
                     end
- 008192             load_cnt <= load_cnt + 6'd1;
+ 010240             load_cnt <= load_cnt + 6'd1;
                 end
-        
+
                 // ── Pha butterfly: nạp, nhân, cộng, ghi lại ───────────────────────
- 122880         if (do_fft) begin
- 122880             case (bfly_phase)
- 024576                 PH_FETCH: begin
- 024576                     twiddle_addr <= tw_k_w[4:0];
- 024576                     a_idx_r      <= a_idx_w;
- 024576                     b_idx_r      <= b_idx_w;
- 024576                     a_re_r       <= buf_re_a[a_idx_w];
- 024576                     a_im_r       <= buf_im_a[a_idx_w];
- 024576                     b_re_r       <= buf_re_b[b_idx_w];
- 024576                     b_im_r       <= buf_im_b[b_idx_w];
- 024576                     bfly_phase   <= PH_MUL;
+ 184320         if (do_fft) begin
+ 184320             case (bfly_phase)
+ 030720                 PH_FETCH: begin
+ 030720                     twiddle_addr <= tw_k_w[4:0];
+ 030720                     a_idx_r      <= a_idx_w;
+ 030720                     b_idx_r      <= b_idx_w;
+ 030720                     a_re_r       <= buf_re_a[a_idx_w];
+ 030720                     a_im_r       <= buf_im_a[a_idx_w];
+ 030720                     b_re_r       <= buf_re_b[b_idx_w];
+ 030720                     b_im_r       <= buf_im_b[b_idx_w];
+ 030720                     bfly_phase   <= PH_TW_WAIT;
                         end
-        
- 024576                 PH_MUL: begin
- 024576                     p_bre_wre_r <= $signed(b_re_r) * $signed(w_re);
- 024576                     p_bim_wim_r <= $signed(b_im_r) * $signed(w_im);
- 024576                     p_bre_wim_r <= $signed(b_re_r) * $signed(w_im);
- 024576                     p_bim_wre_r <= $signed(b_im_r) * $signed(w_re);
- 024576                     bfly_phase  <= PH_SUM;
+
+                        // Gowin pROM có đầu ra đăng ký. Tách một pha chờ bảo đảm PH_MUL
+                        // dùng đúng twiddle vừa yêu cầu, không phải hệ số butterfly trước.
+ 030720                 PH_TW_WAIT: begin
+ 030720                     bfly_phase <= PH_MUL;
                         end
-        
- 024576                 PH_SUM: begin
- 024576                     t_re_r      <= t_re_full_w[45:14];
- 024576                     t_im_r      <= t_im_full_w[45:14];
- 024576                     bfly_phase  <= PH_WRITE;
+
+ 030720                 PH_MUL: begin
+ 030720                     p_bre_wre_r <= $signed(b_re_r) * $signed(w_re);
+ 030720                     p_bim_wim_r <= $signed(b_im_r) * $signed(w_im);
+ 030720                     p_bre_wim_r <= $signed(b_re_r) * $signed(w_im);
+ 030720                     p_bim_wre_r <= $signed(b_im_r) * $signed(w_re);
+ 030720                     bfly_phase  <= PH_SUM;
                         end
-        
- 024576                 PH_WRITE: begin
+
+ 030720                 PH_SUM: begin
+ 030720                     t_re_r      <= t_re_full_w[45:14];
+ 030720                     t_im_r      <= t_im_full_w[45:14];
+ 030720                     bfly_phase  <= PH_WRITE;
+                        end
+
+ 030720                 PH_WRITE: begin
                             // Nhánh a → ghi cùng giá trị vào CẢ HAI bản sao (giữ đồng bộ)
- 024576                     buf_re_a[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
- 024576                     buf_re_b[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
- 024576                     buf_im_a[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
- 024576                     buf_im_b[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
- 024576                     bfly_phase <= PH_WRITE2;
+ 030720                     buf_re_a[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
+ 030720                     buf_re_b[a_idx_r] <= (a_re_r + t_re_r) >>> 1;
+ 030720                     buf_im_a[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
+ 030720                     buf_im_b[a_idx_r] <= (a_im_r + t_im_r) >>> 1;
+ 030720                     bfly_phase <= PH_WRITE2;
                         end
-        
- 024576                 PH_WRITE2: begin
+
+ 030720                 PH_WRITE2: begin
                             // Nhánh b → ghi cùng giá trị vào CẢ HAI bản sao (giữ đồng bộ)
- 024576                     buf_re_a[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
- 024576                     buf_re_b[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
- 024576                     buf_im_a[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
- 024576                     buf_im_b[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
- 024576                     bfly_phase <= PH_FETCH;
-        
- 016512                     if (last_pair_w) begin
- 008064                         pair_i <= 6'd0;
- 007296                         if (last_group_w) begin
- 000768                             group_i <= 6'd0;
-~000640                             if (stage == 3'd5) begin
-~000128                                 do_fft   <= 1'b0;
-~000128                                 copy_out <= 1'b1;
-~000128                                 copy_cnt <= 6'd0;
- 000640                             end else begin
- 000640                                 stage <= stage + 3'd1;
+ 030720                     buf_re_a[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
+ 030720                     buf_re_b[b_idx_r] <= (a_re_r - t_re_r) >>> 1;
+ 030720                     buf_im_a[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
+ 030720                     buf_im_b[b_idx_r] <= (a_im_r - t_im_r) >>> 1;
+ 030720                     bfly_phase <= PH_FETCH;
+
+ 020640                     if (last_pair_w) begin
+ 010080                         pair_i <= 6'd0;
+ 009120                         if (last_group_w) begin
+ 000960                             group_i <= 6'd0;
+~000800                             if (stage == 3'd5) begin
+~000160                                 do_fft   <= 1'b0;
+~000160                                 copy_out <= 1'b1;
+~000160                                 copy_cnt <= 6'd0;
+ 000800                             end else begin
+ 000800                                 stage <= stage + 3'd1;
                                     end
- 007296                         end else begin
- 007296                             group_i <= group_i + 6'd1;
+ 009120                         end else begin
+ 009120                             group_i <= group_i + 6'd1;
                                 end
- 016512                     end else begin
- 016512                         pair_i <= pair_i + 6'd1;
+ 020640                     end else begin
+ 020640                         pair_i <= pair_i + 6'd1;
                             end
                         end
-        
+
                         // verilator coverage_off
-                        default: ; // hold state — bfly_phase is always driven to valid values (0..4)
+                        default: ; // hold state — bfly_phase is always driven to valid values (0..5)
                         // verilator coverage_on
                     endcase
                 end
-        
+
                 // ── Pha sao chép đầu ra: truyền buf ra re_out/im_out ──────────────
- 161199         if (copy_out) begin
- 008192             re_out    <= buf_re_a[copy_cnt];
- 008192             im_out    <= buf_im_a[copy_cnt];
- 008192             bin_valid <= 1'b1;
-~008064             if (copy_cnt == 6'd63) begin
-~000128                 copy_out   <= 1'b0;
-~000128                 frame_done <= 1'b1;
- 008064             end else begin
- 008064                 copy_cnt <= copy_cnt + 1'b1;
+ 233246         if (copy_out) begin
+ 010240             re_out    <= buf_re_a[copy_cnt];
+ 010240             im_out    <= buf_im_a[copy_cnt];
+ 010240             bin_valid <= 1'b1;
+~010080             if (copy_cnt == 6'd63) begin
+~000160                 copy_out   <= 1'b0;
+~000160                 frame_done <= 1'b1;
+ 010080             end else begin
+ 010080                 copy_cnt <= copy_cnt + 1'b1;
                     end
                 end
             end
         end
-        
+
         assign twiddle_addr_out = twiddle_addr;
-        
+
         endmodule
-        
+

@@ -61,8 +61,8 @@
 // weight_boot_loader.v - Phân tích ảnh trọng số đã đóng gói và sao chép payload vào DDR3.
 // (Ghi chú Pha 8: `default_nettype none` đã bị bỏ vì danh sách cổng dùng khai báo
 //  wire ngầm định; bật lại nó một cách sạch sẽ đòi hỏi gõ lại mọi cổng với
-//  từ khóa `wire`/`reg` tường minh. Được theo dõi như công việc dọn dẹp RTL tương lai trong
-//  docs/asic_readiness_report.md §6.)
+//  từ khóa `wire`/`reg` tường minh. Được theo dõi như công việc dọn dẹp RTL
+//  tương lai — ghi chú: docs/asic_readiness_report.md CHƯA tồn tại trong repo.)
 //
 // Luồng đầu vào là định dạng nhị phân do software/pack_weight_image.py sinh ra:
 // header 64 byte, bảng N*64 byte, rồi các khối payload đã căn chỉnh. Header/bảng được
@@ -126,13 +126,14 @@ localparam [3:0]
     ST_ERROR      = 4'd9;
 
 localparam [63:0] MAGIC = 64'h3154_4757_4445_4d42; // "BMEDWGT1" little endian (đầu nhỏ)
+localparam integer ENTRY_INDEX_WIDTH = (MAX_ENTRIES <= 1) ? 1 : $clog2(MAX_ENTRIES);
 
 reg [3:0] state;
 reg [31:0] byte_offset;
 reg [5:0] header_idx;
 reg [5:0] entry_byte_idx;
-reg [15:0] table_entry_idx;
-reg [15:0] current_entry;
+reg [ENTRY_INDEX_WIDTH-1:0] table_entry_idx;
+reg [ENTRY_INDEX_WIDTH-1:0] current_entry;
 reg [31:0] payload_count;
 
 reg [63:0] magic_r;
@@ -166,6 +167,7 @@ assign current_entry_size = entry_size[current_entry];
 wire copy_state = (state == ST_COPY);
 wire writer_stream_valid = copy_state && flash_valid;
 wire take_flash = flash_valid && flash_ready;
+wire [15:0] entry_count_last_index = entry_count_r - 16'd1;
 
 // ---- CRC32 dạng luồng trên các byte payload ----
 // Được xóa ở đầu mỗi ST_START_WR (theo từng payload), cập nhật cho mỗi
@@ -232,8 +234,8 @@ always @(posedge sys_clk or negedge rst_n) begin
         byte_offset              <= 32'd0;
         header_idx               <= 6'd0;
         entry_byte_idx           <= 6'd0;
-        table_entry_idx          <= 16'd0;
-        current_entry            <= 16'd0;
+        table_entry_idx          <= {ENTRY_INDEX_WIDTH{1'b0}};
+        current_entry            <= {ENTRY_INDEX_WIDTH{1'b0}};
         payload_count            <= 32'd0;
         magic_r                  <= 64'd0;
         version_r                <= 16'd0;
@@ -273,8 +275,8 @@ always @(posedge sys_clk or negedge rst_n) begin
                     byte_offset          <= 32'd0;
                     header_idx           <= 6'd0;
                     entry_byte_idx       <= 6'd0;
-                    table_entry_idx      <= 16'd0;
-                    current_entry        <= 16'd0;
+                    table_entry_idx      <= {ENTRY_INDEX_WIDTH{1'b0}};
+                    current_entry        <= {ENTRY_INDEX_WIDTH{1'b0}};
                     payload_count        <= 32'd0;
                     magic_r              <= 64'd0;
                     version_r            <= 16'd0;
@@ -396,8 +398,8 @@ always @(posedge sys_clk or negedge rst_n) begin
                         entry_size_out         <= tmp_entry_size;
                         entry_crc32_out        <= tmp_entry_crc32;
                         entry_byte_idx         <= 6'd0;
-                        if (table_entry_idx == entry_count_r - 1'b1) begin
-                            current_entry <= 16'd0;
+                        if (table_entry_idx == entry_count_last_index[ENTRY_INDEX_WIDTH-1:0]) begin
+                            current_entry <= {ENTRY_INDEX_WIDTH{1'b0}};
                             state         <= ST_SKIP;
                         end else begin
                             table_entry_idx <= table_entry_idx + 1'b1;
@@ -414,7 +416,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                 end else if (byte_offset == entry_flash_offset[current_entry]) begin
                     if (entry_size[current_entry] == 32'd0) begin
                         entries_loaded <= entries_loaded + 1'b1;
-                        if (current_entry == entry_count_r - 1'b1)
+                        if (current_entry == entry_count_last_index[ENTRY_INDEX_WIDTH-1:0])
                             state <= ST_DONE;
                         else begin
                             current_entry <= current_entry + 1'b1;
@@ -453,7 +455,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                         state     <= ST_ERROR;
                     end else begin
                         entries_loaded <= entries_loaded + 1'b1;
-                        if (current_entry == entry_count_r - 1'b1) begin
+                        if (current_entry == entry_count_last_index[ENTRY_INDEX_WIDTH-1:0]) begin
                             state <= ST_DONE;
                         end else begin
                             current_entry <= current_entry + 1'b1;

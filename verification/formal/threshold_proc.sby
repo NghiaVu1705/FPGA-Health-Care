@@ -2,20 +2,17 @@
 # Prepared, requires sby (oss-cad-suite) to run.
 # Run: sby -f verification/formal/threshold_proc.sby
 
-[tasks]
-prove_thresh
-
 [options]
-prove_thresh:
 mode bmc
 depth 1
 
 [engines]
-prove_thresh: smtbmc
+smtbmc z3
 
 [script]
-read -formal -sv2k verification/formal/threshold_proc_formal.sv
+read -formal -sv threshold_proc.v threshold_proc_formal.sv
 prep -top threshold_proc_formal
-chformal -assume -early
-opt
-prove -bg -bmc -skip-save
+
+[files]
+../../rtl/healthcare_core/threshold/threshold_proc.v
+threshold_proc_formal.sv

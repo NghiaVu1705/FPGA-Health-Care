@@ -34,6 +34,10 @@ reg  [5:0]  rom_addr;
 reg signed [15:0] sample_d1;    // trễ mẫu 1 chu kỳ để khớp độ trễ ROM
 reg               valid_d1;
 reg [5:0]         cnt;
+wire signed [24:0] window_product_w =
+    $signed({{9{sample_d1[15]}}, sample_d1}) *
+    $signed({16'd0, rom_data});
+wire signed [24:0] window_scaled_w = window_product_w >>> 8;
 
 always @(posedge sys_clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -63,7 +67,7 @@ always @(posedge sys_clk or negedge rst_n) begin
         if (valid_d1) begin
             // (INT16 * UINT8) >> 8 = INT16
             // Dùng trung gian 24 bit để tránh tràn trước khi dịch
-            windowed_out   <= $signed(sample_d1 * $signed({1'b0, rom_data})) >>> 8;
+            windowed_out   <= window_scaled_w[15:0];
             windowed_valid <= 1'b1;
         end
     end

@@ -1,9 +1,9 @@
 //      // verilator_coverage annotation
         // Open-source simulator models for project-specific Gowin IP wrappers.
         `timescale 1ns/1ps
-        
+
         `ifdef USE_GOWIN_IP_STUBS
-        
+
         module gowin_pll_sys (
             output lock,
             output clkout0,
@@ -12,7 +12,7 @@
         assign lock = 1'b1;
         assign clkout0 = clkin;
         endmodule
-        
+
         module gowin_pll_hdmi (
             output lock,
             output clkout0,
@@ -23,7 +23,7 @@
         assign clkout0 = clkin;
         assign clkout1 = clkin;
         endmodule
-        
+
         module gowin_bsram_hamming (
             input        clk,
             input  [5:0] addr,
@@ -31,9 +31,9 @@
         );
         reg [7:0] mem [0:63];
 %000001 initial $readmemh("../rtl/gowin_bsram/hamming_coeff_rom.hex", mem);
- 138136 always @(posedge clk) dout <= mem[addr];
+ 156568 always @(posedge clk) dout <= mem[addr];
         endmodule
-        
+
         module gowin_bsram_twiddle (
             input         clk,
             input  [4:0] addr,
@@ -41,9 +41,9 @@
         );
         reg [31:0] mem [0:31];
 %000001 initial $readmemh("../rtl/gowin_bsram/fft_twiddle_rom.hex", mem);
- 138136 always @(posedge clk) dout <= mem[addr];
+ 156568 always @(posedge clk) dout <= mem[addr];
         endmodule
-        
+
         module gowin_bsram_cnn_eeg (
             input        clk,
             input  [8:0] addr,
@@ -53,7 +53,7 @@
         initial $readmemh("../rtl/gowin_bsram/eeg/cnn_weights.hex", mem);
         always @(posedge clk) dout <= mem[addr];
         endmodule
-        
+
         module gowin_bsram_cnn_ecg (
             input        clk,
             input  [8:0] addr,
@@ -63,7 +63,7 @@
         initial $readmemh("../rtl/gowin_bsram/ecg/cnn_weights.hex", mem);
         always @(posedge clk) dout <= mem[addr];
         endmodule
-        
+
         module gowin_bsram_cnn_emg (
             input        clk,
             input  [8:0] addr,
@@ -73,7 +73,7 @@
         initial $readmemh("../rtl/gowin_bsram/emg/cnn_weights.hex", mem);
         always @(posedge clk) dout <= mem[addr];
         endmodule
-        
+
         module Gowin_PLL (
             input  clkin,
             input  init_clk,
@@ -91,7 +91,7 @@
         assign clkout2 = clkin;
         assign lock    = ~reset;
         endmodule
-        
+
         module DDR3MI (
             input          clk,
             output         pll_stop,
@@ -137,16 +137,16 @@
         localparam [2:0] CMD_WRITE = 3'b000;
         localparam [2:0] CMD_READ  = 3'b001;
         localparam integer MEM_BYTES = 131072;
-        
+
         reg [7:0] mem [0:MEM_BYTES-1];
         integer init_i;
         integer byte_i;
-        
+
         initial begin
             for (init_i = 0; init_i < MEM_BYTES; init_i = init_i + 1)
                 mem[init_i] = 8'd0;
         end
-        
+
         assign pll_stop = 1'b0;
         assign clk_out = clk;
         assign ddr_rst = ~rst_n;
@@ -171,21 +171,21 @@
         assign IO_ddr_dq = 32'hzzzz_zzzz;
         assign IO_ddr_dqs = 4'hz;
         assign IO_ddr_dqs_n = 4'hz;
-        
+
         always @(posedge clk or negedge rst_n) begin
             if (!rst_n) begin
                 rd_data <= 256'd0;
                 rd_data_valid <= 1'b0;
             end else begin
                 rd_data_valid <= 1'b0;
-        
+
                 if (cmd_en && cmd == CMD_WRITE && wr_data_en) begin
                     for (byte_i = 0; byte_i < 32; byte_i = byte_i + 1) begin
                         if (!wr_data_mask[byte_i] && ((addr + byte_i) < MEM_BYTES))
                             mem[addr + byte_i] <= wr_data[(byte_i * 8) +: 8];
                     end
                 end
-        
+
                 if (cmd_en && cmd == CMD_READ) begin
                     for (byte_i = 0; byte_i < 32; byte_i = byte_i + 1) begin
                         if ((addr + byte_i) < MEM_BYTES)
@@ -198,6 +198,6 @@
             end
         end
         endmodule
-        
+
         `endif
-        
+

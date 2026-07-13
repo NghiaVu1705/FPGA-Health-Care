@@ -28,44 +28,44 @@
         )(
             input  sys_clk,
             input  rst_n,
-        
+
             // Đóng gói phẳng: x_in[(ch*16)+:16] = kênh ch
             input  [(C*16)-1:0] x_in,
             input               x_valid,
             input               frame_start,
-        
+
             output reg [(C*16)-1:0] y_out,
             output reg              y_valid
         );
-        
+
         localparam CW = C*16;          // độ rộng một từ (cả C kênh của một cột)
         localparam PW = W/2;           // số cặp cột = số cột đầu ra
-        
+
         reg [$clog2(H)-1:0] row_cnt;
         reg [$clog2(W)-1:0] col_cnt;
-        
+
         // Bộ đệm max-ngang hàng chẵn, sâu W/2, GHI và ĐỌC cùng chỉ số `pair` → SDPB BSRAM.
         (* syn_ramstyle = "block_ram" *) reg [CW-1:0] rb [0:PW-1];
         reg [CW-1:0] rb_rdata;         // dữ liệu đọc có thanh ghi (max-ngang hàng chẵn của pair)
-        
+
         reg [CW-1:0] h_prev;           // pixel cột trước (mọi kênh) để tính max-ngang
-        
+
         // Pha pipeline: tầng A chốt 2 max-ngang (chẵn/lẻ), tầng B max cuối -> y_out.
         reg [CW-1:0] sa_even;          // max-ngang hàng chẵn (từ rb_rdata)
         reg [CW-1:0] sa_odd;           // max-ngang hàng lẻ  (tính ở cột lẻ)
         reg          sa_valid;
-        
+
         // Verilog-2001: biến tạm ở mức module
         integer    mp_c;
         reg [15:0] mp_a, mp_b;
         reg [CW-1:0] hmax_w;           // max-ngang cặp hiện tại (tổ hợp, blocking)
-        
+
         // pair = col_cnt >> 1 (chung cho cả ghi hàng chẵn lẫn đọc hàng lẻ). Dùng dịch phải
         // (không part-select) để hợp lệ kể cả khi W nhỏ trong testbench đơn vị.
         wire [$clog2(W)-1:0] pair = col_cnt >> 1;
-        
- 138139 always @(posedge sys_clk or negedge rst_n) begin
-~132651     if (!rst_n) begin
+
+ 156571 always @(posedge sys_clk or negedge rst_n) begin
+~151083     if (!rst_n) begin
 ~005488         row_cnt   <= 0;
 ~005488         col_cnt   <= 0;
 ~005488         h_prev    <= {CW{1'b0}};
@@ -78,19 +78,19 @@
                 /* verilator lint_off BLKSEQ */
 ~005488         hmax_w    = {CW{1'b0}};
                 /* verilator lint_on BLKSEQ */
- 132651     end else begin
+ 151083     end else begin
                 // ---- Tầng B: max cuối hai max-ngang -> y_out ----
- 132651         y_valid  <= sa_valid;
- 132651         sa_valid <= 1'b0;
-        
-~132648         if (frame_start) begin
+ 151083         y_valid  <= sa_valid;
+ 151083         sa_valid <= 1'b0;
+
+~151080         if (frame_start) begin
 %000003             row_cnt  <= 0;
 %000003             col_cnt  <= 0;
 %000003             sa_valid <= 1'b0;
 %000003             y_valid  <= 1'b0;
                 end
-        
-~131883         if (x_valid) begin
+
+~150315         if (x_valid) begin
                     // max-ngang cặp hiện tại = max(x_in, h_prev) theo từng kênh (hợp lệ ở cột lẻ)
                     /* verilator lint_off BLKSEQ */
 ~024576             for (mp_c = 0; mp_c < C; mp_c = mp_c+1) begin
@@ -99,7 +99,7 @@
 ~024576                 hmax_w[(mp_c*16)+:16] = (mp_a >= mp_b) ? mp_a : mp_b;
                     end
                     /* verilator lint_on BLKSEQ */
-        
+
 ~001536             if (!col_cnt[0]) begin
                         // Cột CHẴN: ở hàng lẻ, phát địa chỉ đọc rb[pair] cho cột lẻ kế tiếp
                         // (cùng `pair` với cột lẻ). Đọc có thanh ghi -> dout sẵn ở cột lẻ.
@@ -121,9 +121,9 @@
 ~000768                     sa_valid <= 1'b1;
                         end
                     end
-        
+
 ~003072             h_prev <= x_in;
-        
+
                     /* verilator lint_off WIDTHEXPAND */
 ~002976             if (col_cnt == W-1) begin
 ~000096                 col_cnt <= 0;
@@ -134,17 +134,17 @@
 ~002976                 col_cnt <= col_cnt + 1'b1;
                     end
                 end
-        
+
                 // ---- Tầng B: max cuối theo từng kênh ----
-~132459         if (sa_valid) begin
+~150891         if (sa_valid) begin
 ~006144             for (mp_c = 0; mp_c < C; mp_c = mp_c+1)
 ~006144                 y_out[(mp_c*16)+:16] <=
                             (sa_even[(mp_c*16)+:16] >= sa_odd[(mp_c*16)+:16])
-~004985                         ? sa_even[(mp_c*16)+:16]
-~001159                         : sa_odd[(mp_c*16)+:16];
+~005573                         ? sa_even[(mp_c*16)+:16]
+~000571                         : sa_odd[(mp_c*16)+:16];
                 end
             end
         end
-        
+
         endmodule
-        
+

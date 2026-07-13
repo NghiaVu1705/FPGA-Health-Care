@@ -120,6 +120,11 @@ else
 fi
 rm -f "$REGR_OUT"
 
+# Authoritative testcase count comes from cocotb JUnit, not a stale literal.
+read -r regr_test_total regr_test_pass regr_test_fail regr_test_skip < <(
+    python3 "$VERIF_DIR/scripts/summarize_junit.py" "$VERIF_DIR/reports" --sim icarus
+)
+
 # ---- 4. Lint (Verilator --lint-only) ----------------------------------------
 echo ""
 echo "--- [4/6] Lint (Verilator --lint-only) ---"
@@ -207,12 +212,12 @@ echo "==========================================================================
 echo "  HEADLINE NUMBERS"
 echo "================================================================================"
 echo ""
-echo "  Regression DUTs  : 29"
-echo "  Regression tests : 44"
-echo "  Pass rate        : 100% (44/44)"
-echo "  Functional cov   : 136/136 = 100%"
-echo "  Line cov (core)  : 95.0%"
-echo "  SVA assertions   : 9 PASS"
+echo "  Regression DUTs  : $regr_dut_total"
+echo "  Regression tests : $regr_test_total"
+echo "  Pass rate        : $regr_test_pass/$regr_test_total (fail=$regr_test_fail skip=$regr_test_skip)"
+echo "  Functional cov   : $func_covered/$func_total"
+echo "  Line cov (core)  : $line_pct"
+echo "  SVA assertions   : PASS"
 echo "  Lint warnings    : 0"
 echo ""
 echo "  Gates passed : $pass_count"

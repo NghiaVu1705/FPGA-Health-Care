@@ -40,20 +40,20 @@
         )(
             input  sys_clk,
             input  rst_n,
-        
+
             input  [(C_IN*16)-1:0] gap_in,     // INT16 từ GlobalMaxPool
             input         gap_valid,
             input  [4:0]  shift,               // combined_shift từ scale_rom[4]
-        
+
             // Trọng số/bias được cnn_top nạp sẵn từ BSRAM
             input  [(C_OUT*C_IN*8)-1:0] w,      // INT8 [C_OUT, C_IN] theo thứ tự hàng (row-major)
             input  [(C_OUT*32)-1:0]     b,      // bias INT32
-        
+
             output reg [(C_OUT*8)-1:0] logits,  // đầu ra INT8
             output reg               logits_valid,
             output reg [CLASS_BITS-1:0] class_out          // argmax
         );
-        
+
         localparam [2:0]
             ST_IDLE     = 3'd0,
             ST_FETCH    = 3'd1,
@@ -62,7 +62,7 @@
             ST_CLIP     = 3'd4,
             ST_ARG_INIT = 3'd5,
             ST_ARG_SCAN = 3'd6;
-        
+
         reg [2:0]             state;
         reg [$clog2(C_IN):0]  ci;
         reg [$clog2(C_OUT):0] co;
@@ -71,7 +71,7 @@
         reg [$clog2(C_OUT):0] arg_idx;
         reg signed [7:0]      arg_best;
         reg [CLASS_BITS-1:0]  arg_best_idx;
-        
+
         // Sửa định thời: việc chọn toán hạng từ bus trọng số phẳng (C_OUT*C_IN*8) bit
         // (768 bit khi NUM_CLASSES=6) cộng với việc chọn kích hoạt được đưa vào thanh ghi ở
         // ST_FETCH *trước* phép nhân ở ST_MAC, thay vì đưa mux động thẳng vào DSP+bộ cộng.
@@ -79,14 +79,14 @@
         // (cùng tích, cùng thứ tự tích lũy).
         reg signed [7:0]   w_sel;   // trọng số được chọn  cho (co, ci)
         reg signed [15:0]  a_sel;   // kích hoạt được chọn cho ci
-        
+
         // Tích MAC tổ hợp từ các toán hạng *đã đưa vào thanh ghi*. Giữ dưới dạng wire để
         // suy luận DSP18 của bộ tổng hợp không mơ hồ; bộ tích lũy có thanh ghi
         // là `acc` (chính là thứ được đẩy sang ST_SHIFT).
         wire signed [15:0] mac_prod = $signed(w_sel) * $signed(a_sel);
-        
- 138139 always @(posedge sys_clk or negedge rst_n) begin
-~132651     if (!rst_n) begin
+
+ 156571 always @(posedge sys_clk or negedge rst_n) begin
+~151083     if (!rst_n) begin
 ~005488         state         <= ST_IDLE;
 ~005488         ci            <= 0;
 ~005488         co            <= 0;
@@ -100,28 +100,32 @@
 ~005488         arg_idx       <= 0;
 ~005488         arg_best      <= 8'sd0;
 ~005488         arg_best_idx  <= {CLASS_BITS{1'b0}};
- 132651     end else begin
- 132651         logits_valid <= 1'b0;
-        
- 132651         case (state)
- 132021             ST_IDLE: begin
-~132018                 if (gap_valid) begin
+ 151083     end else begin
+ 151083         logits_valid <= 1'b0;
+
+ 151083         case (state)
+ 150453             ST_IDLE: begin
+~150450                 if (gap_valid) begin
 %000004                     state <= ST_FETCH;
 %000004                     ci    <= 0;
 %000004                     co    <= 0;
 %000004                     acc   <= $signed(b[31:0]);
                         end
                     end
-        
+
  000288             ST_FETCH: begin
                         // Đưa trọng số + kích hoạt đã chọn vào thanh ghi. Đây là mux toán
                         // hạng 768 bit dài; cách ly nó sau w_sel/a_sel giúp đường đầu vào
                         // của bộ nhân ngắn lại.
+                        // Small unit-test parameterizations can make ci narrower than
+                        // the integer expression; arithmetic promotion is intentional.
+                        /* verilator lint_off WIDTHEXPAND */
  000288                 w_sel <= $signed(w[((co*C_IN + ci)*8)+:8]);
+                        /* verilator lint_on WIDTHEXPAND */
  000288                 a_sel <= $signed(gap_in[(ci*16)+:16]);
  000288                 state <= ST_MAC;
                     end
-        
+
  000288             ST_MAC: begin
                         // Tích lũy một tích (từ các toán hạng đã ghi vào thanh ghi). Lần
                         // tích lũy cuối được chốt tại đây (không dịch/clip trong cùng chu
@@ -134,24 +138,24 @@
  000270                     state <= ST_FETCH;
                         end
                     end
-        
+
 ~000018             ST_SHIFT: begin
                         // Một tầng thanh ghi cách ly bộ dịch barrel khỏi
                         // bộ cộng đang nuôi `acc`.
 ~000018                 shifted <= acc >>> shift;
 ~000018                 state   <= ST_CLIP;
                     end
-        
+
 ~000018             ST_CLIP: begin
                         // Bão hòa về INT8 và ghi logit của neuron. Sau đó hoặc bắt đầu
                         // neuron kế tiếp hoặc bàn giao cho argmax.
 %000001                 if (shifted > 32'sd127)
 %000001                     logits[(co*8)+:8] <= 8'sd127;
 ~000018                 else if (shifted < -32'sd127)
-%000001                     logits[(co*8)+:8] <= -8'sd127;
+%000003                     logits[(co*8)+:8] <= -8'sd127;
                         else
 ~000018                     logits[(co*8)+:8] <= shifted[7:0];
-        
+
 ~000015                 if (co == C_OUT - 1) begin
 %000004                     state <= ST_ARG_INIT;
 ~000015                 end else begin
@@ -163,21 +167,21 @@
 ~000015                     state <= ST_FETCH;
                         end
                     end
-        
+
 %000004             ST_ARG_INIT: begin
 %000004                 arg_best     <= $signed(logits[7:0]);
 %000004                 arg_best_idx <= {CLASS_BITS{1'b0}};
 %000004                 arg_idx      <= 1;
 %000004                 state        <= ST_ARG_SCAN;
                     end
-        
+
 ~000015             ST_ARG_SCAN: begin
 ~000015                 if (arg_idx < C_OUT) begin
-%000009                     if ($signed(logits[(arg_idx*8)+:8]) > arg_best) begin
-%000006                         arg_best     <= $signed(logits[(arg_idx*8)+:8]);
-%000006                         arg_best_idx <= arg_idx[CLASS_BITS-1:0];
+%000008                     if ($signed(logits[(arg_idx*8)+:8]) > arg_best) begin
+%000007                         arg_best     <= $signed(logits[(arg_idx*8)+:8]);
+%000007                         arg_best_idx <= arg_idx[CLASS_BITS-1:0];
                             end
-        
+
 ~000012                     if (arg_idx == C_OUT - 1) begin
 %000004                         class_out <= ($signed(logits[(arg_idx*8)+:8]) > arg_best)
 %000003                                    ? arg_idx[CLASS_BITS-1:0]
@@ -193,11 +197,11 @@
 %000000                     state        <= ST_IDLE;
                         end
                     end
-        
+
 %000000             default: state <= ST_IDLE;
                 endcase
             end
         end
-        
+
         endmodule
-        
+

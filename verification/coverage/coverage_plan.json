@@ -603,6 +603,12 @@
       "owner": "tests.integration.test_shared_ai_system"
     },
     {
+      "id": "shared_ai.skip_incomplete_frame",
+      "dut": "shared_ai_system",
+      "description": "Scheduler bypasses an incomplete channel and selects a complete 2048-sample frame",
+      "owner": "tests.integration.test_shared_ai_system"
+    },
+    {
       "id": "system.weight_boot_to_ddr",
       "dut": "shared_ai_full_pipeline",
       "description": "Packed weight image is loaded through weight_boot_loader into DDR before inference",
@@ -817,6 +823,204 @@
       "dut": "cdc_bus_handshake",
       "description": "cdc_bus_handshake holds dst_data=0 under reset",
       "owner": "tests.unit.test_cdc_bus_handshake"
+    },
+    {
+      "id": "cnn_sub.fc_argmax_tie",
+      "dut": "cnn_submodules",
+      "description": "FC argmax resolves equal logits deterministically",
+      "owner": "tests.unit.test_cnn_submodules"
+    },
+    {
+      "id": "cnn_sub.fc_negative_saturation",
+      "dut": "cnn_submodules",
+      "description": "FC output reaches the negative saturation boundary",
+      "owner": "tests.unit.test_cnn_submodules"
+    },
+    {
+      "id": "cnn_sub.fc_positive_saturation",
+      "dut": "cnn_submodules",
+      "description": "FC output reaches the positive saturation boundary",
+      "owner": "tests.unit.test_cnn_submodules"
+    },
+    {
+      "id": "stft.amplitude_ramp",
+      "dut": "stft_top",
+      "description": "STFT processes a frame-wide amplitude ramp",
+      "owner": "tests.subsystem.test_stft_top"
+    },
+    {
+      "id": "stft.high_amplitude_dc",
+      "dut": "stft_top",
+      "description": "STFT normalizes a full-scale DC input without overflow",
+      "owner": "tests.subsystem.test_stft_top"
+    },
+    {
+      "id": "display.osd_frame",
+      "dut": "osd_overlay",
+      "description": "OSD frame and border pixels render correctly",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_de_blank",
+      "dut": "osd_overlay",
+      "description": "OSD blanks RGB outside display enable",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_banner_ai_states",
+      "dut": "osd_overlay",
+      "description": "OSD banner covers all AI severity states",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_banner_status_text",
+      "dut": "osd_overlay",
+      "description": "OSD status text renders for each state",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_banner_conf_text",
+      "dut": "osd_overlay",
+      "description": "OSD confidence text renders for each confidence level",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_per_channel_critical",
+      "dut": "osd_overlay",
+      "description": "Per-channel critical state is visible in the OSD",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_spo2_critical",
+      "dut": "osd_overlay",
+      "description": "Critical SpO2 state renders with the alert treatment",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_temp_critical",
+      "dut": "osd_overlay",
+      "description": "Critical temperature state renders with the alert treatment",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_temp_normal",
+      "dut": "osd_overlay",
+      "description": "Normal temperature state renders correctly",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_temp_lsb",
+      "dut": "osd_overlay",
+      "description": "Temperature half-degree least-significant bit is displayed",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_spo2_card_text",
+      "dut": "osd_overlay",
+      "description": "SpO2 card label and value text render",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_temp_card_text",
+      "dut": "osd_overlay",
+      "description": "Temperature card label and value text render",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_eeg_labels",
+      "dut": "osd_overlay",
+      "description": "EEG label set renders",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_ecg_labels",
+      "dut": "osd_overlay",
+      "description": "ECG label set renders",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_emg_labels",
+      "dut": "osd_overlay",
+      "description": "EMG label set renders",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_wave_default",
+      "dut": "osd_overlay",
+      "description": "Default waveform layer is composed into the OSD",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_wave_eeg",
+      "dut": "osd_overlay",
+      "description": "EEG waveform color path is composed into the OSD",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_wave_ecg_emg",
+      "dut": "osd_overlay",
+      "description": "ECG and EMG waveform paths are composed into the OSD",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_gap_spaces",
+      "dut": "osd_overlay",
+      "description": "Text gaps remain background-colored",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_ai_char_sweep",
+      "dut": "osd_overlay",
+      "description": "Every AI status character cell is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_conf_char_sweep",
+      "dut": "osd_overlay",
+      "description": "Every confidence character cell is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_digit_sweep",
+      "dut": "osd_overlay",
+      "description": "All decimal digit glyph paths are exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_status_char_sweep",
+      "dut": "osd_overlay",
+      "description": "Every status character position is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_spo2_char_sweep",
+      "dut": "osd_overlay",
+      "description": "Every SpO2 card character position is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_temp_char_sweep",
+      "dut": "osd_overlay",
+      "description": "Every temperature card character position is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_eeg_label_sweep",
+      "dut": "osd_overlay",
+      "description": "Every EEG label character position is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_ecg_label_sweep",
+      "dut": "osd_overlay",
+      "description": "Every ECG label character position is exercised",
+      "owner": "tests.unit.test_osd_overlay"
+    },
+    {
+      "id": "display.osd_emg_label_sweep",
+      "dut": "osd_overlay",
+      "description": "Every EMG label character position is exercised",
+      "owner": "tests.unit.test_osd_overlay"
     }
   ]
 }

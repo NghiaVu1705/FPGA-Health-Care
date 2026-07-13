@@ -1,0 +1,20 @@
+{
+  "eeg": {
+    "best_epoch": 17,
+    "best_val_accuracy": 0.8588888888888889,
+    "checkpoint": "software/checkpoints/eeg_best_hardware.pt",
+    "weights": "software/weights/eeg_weights.hex"
+  },
+  "ecg": {
+    "best_epoch": 12,
+    "best_val_accuracy": 0.8466666666666667,
+    "checkpoint": "software/checkpoints/ecg_best_hardware.pt",
+    "weights": "software/weights/ecg_weights.hex"
+  },
+  "emg": {
+    "best_epoch": 20,
+    "best_val_accuracy": 0.7766666666666666,
+    "checkpoint": "software/checkpoints/emg_best_hardware.pt",
+    "weights": "software/weights/emg_weights.hex"
+  }
+}

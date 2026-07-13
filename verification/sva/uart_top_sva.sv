@@ -1,7 +1,7 @@
 // SVA checker for uart_top (Verilator --assert; bound).
 // Properties:
-//   - Frame state machine is always legal (F_SYNC=0..F_CHK=3).
 //   - emg_sample is never X when emg_valid is asserted.
+//   - a completed frame returns to sync and valid is a one-cycle pulse.
 module uart_top_sva (
     input            sys_clk,
     input            rst_n,
@@ -9,10 +9,12 @@ module uart_top_sva (
     input [15:0]     emg_sample,
     input            emg_valid
 );
-    a_frame_legal: assert property (@(posedge sys_clk) disable iff (!rst_n)
-        frame_st <= 2'd3);
     a_emg_no_x:   assert property (@(posedge sys_clk) disable iff (!rst_n)
         emg_valid |-> !$isunknown(emg_sample));
+    a_valid_at_sync: assert property (@(posedge sys_clk) disable iff (!rst_n)
+        emg_valid |-> frame_st == 2'd0);
+    a_valid_one_cycle: assert property (@(posedge sys_clk) disable iff (!rst_n)
+        emg_valid |=> !emg_valid);
 
     c_frame_sync: cover property (@(posedge sys_clk) disable iff (!rst_n) frame_st == 2'd0);
     c_frame_hi:   cover property (@(posedge sys_clk) disable iff (!rst_n) frame_st == 2'd1);

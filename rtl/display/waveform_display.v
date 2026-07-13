@@ -132,7 +132,7 @@ reg [11:0] hcount_r,  vcount_r;
 reg        de_r;
 reg [7:0]  eeg_val, ecg_val, emg_val;
 
-// Đầu ra S1 (biên độ đã tỉ lệ, 0..219)
+// Đầu ra S1 (biên độ đã tỉ lệ, 0..WAVE_H-1)
 reg [11:0] hcount_r1, vcount_r1;
 reg        de_r1;
 reg [11:0] eeg_sy1, ecg_sy1, emg_sy1;
@@ -177,7 +177,7 @@ always @(posedge pixel_clk) begin
     end
 end
 
-// ---- S1: tỉ lệ [0..255] → [0..219] cho chiều cao kênh 220 px ----
+// ---- S1: tỉ lệ [0..255] → [0..WAVE_H-1] (=0..199 với WAVE_H=200) ----
 wire [23:0] eeg_scaled_full = {16'd0, eeg_val} * WAVE_H;
 wire [23:0] ecg_scaled_full = {16'd0, ecg_val} * WAVE_H;
 wire [23:0] emg_scaled_full = {16'd0, emg_val} * WAVE_H;

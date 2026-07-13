@@ -76,7 +76,8 @@ function [4:0] lzc32;
     integer k;
     begin
         lzc32 = 5'd31;
-        for (k = 30; k >= 0; k = k-1)
+        // Quét LSB->MSB để bit set cao nhất là lần gán cuối cùng.
+        for (k = 0; k < 32; k = k+1)
             if (x[k]) lzc32 = 5'd31 - k;
     end
 endfunction
@@ -108,9 +109,15 @@ always @(posedge sys_clk or negedge rst_n) begin
                 for (j_mag = 0; j_mag < 32; j_mag = j_mag + 1)
                     mag_out[(j_mag*8) +: 8] <= 8'd0;
             end else begin
-                // shift = (31 - LZC) - 6, kẹp về >= 0
+                // Shift nhỏ nhất sao cho max_mag>>shift <=127. So sánh thêm
+                // với ngưỡng 127<<base tránh dịch thừa một bit.
                 msb_pos_r  = 5'd31 - lzc32(max_mag);
-                norm_shift <= (msb_pos_r >= 5'd6) ? (msb_pos_r - 5'd6) : 5'd0;
+                if (msb_pos_r < 5'd7)
+                    norm_shift <= 5'd0;
+                else if (max_mag > (32'd127 << (msb_pos_r - 5'd7)))
+                    norm_shift <= msb_pos_r - 5'd6;
+                else
+                    norm_shift <= msb_pos_r - 5'd7;
                 normalizing <= 1'b1;
                 norm_cnt    <= 5'd0;
             end

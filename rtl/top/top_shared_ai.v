@@ -75,15 +75,23 @@ wire ddr_pll_aux1;
 wire ddr_pll_lock;
 wire ddr_pll_stop;
 
+// LƯU Ý SỐNG CÒN (root-cause DDR calib, tái phát hiện 2026-07-06 qua STA):
+// Gowin_PLL (gowin_pll_400M.v) map cổng THẲNG sang primitive: clkout0 = CLKOUT0
+// = 24 MHz (cmos aux, KHÔNG dùng cho DDR), clkout2 = CLKOUT2 = 400 MHz.
+// memory_clk của DDR3MI BẮT BUỘC lấy CLKOUT2 (khớp reference sipeed cam2dvi
+// top.v:163 và ddr_memory_test_uart). Nối nhầm clkout0 -> DDR nhận 24 MHz ->
+// init_calib_complete kẹt 0 trên bo (triệu chứng "AI BOOT xám"). Dấu hiệu trong
+// STA khi nối sai: "No timing paths to get frequency of clk_ddr!" + xuất hiện
+// auto-clock CLKOUT0.default_gen_clk 24 MHz với các path DLL/IDES âm vô nghĩa.
 Gowin_PLL u_ddr_pll (
     .clkin   (clk),
     .init_clk(clk),
     .enclk0  (1'b1),
     .enclk1  (1'b1),
     .enclk2  (1'b1),
-    .clkout0 (ddr_mem_clk),
-    .clkout1 (ddr_pll_aux0),
-    .clkout2 (ddr_pll_aux1),
+    .clkout0 (ddr_pll_aux0),   // 24 MHz cmos aux — không dùng
+    .clkout1 (ddr_pll_aux1),   // aux — không dùng
+    .clkout2 (ddr_mem_clk),    // 400 MHz -> DDR3MI memory_clk (SDC: clk_ddr)
     .lock    (ddr_pll_lock),
     .reset   (~rst_n | ddr_pll_stop)
 );
@@ -295,12 +303,32 @@ wire ecg_wr_sensor = spi_valid_raw && (spi_channel_raw == 2'd1);
 wire emg_wr_sensor = emg_valid_uart;
 
 // --- MUX ghi FIFO: đường phát lại khi mode_replay, cảm biến thực nếu ngược lại ---
-wire        eeg_wr_en   = mode_replay ? rep_we       : eeg_wr_sensor;
-wire        ecg_wr_en   = mode_replay ? rep_we       : ecg_wr_sensor;
-wire        emg_wr_en   = mode_replay ? rep_we       : emg_wr_sensor;
+wire        eeg_wr_req  = mode_replay ? rep_we       : eeg_wr_sensor;
+wire        ecg_wr_req  = mode_replay ? rep_we       : ecg_wr_sensor;
+wire        emg_wr_req  = mode_replay ? rep_we       : emg_wr_sensor;
+// Không đưa yêu cầu ghi khi FIFO đầy. Đồng thời chốt lỗi overflow để lỗi lấy
+// mẫu không còn bị bỏ qua âm thầm; scheduler frame-ready giữ thời gian phản hồi
+// dưới một chu kỳ mẫu ở các sample rate danh định.
+wire        eeg_wr_en   = eeg_wr_req && !eeg_fifo_full;
+wire        ecg_wr_en   = ecg_wr_req && !ecg_fifo_full;
+wire        emg_wr_en   = emg_wr_req && !emg_fifo_full;
 wire [15:0] eeg_wr_data = mode_replay ? rep_eeg_data : spi_sample_raw;
 wire [15:0] ecg_wr_data = mode_replay ? rep_ecg_data : spi_sample_raw;
 wire [15:0] emg_wr_data = mode_replay ? rep_emg_data : emg_sample_uart;
+
+reg eeg_overflow_r, ecg_overflow_r, emg_overflow_r;
+always @(posedge sys_clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) begin
+        eeg_overflow_r <= 1'b0;
+        ecg_overflow_r <= 1'b0;
+        emg_overflow_r <= 1'b0;
+    end else begin
+        if (!mode_replay && eeg_wr_req && eeg_fifo_full) eeg_overflow_r <= 1'b1;
+        if (!mode_replay && ecg_wr_req && ecg_fifo_full) ecg_overflow_r <= 1'b1;
+        if (!mode_replay && emg_wr_req && emg_fifo_full) emg_overflow_r <= 1'b1;
+    end
+end
+wire sensor_overflow_error = eeg_overflow_r | ecg_overflow_r | emg_overflow_r;
 
 // --- Chỉ số sinh tồn mô phỏng theo từng case (giữ khi case đó được chọn) ---
 // Được chọn để củng cố mức quyết định của mỗi kịch bản (temp là 0.5C/LSB: 72=36.0C,
@@ -443,19 +471,24 @@ wire boot_run_enable = (boot_state == BOOT_RUN) && weight_load_done_r && !weight
 // sau khi boot xong (khử rung ~64Ki chu kỳ + thao tác người), nên không có tranh chấp
 // cổng-DDR boot-với-AI thực sự. Trọng số CNN có thể là rác trong phương án dự phòng này.
 wire run_enable_eff      = boot_run_enable | mode_replay;
-wire ddr_boot_owns_port  = !run_enable_eff;
 
-// Reset ĐÃ ĐĂNG-KÝ cho lõi shared-AI. run_enable_eff phụ thuộc tổ hợp vào
+// Reset ĐÃ ĐĂNG-KÝ cho lõi shared-AI và quyền sở hữu cổng DDR. run_enable_eff
+// phụ thuộc tổ hợp vào
 // weight_load_error_r/boot_state (điều khiển gần-như-tĩnh, không đổi trong lúc
 // FFT chạy). Đưa thẳng nó vào reset fanout-lớn của lõi tạo ra đường setup tới
 // hạn: weight_load_error_r -> run_enable_eff -> cổng ghi BSRAM buf_re_b của FFT
 // (sau khi buf_* chuyển từ regfile LUT sang BSRAM thì fanout reset tăng gấp đôi
 // -> -1.2 ns). Đăng-ký nó cắt cung tổ hợp này tại 1 flop (reset assert/deassert
 // trễ 1 chu kỳ là vô hại với cổng boot/mode) và để placer phát cây reset từ 1 FF
-// chuyên dụng (cùng -replicate). run_enable_eff TỔ HỢP dùng cho trọng tài cổng
-// DDR bên dưới được giữ nguyên (cần tức thời, không trễ).
+// chuyên dụng (cùng -replicate). Dùng chính FF này cho trọng tài DDR
+// còn cắt đường tới hạn boot_done -> mux CE 256-bit. Handoff chậm một chu kỳ
+// là an toàn: writer đã báo done và shared-AI vẫn đang reset trong chu kỳ đó.
 reg shared_ai_rst_n_r;
-always @(posedge sys_clk) shared_ai_rst_n_r <= sys_rst_n & run_enable_eff;
+always @(posedge sys_clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) shared_ai_rst_n_r <= 1'b0;
+    else            shared_ai_rst_n_r <= run_enable_eff;
+end
+wire ddr_boot_owns_port = !shared_ai_rst_n_r;
 
 // INIT_FILE là tên file TRƠ (không đường dẫn). GowinSynthesis phân giải $readmemh tên-trơ
 // tương đối với thư mục NGUỒN .v (file này -> rtl/top/), giống hệt như
@@ -687,19 +720,23 @@ wire decision_update;
 wire [2:0] eeg_class_core;
 wire [2:0] ecg_class_core;
 wire [2:0] emg_class_core;
-(* syn_keep = 1 *) wire ai_error_any = weight_load_error | weight_prefetch_error | cnn_timeout_error;
+(* syn_keep = 1 *) wire ai_error_any = weight_load_error | weight_prefetch_error |
+                                          cnn_timeout_error | sensor_overflow_error;
 
 biomed_shared_ai_system u_shared_ai (
     .sys_clk              (sys_clk),
     .rst_n                (shared_ai_rst_n_r),
     .eeg_sample           (eeg_sample),
     .eeg_valid            (eeg_fifo_rd),
+    .eeg_frame_ready      (eeg_fifo_full),
     .eeg_ready            (eeg_ready_core),
     .ecg_sample           (ecg_sample),
     .ecg_valid            (ecg_fifo_rd),
+    .ecg_frame_ready      (ecg_fifo_full),
     .ecg_ready            (ecg_ready_core),
     .emg_sample           (emg_sample),
     .emg_valid            (emg_fifo_rd),
+    .emg_frame_ready      (emg_fifo_full),
     .emg_ready            (emg_ready_core),
     .spo2_raw             (spo2_disp),
     .temp_raw             (temp_disp),
@@ -709,7 +746,7 @@ biomed_shared_ai_system u_shared_ai (
     .hamming_rom_data     (hamming_data),
     .twiddle_rom_addr     (twiddle_addr),
     .twiddle_rom_data     (twiddle_data),
-    .ddr_cmd_ready        (ddr_cmd_ready && run_enable_eff),
+    .ddr_cmd_ready        (ddr_cmd_ready && shared_ai_rst_n_r),
     .ddr_cmd              (ddr_cmd_ai),
     .ddr_cmd_en           (ddr_cmd_en_ai),
     .ddr_addr             (ddr_addr_ai),
@@ -782,6 +819,7 @@ wire weight_load_done_pix;
 wire weight_load_error_pix;
 wire weight_prefetch_error_pix;
 wire cnn_timeout_error_pix;
+wire sensor_overflow_error_pix;
 sync_2ff u_sync_ai_busy        (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
                                 .async_in(ai_busy),               .sync_out(ai_busy_pix));
 sync_2ff u_sync_weights_ready  (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
@@ -794,6 +832,8 @@ sync_2ff u_sync_wp_err         (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
                                 .async_in(weight_prefetch_error), .sync_out(weight_prefetch_error_pix));
 sync_2ff u_sync_cnn_to_err     (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
                                 .async_in(cnn_timeout_error),     .sync_out(cnn_timeout_error_pix));
+sync_2ff u_sync_sensor_ovf     (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
+                                .async_in(sensor_overflow_error), .sync_out(sensor_overflow_error_pix));
 
 // Chỉ số sinh tồn là các bus rộng byte được I2C ghi nguyên tử, nhưng I2C cập nhật
 // ở ~1 kHz, tức cách nhau hàng triệu chu kỳ pixel_clk. Đồng bộ theo từng bit là
@@ -831,7 +871,8 @@ sync_2ff u_sync_mode_replay (.dst_clk(pixel_clk), .dst_rst_n(pixel_rst_n),
 // phát lại (demo sống ngay cả khi DDR chưa calib trên bo); "AI ERROR" khi lỗi
 // nạp/boot/prefetch/timeout. OSD suy ra BOOT/READY/ERR từ 2 cờ này (đều ổn định).
 wire ai_ready_osd = weight_load_done_pix | mode_replay_pix;
-wire ai_error_osd = weight_load_error_pix | weight_prefetch_error_pix | cnn_timeout_error_pix;
+wire ai_error_osd = weight_load_error_pix | weight_prefetch_error_pix |
+                    cnn_timeout_error_pix | sensor_overflow_error_pix;
 
 // Lớp hiển thị per-channel đưa vào OSD = lớp CNN THẬT (đúng trong sim và trên bo
 // khi DDR calib OK).
@@ -886,12 +927,15 @@ wire [23:0] wave_pixel;
 wire signed [15:0] eeg_wave_sh = $signed(eeg_wr_data) >>> 2;
 wire signed [15:0] ecg_wave_sh = $signed(ecg_wr_data) >>> 2;
 wire signed [15:0] emg_wave_sh = $signed(emg_wr_data) >>> 2;
+wire signed [15:0] eeg_wave_bias = eeg_wave_sh + 16'sd128;
+wire signed [15:0] ecg_wave_bias = ecg_wave_sh + 16'sd128;
+wire signed [15:0] emg_wave_bias = emg_wave_sh + 16'sd128;
 wire [7:0] eeg_wave8 = (eeg_wave_sh > 16'sd127)  ? 8'd255 :
-                       (eeg_wave_sh < -16'sd128) ? 8'd0   : (eeg_wave_sh + 16'sd128);
+                       (eeg_wave_sh < -16'sd128) ? 8'd0   : eeg_wave_bias[7:0];
 wire [7:0] ecg_wave8 = (ecg_wave_sh > 16'sd127)  ? 8'd255 :
-                       (ecg_wave_sh < -16'sd128) ? 8'd0   : (ecg_wave_sh + 16'sd128);
+                       (ecg_wave_sh < -16'sd128) ? 8'd0   : ecg_wave_bias[7:0];
 wire [7:0] emg_wave8 = (emg_wave_sh > 16'sd127)  ? 8'd255 :
-                       (emg_wave_sh < -16'sd128) ? 8'd0   : (emg_wave_sh + 16'sd128);
+                       (emg_wave_sh < -16'sd128) ? 8'd0   : emg_wave_bias[7:0];
 
 waveform_display u_wave (
     .sys_clk    (sys_clk),

@@ -40,10 +40,13 @@ async def _reset(dut):
     dut.rst_n.value = 0
     dut.eeg_sample.value = 0
     dut.eeg_valid.value = 0
+    dut.eeg_frame_ready.value = 1
     dut.ecg_sample.value = 0
     dut.ecg_valid.value = 0
+    dut.ecg_frame_ready.value = 1
     dut.emg_sample.value = 0
     dut.emg_valid.value = 0
+    dut.emg_frame_ready.value = 1
     dut.spo2_raw.value = 98
     dut.temp_raw.value = 37
     dut.vitals_updated.value = 0

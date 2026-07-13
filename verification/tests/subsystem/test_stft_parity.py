@@ -6,15 +6,13 @@ Streams 2048 int16 samples through ``stft_top`` and asserts the emitted
 pipeline uses.  This is the contract that lets a model trained on
 software-generated spectrograms see exactly what the FPGA produces at run time.
 
-Unlike ``test_stft_top.py`` (a loose scipy-float sanity check), this is an
-exact equality test.  It guards the four hardware quirks the model reproduces:
+Unlike ``test_stft_top.py`` (a floating-point numerical check), this is an
+exact equality test. It guards every documented fixed-point scaling point:
 
-  * 16-bit Hamming multiply overflow (product wraps before ``>>> 8``),
-  * stale twiddle — 1-cycle twiddle-ROM latency makes each butterfly use the
-    *previous* butterfly's twiddle, threaded continuously across hops,
-  * butterfly sum wraps to int32 *before* the per-stage ``>>> 1``,
-  * windowed input cyclically rotated +1 before the bit-reversed FFT load
-    (an off-by-one in stft_top's FFT-feed pipeline).
+  * full-width Hamming product followed by ``>>>8``,
+  * correct synchronous-ROM twiddle alignment,
+  * butterfly sum wrapping to int32 before the per-stage ``>>>1``,
+  * full-width magnitude storage before normalisation.
 
 If this test fails after an RTL edit, the software model (and every spectrogram
 the CNN was trained on) no longer matches silicon — treat it as a release
@@ -33,7 +31,7 @@ from cocotb.triggers import RisingEdge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "software"))
-from preprocess.stft_transform import load_roms, spectrogram  # noqa: E402
+from preprocess.stft_transform import hamming_window, load_roms, spectrogram  # noqa: E402
 
 HAMMING_HEX = PROJECT_ROOT / "rtl/gowin_bsram/hamming_coeff_rom.hex"
 TWIDDLE_HEX = PROJECT_ROOT / "rtl/gowin_bsram/fft_twiddle_rom.hex"
@@ -121,6 +119,22 @@ async def test_stft_byte_exact_parity(dut):
     failures: list[str] = []
     for name, samples in _stimuli():
         rtl = await _run_frame(dut, samples)
+        if name == "sine_amp400_bin8":
+            # The last hop remains in the integrated window buffer after the
+            # frame completes. Check this stage separately so a parity failure
+            # identifies window/ROM alignment rather than being blamed on FFT.
+            rtl_window = np.array(
+                [dut.windowed[i].value.to_signed() for i in range(64)],
+                dtype=np.int16,
+            )
+            ref_window = np.array(
+                hamming_window(samples[-64:].tolist(), ham_model),
+                dtype=np.int16,
+            )
+            assert np.array_equal(rtl_window, ref_window), (
+                "integrated Hamming stage differs from the software model: "
+                f"max|d|={int(np.max(np.abs(rtl_window.astype(int) - ref_window.astype(int))))}"
+            )
         model = spectrogram(samples, ham_model, tw_model).reshape(-1).astype(np.uint8)
         exact = np.array_equal(rtl, model)
         if not exact:

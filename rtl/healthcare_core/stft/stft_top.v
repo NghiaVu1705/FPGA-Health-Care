@@ -30,34 +30,14 @@ module stft_top (
 
 function [4:0] norm_shift;
     input [31:0] value;
+    integer ns;
     begin
-        if      (value <= 32'd127)        norm_shift = 5'd0;
-        else if (value <= 32'd128)        norm_shift = 5'd1;
-        else if (value <= 32'd256)        norm_shift = 5'd2;
-        else if (value <= 32'd512)        norm_shift = 5'd3;
-        else if (value <= 32'd1024)       norm_shift = 5'd4;
-        else if (value <= 32'd2048)       norm_shift = 5'd5;
-        else if (value <= 32'd4096)       norm_shift = 5'd6;
-        else if (value <= 32'd8192)       norm_shift = 5'd7;
-        else if (value <= 32'd16384)      norm_shift = 5'd8;
-        else if (value <= 32'd32768)      norm_shift = 5'd9;
-        else if (value <= 32'd65536)      norm_shift = 5'd10;
-        else if (value <= 32'd131072)     norm_shift = 5'd11;
-        else if (value <= 32'd262144)     norm_shift = 5'd12;
-        else if (value <= 32'd524288)     norm_shift = 5'd13;
-        else if (value <= 32'd1048576)    norm_shift = 5'd14;
-        else if (value <= 32'd2097152)    norm_shift = 5'd15;
-        else if (value <= 32'd4194304)    norm_shift = 5'd16;
-        else if (value <= 32'd8388608)    norm_shift = 5'd17;
-        else if (value <= 32'd16777216)   norm_shift = 5'd18;
-        else if (value <= 32'd33554432)   norm_shift = 5'd19;
-        else if (value <= 32'd67108864)   norm_shift = 5'd20;
-        else if (value <= 32'd134217728)  norm_shift = 5'd21;
-        else if (value <= 32'd268435456)  norm_shift = 5'd22;
-        else if (value <= 32'd536870912)  norm_shift = 5'd23;
-        else if (value <= 32'd1073741824) norm_shift = 5'd24;
-        else if (value <= 32'd2147483648) norm_shift = 5'd25;
-        else                              norm_shift = 5'd26;
+        // Shift nhỏ nhất sao cho value>>shift <=127. Bản cũ so với 2^n nên
+        // thường dịch thừa một bit, làm mất một nửa dynamic range.
+        norm_shift = 5'd0;
+        for (ns = 0; ns < 25; ns = ns + 1)
+            if (value > (32'd127 << ns))
+                norm_shift = ns[4:0] + 5'd1;
     end
 endfunction
 
@@ -122,11 +102,14 @@ reg [5:0]          fft_bin_cnt;
 integer            ci_fft;
 
 // ── Đầu ra độ lớn (UINT8 cho bin 0..31) ──────────────────────────────────────
-reg [7:0] mag [0:31];
+// Giữ độ lớn đầy đủ tới SAU bước chuẩn hóa. Cắt còn 8 bit trước chuẩn hóa làm
+// phổ cuộn modulo 256 ở biên độ lớn và phá hủy quan hệ năng lượng giữa các bin.
+reg [31:0] mag [0:31];
 reg        fft_done_d;  // trễ 1 chu kỳ: căn fft_done với state==ST_MAG
 
 // ── Bộ đếm đầu ra ─────────────────────────────────────────────────────────────
 reg [9:0] out_cnt;
+reg       out_last_pending;  // byte 1023 đã nạp ra spec_out, đang chờ consumer nhận
 
 // ── Khởi tạo module con ───────────────────────────────────────────────────────
 // hamming_window, fft_radix2_64, magnitude_calc được điều khiển tuần tự
@@ -142,6 +125,11 @@ reg signed [15:0] sample_rd_data;
 assign hamming_rom_addr = hw_cnt[5:0];
 wire [5:0] hw_cnt_next = hw_cnt[5:0] + 1'b1;
 wire [5:0] hw_cnt_prev = hw_cnt[5:0] - 1'b1;
+// Ép tích sang 25 bit trước khi dịch. Nếu để biểu thức tự suy diễn trong ngữ
+// cảnh đích 16 bit, Verilog có thể cắt tích trước >>>8 và gây wrap modulo 2^16.
+wire signed [24:0] hw_product_w =
+    $signed(sample_rd_data) * $signed({1'b0, hamming_rom_data});
+wire signed [24:0] hw_scaled_w = hw_product_w >>> 8;
 
 always @(posedge sys_clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -160,9 +148,7 @@ always @(posedge sys_clk or negedge rst_n) begin
 
             // Độ trễ RAM/ROM 1 chu kỳ: áp dụng ở chu kỳ sau địa chỉ
             if (hw_cnt > 0) begin
-                windowed[hw_cnt_prev] <=
-                    $signed(sample_rd_data) *
-                    $signed({1'b0, hamming_rom_data}) >>> 8;
+                windowed[hw_cnt_prev] <= hw_scaled_w[15:0];
             end
             if (hw_cnt == 7'd64) begin
                 hw_running <= 0;
@@ -219,11 +205,15 @@ always @(posedge sys_clk or negedge rst_n) begin
             fft_frame_start_r <= 1'b1;
         end else if (fft_running) begin
             fft_feed_valid <= 1'b1;
-            if (fft_feed_cnt == 6'd63) begin
-                fft_running  <= 1'b0;
-                fft_feed_cnt <= 6'd0;
-            end else begin
-                fft_feed_cnt <= fft_feed_cnt + 1'b1;
+            // Chu kỳ đầu sau frame_start chỉ prime x_valid và GIỮ địa chỉ 0.
+            // FFT core nhìn thấy x_valid ở cạnh kế tiếp, khi mux vẫn là mẫu 0.
+            if (fft_feed_valid) begin
+                if (fft_feed_cnt == 6'd63) begin
+                    fft_running  <= 1'b0;
+                    fft_feed_cnt <= 6'd0;
+                end else begin
+                    fft_feed_cnt <= fft_feed_cnt + 1'b1;
+                end
             end
         end
     end
@@ -309,7 +299,7 @@ always @(posedge sys_clk or negedge rst_n) begin
             // Pipeline Lượt 1:
             //   nạp bin FFT -> tính alpha-max -> cập nhật bộ đệm max/mag.
             if (mag_calc_valid && mag_calc_last) begin
-                mag[mag_calc_idx] <= mag_m_r[7:0];
+                mag[mag_calc_idx] <= mag_m_r;
                 max_mag_r         <= max_next_w;
                 sh_r              <= norm_shift(max_next_w);
                 mag_pass1         <= 1'b0;
@@ -319,7 +309,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                 mag_calc_valid    <= 1'b0;
             end else begin
                 if (mag_calc_valid) begin
-                    mag[mag_calc_idx] <= mag_m_r[7:0];
+                    mag[mag_calc_idx] <= mag_m_r;
                     max_mag_r         <= max_next_w;
                 end
 
@@ -345,9 +335,8 @@ always @(posedge sys_clk or negedge rst_n) begin
         end else if (mag_pass2) begin
             // Lượt 2: một bin mỗi chu kỳ — chuẩn hóa về [0,127]
             /* verilator lint_off BLKSEQ */
-            tmp_r = {24'd0, mag[mag_cnt]} >> sh_r;  // local temp computed and used in same cycle
+            tmp_r = mag[mag_cnt] >> sh_r;  // local temp computed and used in same cycle
             /* verilator lint_on BLKSEQ */
-            mag[mag_cnt] <= (tmp_r > 32'd127) ? 8'd127 : tmp_r[7:0];
             spec_buf[{hop, mag_cnt}] <= (tmp_r > 32'd127) ? 8'd127 : tmp_r[7:0];
             if (mag_cnt == 5'd31) begin
                 mag_pass2 <= 0;
@@ -366,6 +355,7 @@ always @(posedge sys_clk or negedge rst_n) begin
         hop       <= 0;
         spec_valid <= 0;
         out_cnt   <= 0;
+        out_last_pending <= 1'b0;
     end else begin
         spec_valid <= 0;
 
@@ -389,11 +379,24 @@ always @(posedge sys_clk or negedge rst_n) begin
                 end
             end
             ST_OUTPUT: begin
-                if (spec_ready || !spec_valid) begin
+                // Handshake valid/ready chuẩn: byte đang trình (spec_valid=1) phải
+                // được GIỮ NGUYÊN tới khi consumer nhận (spec_ready=1 cùng chu kỳ).
+                // Chỉ rời ST_OUTPUT sau khi byte 1023 đã THỰC SỰ được nhận — bản cũ
+                // rời ngay khi vừa nạp byte 1023, nên nếu spec_ready hạ đúng chu kỳ
+                // trình byte cuối thì byte đó bị mất (spec_valid bị ST_IDLE xoá).
+                // Với spec_ready buộc =1 (tích hợp hiện tại) hành vi trùng khít
+                // từng chu kỳ với bản cũ: 1024 chu kỳ spec_valid liên tục.
+                if (spec_valid && !spec_ready) begin
+                    spec_valid <= 1'b1;                 // giữ byte đang chờ nhận
+                end else if (out_last_pending) begin
+                    out_last_pending <= 1'b0;           // byte 1023 vừa được nhận
+                    state            <= ST_IDLE;
+                end else begin
                     spec_out   <= spec_buf[out_cnt];
-                    spec_valid <= 1;
+                    spec_valid <= 1'b1;
                     if (out_cnt == 1023) begin
-                        state <= ST_IDLE;
+                        out_last_pending <= 1'b1;
+                        out_cnt          <= 0;
                     end else begin
                         out_cnt <= out_cnt + 1'b1;
                     end
@@ -405,6 +408,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                 hop       <= 0;
                 out_cnt   <= 0;
                 spec_valid <= 0;
+                out_last_pending <= 1'b0;
             end
         endcase
     end

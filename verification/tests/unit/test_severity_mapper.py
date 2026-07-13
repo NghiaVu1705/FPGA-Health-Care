@@ -25,6 +25,9 @@ EMG_SEV = {0: 0, 1: 1, 2: 1, 3: 2, 4: 1, 5: 1}
 
 
 async def _reset(dut):
+    dut.eeg_frame_ready.value = 0
+    dut.ecg_frame_ready.value = 0
+    dut.emg_frame_ready.value = 0
     dut.rst_n.value = 0
     for s in ("eeg_sample", "eeg_valid", "ecg_sample", "ecg_valid",
               "emg_sample", "emg_valid", "vitals_updated",

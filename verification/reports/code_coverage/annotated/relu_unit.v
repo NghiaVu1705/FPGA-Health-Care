@@ -6,9 +6,9 @@
             input  signed [15:0] x_in,
             output        [15:0] y_out    // phần UINT [0, 127]
         );
-        
-~22861152 assign y_out = ($signed(x_in) < $signed(16'sd0))   ? 16'd0   :
-~22861152                ($signed(x_in) > $signed(16'sd127))  ? 16'd127 : x_in;
-        
+
+~25911694 assign y_out = ($signed(x_in) < $signed(16'sd0))   ? 16'd0   :
+~25911694                ($signed(x_in) > $signed(16'sd127))  ? 16'd127 : x_in;
+
         endmodule
-        
+

@@ -15,12 +15,12 @@
         module osd_overlay (
             input  pixel_clk,
             input  rst_n,
-        
+
             // Vị trí VGA
             input  [11:0] hcount,
             input  [11:0] vcount,
             input         de,
-        
+
             // Dữ liệu sức khỏe (từ decision_layer + threshold_proc)
             input  [1:0] class_out,           // 0=Bình thường, 1=Bất thường, 2=Nguy kịch
             input  [4:0] triggered_sensors,   // {EEG[4], ECG[3], EMG[2], SpO₂[1], Temp[0]}
@@ -32,16 +32,16 @@
             input  [2:0] emg_class,
             input  [7:0] spo2_raw,            // UINT8 [0..100]
             input  [7:0] temp_raw,            // UINT8 0.5°C/LSB
-        
+
             // Đầu vào điểm ảnh dạng sóng (chuyển thẳng từ waveform_display)
             input  [23:0] wave_pixel,
-        
+
             // Điểm ảnh đầu ra
             output reg [7:0] r_out,
             output reg [7:0] g_out,
             output reg [7:0] b_out
         );
-        
+
         // ── Bảng màu ──────────────────────────────────────────────────────────────────
         localparam [23:0]
             COLOR_NORMAL   = 24'h00CC44,   // xanh lá
@@ -59,7 +59,7 @@
             COLOR_EEG      = 24'h00FF88,
             COLOR_ECG      = 24'hFF4444,
             COLOR_EMG      = 24'h4488FF;
-        
+
         localparam [4:0]
             IDX_BLACK    = 5'd0,
             IDX_NORMAL   = 5'd1,
@@ -76,21 +76,21 @@
             IDX_EEG      = 5'd12,
             IDX_ECG      = 5'd13,
             IDX_EMG      = 5'd14;
-        
+
         // Trạng thái AI hiển thị trên banner (suy ra từ ai_ready/ai_error, đều ổn định)
         localparam [1:0] AI_BOOT = 2'd0, AI_READY = 2'd1, AI_ERR = 2'd2;
-        
- 1404042 function [23:0] palette_rgb;
+
+ 1588362 function [23:0] palette_rgb;
             input [4:0] idx;
- 1404042     begin
- 1404042         case (idx)
+ 1588362     begin
+ 1588362         case (idx)
 ~002326             IDX_NORMAL:    palette_rgb = COLOR_NORMAL;
 ~006757             IDX_ABNORMAL:  palette_rgb = COLOR_ABNORMAL;
 ~003684             IDX_CRITICAL:  palette_rgb = COLOR_CRITICAL;
- 702021             IDX_WHITE:     palette_rgb = COLOR_WHITE;
+ 794181             IDX_WHITE:     palette_rgb = COLOR_WHITE;
 ~000580             IDX_GRAY:      palette_rgb = COLOR_GRAY;
 %000000             IDX_ACTIVE:    palette_rgb = COLOR_ACTIVE;
- 702021             IDX_DARK:      palette_rgb = COLOR_DARK;
+ 794181             IDX_DARK:      palette_rgb = COLOR_DARK;
 %000000             IDX_FRAME:     palette_rgb = COLOR_FRAME;
 %000000             IDX_TEXT_BG:   palette_rgb = COLOR_TEXT_BG;
 %000000             IDX_WAVE_BG:   palette_rgb = COLOR_WAVE_BG;
@@ -102,21 +102,21 @@
                 endcase
             end
         endfunction
-        
- 353315 function [4:0] wave_rgb_to_idx;
+
+ 425813 function [4:0] wave_rgb_to_idx;
             input [23:0] rgb;
- 353315     begin
- 353315         case (rgb)
+ 425813     begin
+ 425813         case (rgb)
 ~000029             COLOR_EEG:       wave_rgb_to_idx = IDX_EEG;
 ~000029             COLOR_ECG:       wave_rgb_to_idx = IDX_ECG;
 ~000029             COLOR_EMG:       wave_rgb_to_idx = IDX_EMG;
- 017626             COLOR_WAVE_GRID: wave_rgb_to_idx = IDX_WAVE_GRID;
- 335689             COLOR_WAVE_BG:   wave_rgb_to_idx = IDX_WAVE_BG;
+ 019481             COLOR_WAVE_GRID: wave_rgb_to_idx = IDX_WAVE_GRID;
+ 406332             COLOR_WAVE_BG:   wave_rgb_to_idx = IDX_WAVE_BG;
 ~000060             default:         wave_rgb_to_idx = IDX_WAVE_BG;
                 endcase
             end
         endfunction
-        
+
         (* syn_ramstyle = "block_ram" *) reg [23:0] clut_rom [0:31];
         integer clut_i;
 %000001 initial begin
@@ -137,7 +137,7 @@
 %000001     clut_rom[IDX_ECG]       = COLOR_ECG;
 %000001     clut_rom[IDX_EMG]       = COLOR_EMG;
         end
-        
+
         // ── Hằng số bố cục ────────────────────────────────────────────────────────────
         localparam [11:0] OSD_TOP       = 12'd600;   // thanh HUD bắt đầu ở hàng 600
         localparam [11:0] BANNER_BOT    = 12'd656;   // dải banner = hàng 600..655
@@ -146,30 +146,30 @@
         localparam [11:0] TEXT_Y_EEG    = 12'd8;     // unused — waveform labels removed Phase 3
         localparam [11:0] TEXT_Y_ECG    = 12'd208;   // unused
         localparam [11:0] TEXT_Y_EMG    = 12'd408;   // unused
-        
+
         // Độ sâu pixel-pipeline từ (hcount,vcount,de) tới (r,g,b). top_shared_ai làm trễ
         // tín hiệu đồng bộ HDMI (hs/vs/de) cùng lượng này; giữ hai bên đồng bộ với nhau.
         localparam integer OSD_LATENCY = 5;
-        
+
         // ── Trạng thái dẫn xuất ───────────────────────────────────────────────────────
- 701919 wire [4:0] class_idx = (class_out == 2'd2) ? IDX_CRITICAL :
-~701919                        (class_out == 2'd1) ? IDX_ABNORMAL : IDX_NORMAL;
- 475458 wire [4:0] conf_idx  = (confidence == 2'd2) ? IDX_NORMAL :
- 248795                        (confidence == 2'd1) ? IDX_ABNORMAL : IDX_GRAY;
-        
+ 794079 wire [4:0] class_idx = (class_out == 2'd2) ? IDX_CRITICAL :
+~794079                        (class_out == 2'd1) ? IDX_ABNORMAL : IDX_NORMAL;
+ 536898 wire [4:0] conf_idx  = (confidence == 2'd2) ? IDX_NORMAL :
+ 279515                        (confidence == 2'd1) ? IDX_ABNORMAL : IDX_GRAY;
+
         // Trạng thái AI cho banner: ưu tiên lỗi > sẵn sàng > đang boot
 ~015938 wire [1:0] ai_state     = ai_error ? AI_ERR       : ai_ready ? AI_READY  : AI_BOOT;
 ~015938 wire [4:0] ai_state_idx = ai_error ? IDX_CRITICAL : ai_ready ? IDX_NORMAL : IDX_GRAY;
-        
+
         wire eeg_trig  = triggered_sensors[4];
         wire ecg_trig  = triggered_sensors[3];
         wire emg_trig  = triggered_sensors[2];
         wire spo2_trig = triggered_sensors[1];
         wire temp_trig = triggered_sensors[0];
-        
+
         wire spo2_low = (spo2_raw < 8'd95);
         wire temp_err = (temp_raw < 8'd72) || (temp_raw > 8'd75);
-        
+
         // ── Lớp ngưỡng SpO2/Temp ở miền pixel: tái dùng threshold_proc (thuần tổ hợp) ───
         wire [1:0] spo2_cls;
         wire [1:0] temp_cls;
@@ -180,42 +180,37 @@
             .temp_class(temp_cls)
         );
         // Màu thẻ sinh tồn 3 mức (Normal=tối, Abnormal=hổ phách, Critical=đỏ)
-~563882 wire [4:0] spo2_card_idx = (spo2_cls==2'd2) ? IDX_CRITICAL : (spo2_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
-~563882 wire [4:0] temp_card_idx = (temp_cls==2'd2) ? IDX_CRITICAL : (temp_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
+~637610 wire [4:0] spo2_card_idx = (spo2_cls==2'd2) ? IDX_CRITICAL : (spo2_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
+~637610 wire [4:0] temp_card_idx = (temp_cls==2'd2) ? IDX_CRITICAL : (temp_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
         // Màu CHỮ nhãn lớp EEG/ECG/EMG theo mức nghiêm trọng (mirror map lõi, spec §3.2):
         //   EEG crit=class2, ECG crit=class4, EMG crit=class3; class0 = Normal; còn lại = Abnormal.
 ~014140 wire [4:0] eeg_cls_idx = (eeg_class==3'd0) ? IDX_NORMAL : (eeg_class==3'd2) ? IDX_CRITICAL : IDX_ABNORMAL;
 ~014140 wire [4:0] ecg_cls_idx = (ecg_class==3'd0) ? IDX_NORMAL : (ecg_class==3'd4) ? IDX_CRITICAL : IDX_ABNORMAL;
 ~014139 wire [4:0] emg_cls_idx = (emg_class==3'd0) ? IDX_NORMAL : (emg_class==3'd3) ? IDX_CRITICAL : IDX_ABNORMAL;
-        
+
         wire [8:0]  char_col   = hcount[11:3];   // 1x: 1280/8 = 160 cột (thẻ)
         wire [11:0] char_x     = {char_col, 3'b000};
         wire [7:0]  char_col_b = hcount[11:4];   // 2x: 1280/16 = 80 cột (banner)
         wire [11:0] char_x_b   = {char_col_b, 4'b0000};
-        
+
         // Chọn (kênh, lớp, chỉ-số-ô-trong-zone) dùng CHUNG cho 3 vùng nhãn EEG/ECG/EMG để
         // gọi chan_label_char/class_name8 MỘT lần (1 mux 64-bit thay vì 3) — giảm LUT/CLS,
         // hiển thị y hệt từng pixel. Chỉ dùng khi char_col<96 (vùng nhãn lớp per-channel).
- 590535 wire [1:0] lbl_ch  = (char_col < 9'd32) ? 2'd0 :
- 481625                      (char_col < 9'd64) ? 2'd1 : 2'd2;
- 590535 wire [2:0] lbl_cls = (char_col < 9'd32) ? eeg_class :
- 481625                      (char_col < 9'd64) ? ecg_class : emg_class;
-        /* verilator lint_off WIDTHEXPAND */
-        /* verilator lint_off WIDTHTRUNC */
- 590535 wire [4:0] lbl_li  = (char_col < 9'd32) ? char_col[4:0] :
- 481625                      (char_col < 9'd64) ? (char_col - 9'd32) : (char_col - 9'd64);
-        // char_col range [0..95] in labels zone; subtraction fits in 5 bits, truncation safe.
-        /* verilator lint_on WIDTHTRUNC */
-        /* verilator lint_on WIDTHEXPAND */
-        
+ 668947 wire [1:0] lbl_ch  = (char_col < 9'd32) ? 2'd0 :
+ 545721                      (char_col < 9'd64) ? 2'd1 : 2'd2;
+ 668947 wire [2:0] lbl_cls = (char_col < 9'd32) ? eeg_class :
+ 545721                      (char_col < 9'd64) ? ecg_class : emg_class;
+        // Mỗi vùng nhãn rộng 32 ô, nên 5 bit thấp chính là chỉ số cục bộ.
+        wire [4:0] lbl_li  = char_col[4:0];
+
         // ── Giải mã vùng ──────────────────────────────────────────────────────────────
         wire in_osd    = (vcount >= OSD_TOP) && de;
         wire in_banner = in_osd && (vcount <  BANNER_BOT);
         wire in_cards  = in_osd && (vcount >= BANNER_BOT);
-        
+
         wire in_banner_text = in_banner && (vcount >= TEXT_Y_BANNER) && (vcount < TEXT_Y_BANNER + 12'd32);
         wire in_cards_text  = in_cards  && (vcount >= TEXT_Y_CARDS)  && (vcount < TEXT_Y_CARDS  + 12'd16);
-        
+
         // Khung panel (viền y tế): biên trên, vạch phân tách banner/thẻ, các vách ngăn.
         wire on_top_border = in_osd    && (vcount < OSD_TOP + 12'd2);
         wire on_band_sep   = in_osd    && (vcount >= BANNER_BOT - 12'd2) && (vcount < BANNER_BOT);
@@ -223,7 +218,7 @@
                                             (hcount >= 12'd800  && hcount < 12'd802) );
         wire on_cards_div  = in_cards  && (hcount >= 12'd1024 && hcount < 12'd1026);
         wire hud_frame = on_top_border || on_band_sep || on_banner_div || on_cards_div;
-        
+
         // ── Hàm trợ giúp ASCII ────────────────────────────────────────────────────────
 ~000551 function [7:0] digit_tens_0_99;
             input [7:0] value;
@@ -240,7 +235,7 @@
 ~000029         else                     digit_tens_0_99 = "0";
             end
         endfunction
-        
+
 ~000551 function [7:0] digit_ones_0_99;
             input [7:0] value;
 ~000551     reg [7:0] rem;
@@ -260,7 +255,7 @@
                 /* verilator lint_on WIDTHEXPAND */
             end
         endfunction
-        
+
 ~001479 function [7:0] status_char;
             input [4:0] idx;
             input [1:0] cls;
@@ -286,7 +281,7 @@
                 endcase
             end
         endfunction
-        
+
 ~000957 function [7:0] confidence_char;
             input [4:0] idx;
             input [1:0] conf;
@@ -306,7 +301,7 @@
                 endcase
             end
         endfunction
-        
+
 ~000783 function [7:0] ai_char;       // "AI READY" / "AI ERROR" / "AI BOOT" — 8 ký tự
             input [2:0] idx;
             input [1:0] st;           // AI_ERR / AI_READY / AI_BOOT
@@ -324,7 +319,7 @@
                 endcase
             end
         endfunction
-        
+
 ~002059 function [7:0] spo2_value_char;
             input [4:0] idx;
             input [7:0] value;
@@ -346,7 +341,7 @@
                 endcase
             end
         endfunction
-        
+
 ~001457 function [7:0] temp_value_char;
             input [5:0] idx;
             input [7:0] raw;
@@ -370,7 +365,7 @@
                 endcase
             end
         endfunction
-        
+
         // ── Nhãn lớp chẩn đoán per-channel (tên viết tắt 8 ký tự) ─────────────────────
         // Tên theo software/datasets/generate_data.py::CLASS_NAMES (viết tắt cho vừa màn hình).
 ~007431 function [63:0] class_name8;   // 8 ký tự đóng gói, byte cao = ký tự đầu
@@ -400,7 +395,7 @@
                 endcase
             end
         endfunction
-        
+
 ~007431 function [7:0] chan_label_char;   // "Exx: <ABBR>" cho 1 ô trong zone 32 ô
             input [4:0] li;               // chỉ số ô trong zone
             input [1:0] ch;
@@ -426,7 +421,7 @@
                 endcase
             end
         endfunction
-        
+
 ~000957 function [7:0] sev_tag_char;   // " NORM"/" ABN "/" CRIT" — nhãn lớp cho SpO2/Temp
             input [2:0] li;
             input [1:0] sev;           // 0=Normal,1=Abnormal,2=Critical
@@ -441,7 +436,7 @@
                 endcase
             end
         endfunction
-        
+
         // ── Chọn ký tự văn bản + màu (một tầng tổ hợp, đưa vào thanh ghi ở tầng kế)
         reg [7:0]  char_ascii;
         reg [4:0]  text_fg_idx;
@@ -449,22 +444,22 @@
         reg        text_scale;
         reg [11:0] char_x_sel;
         reg [11:0] char_y_sel;
-        
+
         wire [23:0] text_fg_color = palette_rgb(text_fg_idx);
         wire [23:0] text_bg_color = palette_rgb(text_bg_idx);
-        
+
         /* verilator lint_off WIDTHTRUNC */
         // Function argument width truncation: char_col/char_col_b are bounded
         // by enclosing if-conditions; the subtractions produce values that
         // always fit within the function parameter widths.
- 702021 always @(*) begin
- 702021     char_ascii    = " ";
- 702021     text_fg_idx   = IDX_WHITE;
- 702021     text_bg_idx   = IDX_DARK;
- 702021     text_scale    = 1'b0;
- 702021     char_x_sel    = char_x;
- 702021     char_y_sel    = TEXT_Y_CARDS;
-        
+ 794181 always @(*) begin
+ 794181     char_ascii    = " ";
+ 794181     text_fg_idx   = IDX_WHITE;
+ 794181     text_bg_idx   = IDX_DARK;
+ 794181     text_scale    = 1'b0;
+ 794181     char_x_sel    = char_x;
+ 794181     char_y_sel    = TEXT_Y_CARDS;
+
 ~003219     if (in_banner_text) begin
 ~003219         text_scale = 1'b1;
 ~003219         char_x_sel = char_x_b;
@@ -483,7 +478,7 @@
 ~000783             text_bg_idx   = IDX_DARK;
 ~000783             text_fg_idx   = ai_state_idx;
                 end
-~702021     end else if (in_cards_text) begin
+~794181     end else if (in_cards_text) begin
 ~011962         text_scale = 1'b0;
 ~011962         char_x_sel = char_x;
 ~011962         char_y_sel = TEXT_Y_CARDS;
@@ -516,27 +511,27 @@
             end
         end
         /* verilator lint_on WIDTHTRUNC */
-        
+
         // ── Lớp tổng hợp nền (tổ hợp, đánh chỉ số theo bảng màu) ─────────────────────
         reg [4:0] osd_idx;
- 702021 always @(*) begin
- 348706     if (!de) begin
- 348706         osd_idx = IDX_BLACK;
+ 794181 always @(*) begin
+ 368368     if (!de) begin
+ 368368         osd_idx = IDX_BLACK;
 ~000406     end else if (hud_frame) begin
 ~000406         osd_idx = IDX_FRAME;
 ~003291     end else if (in_banner) begin
 ~001566         if (hcount < 12'd400)      osd_idx = class_idx;   // banner STATUS
 ~000964         else if (hcount < 12'd800) osd_idx = conf_idx;    // CONF
 ~000761         else                       osd_idx = IDX_DARK;    // AI
-~353315     end else if (in_cards) begin
+~425813     end else if (in_cards) begin
 ~007431         if (hcount < 12'd768)       osd_idx = IDX_DARK;       // nền nhãn lớp EEG/ECG/EMG
 ~002755         else if (hcount < 12'd1024) osd_idx = spo2_card_idx;  // thẻ SpO2 (3 mức)
 ~002015         else                        osd_idx = temp_card_idx;  // thẻ Temp (3 mức)
- 353315     end else begin
- 353315         osd_idx = wave_rgb_to_idx(wave_pixel);   // màu bảng màu của vùng dạng sóng
+ 425813     end else begin
+ 425813         osd_idx = wave_rgb_to_idx(wave_pixel);   // màu bảng màu của vùng dạng sóng
             end
         end
-        
+
         // ── Lớp biểu tượng (icon) ─────────────────────────────────────────────────────
         // ĐÃ GỠ BỎ để giảm CLS (Phase 3 trim OSD). Toàn bộ icon_rom, pipeline icon,
         // và nhánh icon trong composite đã được xoá.
@@ -553,9 +548,9 @@
         reg [4:0]  fg_idx_s1, fg_idx_s2, fg_idx_s3;
         reg [4:0]  osd_bg_s1, osd_bg_s2, osd_bg_s3;
         reg        scale_s1;
-        
- 138136 always @(posedge pixel_clk or negedge rst_n) begin
-~138128     if (!rst_n) begin
+
+ 156568 always @(posedge pixel_clk or negedge rst_n) begin
+~156560     if (!rst_n) begin
 ~000034         char_ascii_s1 <= 8'h20;
 ~000034         char_x_s1 <= 12'd0; char_y_s1 <= TEXT_Y_CARDS;
 ~000034         hcount_s1 <= 12'd0; vcount_s1 <= 12'd0;
@@ -563,27 +558,27 @@
 ~000034         fg_idx_s1 <= IDX_WHITE; fg_idx_s2 <= IDX_WHITE; fg_idx_s3 <= IDX_WHITE;
 ~000034         osd_bg_s1 <= IDX_BLACK; osd_bg_s2 <= IDX_BLACK; osd_bg_s3 <= IDX_BLACK;
 ~000034         scale_s1 <= 1'b0;
- 138128     end else begin
- 138128         char_ascii_s1 <= char_ascii;
- 138128         char_x_s1     <= char_x_sel;
- 138128         char_y_s1     <= char_y_sel;
- 138128         hcount_s1     <= hcount;
- 138128         vcount_s1     <= vcount;
- 138128         fg_s1         <= text_fg_color;
- 138128         bg_s1         <= text_bg_color;
- 138128         fg_idx_s1     <= text_fg_idx;
- 138128         fg_idx_s2     <= fg_idx_s1;
- 138128         fg_idx_s3     <= fg_idx_s2;
- 138128         osd_bg_s1     <= osd_idx;
- 138128         osd_bg_s2     <= osd_bg_s1;
- 138128         osd_bg_s3     <= osd_bg_s2;
- 138128         scale_s1      <= text_scale;
+ 156560     end else begin
+ 156560         char_ascii_s1 <= char_ascii;
+ 156560         char_x_s1     <= char_x_sel;
+ 156560         char_y_s1     <= char_y_sel;
+ 156560         hcount_s1     <= hcount;
+ 156560         vcount_s1     <= vcount;
+ 156560         fg_s1         <= text_fg_color;
+ 156560         bg_s1         <= text_bg_color;
+ 156560         fg_idx_s1     <= text_fg_idx;
+ 156560         fg_idx_s2     <= fg_idx_s1;
+ 156560         fg_idx_s3     <= fg_idx_s2;
+ 156560         osd_bg_s1     <= osd_idx;
+ 156560         osd_bg_s2     <= osd_bg_s1;
+ 156560         osd_bg_s3     <= osd_bg_s2;
+ 156560         scale_s1      <= text_scale;
             end
         end
-        
+
         wire [23:0] text_pixel;
         wire        text_cell_on;
-        
+
         text_renderer u_text (
             .pixel_clk(pixel_clk),
             .rst_n(rst_n),
@@ -599,27 +594,27 @@
             .pixel_out(text_pixel),
             .pixel_on(text_cell_on)
         );
-        
+
         // ── Tổng hợp cuối: text > nền (đều căn ở +3), rồi CLUT ──────────────────────
         reg [4:0] composite_idx_s4;
-        
- 138136 always @(posedge pixel_clk or negedge rst_n) begin
+
+ 156568 always @(posedge pixel_clk or negedge rst_n) begin
 ~000034     if (!rst_n) begin
 ~000034         composite_idx_s4 <= IDX_BLACK;
-~138128     end else if (text_cell_on) begin
+~156560     end else if (text_cell_on) begin
 %000000         composite_idx_s4 <= fg_idx_s3;
- 138128     end else begin
- 138128         composite_idx_s4 <= osd_bg_s3;
+ 156560     end else begin
+ 156560         composite_idx_s4 <= osd_bg_s3;
             end
         end
-        
- 138136 always @(posedge pixel_clk or negedge rst_n) begin
-~138128     if (!rst_n) begin
+
+ 156568 always @(posedge pixel_clk or negedge rst_n) begin
+~156560     if (!rst_n) begin
 ~000034         r_out <= 8'd0; g_out <= 8'd0; b_out <= 8'd0;
- 138128     end else begin
- 138128         {r_out, g_out, b_out} <= clut_rom[composite_idx_s4];
+ 156560     end else begin
+ 156560         {r_out, g_out, b_out} <= clut_rom[composite_idx_s4];
             end
         end
-        
+
         endmodule
-        
+

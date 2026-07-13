@@ -79,7 +79,7 @@ COCOTB_RESULTS_FILE := $(REPORT_DIR)/$(DUT)_$(SIM)_results.xml
 # Synthesizable owned-RTL DUTs that elaborate cleanly under Verilator for code
 # (line + toggle) coverage. conv2d_engine_direct is excluded (its filelist uses
 # the Icarus-only -P param override); conv2d is covered transitively via cnn_top.
-COV_DUTS ?= threshold_proc decision_layer fft_radix2_64 severity_mapper stft_top cnn_top cnn_submodules weight_boot_loader ddr3_weight_prefetcher weight_cache shared_ai_system shared_ai_full_pipeline osd_overlay text_renderer waveform_display spi_slave
+COV_DUTS ?= threshold_proc decision_layer fft_radix2_64 severity_mapper stft_top cnn_top cnn_submodules weight_boot_loader ddr3_weight_prefetcher weight_cache shared_ai_system shared_ai_full_pipeline osd_overlay text_renderer waveform_display vga_timing spi_slave uart_top i2c_slave cdc_bus_handshake
 COV_CODE_DIR := $(REPORT_DIR)/code_coverage
 
 # DUTs carrying SVA bind checkers (sva/<dut>_sva.sv). Verilator-only.
@@ -115,7 +115,7 @@ regression: preflight
 		case " $$failed " in *" $$dut "*) fail=$$((fail + 1)); printf '  FAIL  %s\n' "$$dut";; \
 		*) pass=$$((pass + 1)); printf '  PASS  %s\n' "$$dut";; esac; \
 	done; \
-	printf '----------------------------------------\n'; \
+	printf '%s\n' '----------------------------------------'; \
 	printf '  TOTAL: %d  PASS: %d  FAIL: %d\n' "$$total" "$$pass" "$$fail"; \
 	printf '========================================\n'; \
 	if [ -n "$$failed" ]; then \
@@ -128,7 +128,7 @@ coverage: regression coverage_merge
 coverage_merge:
 	@python -m coverage.functional_coverage merge --plan $(VERIF_ROOT)/coverage/coverage_plan.json --reports $(REPORT_DIR)
 
-# Verilator line+toggle code coverage over the synthesizable owned-RTL DUTs.
+# Verilator line code coverage over the synthesizable owned-RTL DUTs.
 # Each DUT is rebuilt instrumented (CODE_COV=1 -> separate _cov build dir),
 # emits coverage.dat in the run cwd, which is collected per-DUT and merged.
 coverage_code:
@@ -239,11 +239,12 @@ coverage_gate:
 # bounded model checking of conservative properties for safety-critical
 # small modules.
 FORMAL_DIR := $(VERIF_ROOT)/formal
+REQUIRE_FORMAL ?= 0
 
 formal:
 	@if command -v sby >/dev/null 2>&1; then \
-		set -e; \
-		for sbyfile in $(FORMAL_DIR)/*.sby; do \
+		set -e; cd $(FORMAL_DIR); \
+		for sbyfile in *.sby; do \
 			printf '\n==== formal proof: %s ====\n' "$$(basename $$sbyfile)"; \
 			sby -f "$$sbyfile"; \
 		done; \
@@ -255,6 +256,7 @@ formal:
 		echo "    https://github.com/YosysHQ/oss-cad-suite-build     "; \
 		echo "  Then re-run: make -C verification formal             "; \
 		echo "------------------------------------------------------"; \
+		if [ "$(REQUIRE_FORMAL)" = "1" ]; then exit 127; fi; \
 	fi
 
 # ── Setup: create a fresh virtualenv and install verification requirements ──

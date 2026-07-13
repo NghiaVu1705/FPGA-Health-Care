@@ -1,0 +1,9 @@
+# Preserve vendor and coverage report formatting exactly as generated.
+artifacts/pnr/latest/* -whitespace
+verification/reports/code_coverage/** -whitespace
+
+# Treat implementation outputs and trained checkpoints as binary artifacts.
+*.fs binary
+*.pt binary
+*.png binary
+*.bin binary

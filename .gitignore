@@ -1,33 +1,54 @@
-# Track source and project inputs, not generated build output.
-/*
-!/.gitignore
-!/README.md
-!/rtl/
-!/verification/
-!/Gowin/
+# OS / editor state
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+~$*
+._*
 
-# Gowin IDE generated output and local user state
-/Gowin/impl/
-/Gowin/*.gprj.user
-
-# Python virtualenvs and caches
+# Python environments and caches
 **/.venv/
+.venv-ci/
 **/__pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Simulation build artifacts and waveforms
-/verification/build/
-/verification/logs/
+# Generated biomedical datasets and inference outputs.  They are reproducible
+# from software/datasets/generate_data.py and software/inference.py.
+software/dataset/*.npy
+software/dataset/*_spec.meta.json
+software/reports/*.npz
+software/reports/*.log
+software/reports/integer_inference_report.json
+
+# Simulation build products and transient reports
+verification/build/
+verification/logs/
+verification/waves/
+verification/coverage.dat
+verification/reports/*.jsonl
+verification/reports/*_results.xml
+verification/formal/*/
 **/*.vvp
 **/*.vcd
 **/*.fst
 **/*.ghw
 
-# Per-run coverage/result artifacts
-/verification/reports/*.jsonl
-/verification/reports/*_results.xml
+# Gowin-generated output and machine-local project state.  Selected final
+# evidence is copied to artifacts/pnr/ after a successful release build.
+Gowin/impl/
+Gowin/*.gprj.user
+build_gowin/
 
-# OS/editor local files
-.DS_Store
-/.vscode/
+# Large editable/binary publication drafts.  Canonical paper sources and PNG
+# figures under paper/ remain tracked.
+docs/*.pptx
+paper/*.docx
+paper/*.pdf
+paper/paper_text.txt
+paper/De*.docx
+paper/Đ*.docx
+docs/.$*

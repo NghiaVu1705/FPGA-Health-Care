@@ -161,7 +161,7 @@ begin
 	if(rst == 1'b1)
 		vs_reg <= 1'd0;
 	else if((v_cnt == V_FP - 1) && (h_cnt == H_FP - 1))//bắt đầu đồng bộ dọc
-		vs_reg <= HS_POL;
+		vs_reg <= VS_POL;  // FIX: bản gốc (kế thừa example Sipeed) dùng nhầm HS_POL — sai cực tính VS khi HS_POL != VS_POL
 	else if((v_cnt == V_FP + V_SYNC - 1) && (h_cnt == H_FP - 1))//kết thúc đồng bộ dọc
 		vs_reg <= ~vs_reg;  
 	else

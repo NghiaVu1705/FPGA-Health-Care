@@ -1,0 +1,10 @@
+# Core (needed for bit-exact preprocessing + numpy reference + tests)
+numpy>=1.26,<3
+scipy>=1.11,<2
+pytest>=8.0,<10
+
+# Training / QAT
+torch>=2.2,<3
+# neurokit2>=0.2
+# scikit-learn>=1.4
+# pandas>=2.2

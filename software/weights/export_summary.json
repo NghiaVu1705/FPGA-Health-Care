@@ -1,0 +1,113 @@
+{
+  "eeg": {
+    "modality": "eeg",
+    "checkpoint": "software/checkpoints/eeg_best_qat.pt",
+    "num_classes": 6,
+    "input_divisor": 1.0,
+    "input_scale": 1.0,
+    "weight_scales": {
+      "dw1": 0.006765168160200119,
+      "pw1": 0.008879176274997982,
+      "dw2": 0.006546234052012286,
+      "pw2": 0.007754446312284416,
+      "fc": 0.004741461727562852
+    },
+    "activation_scales": {
+      "dw1": 0.8659415245056152,
+      "pw1": 0.9841724723105078,
+      "dw2": 0.824655788965397,
+      "pw2_gap": 0.40926393866539,
+      "logits": 0.49677038122331574,
+      "logits_desired": 0.39391836524009705
+    },
+    "qat_target_activation_scales": {
+      "dw1": 0.8659415245056152,
+      "pw1": 0.9641442894935608,
+      "dw2": 0.596803605556488,
+      "pw2": 0.40926393866539,
+      "logits": 0.39391836524009705
+    },
+    "shifts": {
+      "dw1": 7,
+      "pw1": 7,
+      "dw2": 7,
+      "pw2": 6,
+      "fc": 8
+    },
+    "hex": "software/weights/eeg_weights.hex"
+  },
+  "ecg": {
+    "modality": "ecg",
+    "checkpoint": "software/checkpoints/ecg_best_qat.pt",
+    "num_classes": 6,
+    "input_divisor": 1.0,
+    "input_scale": 1.0,
+    "weight_scales": {
+      "dw1": 0.005573555361479521,
+      "pw1": 0.009000857983987162,
+      "dw2": 0.006473466847335273,
+      "pw2": 0.008660330632894665,
+      "fc": 0.004517039445441539
+    },
+    "activation_scales": {
+      "dw1": 0.7134150862693787,
+      "pw1": 0.8219325280185122,
+      "dw2": 0.6810563802719116,
+      "pw2_gap": 0.3774830996990204,
+      "logits": 0.10912678728499305,
+      "logits_desired": 0.14585457742214203
+    },
+    "qat_target_activation_scales": {
+      "dw1": 0.7134150862693787,
+      "pw1": 0.8026282787322998,
+      "dw2": 0.6810563802719116,
+      "pw2": 0.3774830996990204,
+      "logits": 0.14585457742214203
+    },
+    "shifts": {
+      "dw1": 7,
+      "pw1": 7,
+      "dw2": 7,
+      "pw2": 6,
+      "fc": 6
+    },
+    "hex": "software/weights/ecg_weights.hex"
+  },
+  "emg": {
+    "modality": "emg",
+    "checkpoint": "software/checkpoints/emg_best_qat.pt",
+    "num_classes": 6,
+    "input_divisor": 1.0,
+    "input_scale": 1.0,
+    "weight_scales": {
+      "dw1": 0.0036848883610218763,
+      "pw1": 0.009765077763655055,
+      "dw2": 0.006856310747909342,
+      "pw2": 0.010309739798352889,
+      "fc": 0.0065780380579430284
+    },
+    "activation_scales": {
+      "dw1": 0.47166571021080017,
+      "pw1": 0.5895490993482309,
+      "dw2": 0.5173928737640381,
+      "pw2_gap": 0.34138789772987366,
+      "logits": 0.5748896214497975,
+      "logits_desired": 0.6312923431396484
+    },
+    "qat_target_activation_scales": {
+      "dw1": 0.47166571021080017,
+      "pw1": 0.5672731995582581,
+      "dw2": 0.5173928737640381,
+      "pw2": 0.34138789772987366,
+      "logits": 0.6312923431396484
+    },
+    "shifts": {
+      "dw1": 7,
+      "pw1": 7,
+      "dw2": 7,
+      "pw2": 6,
+      "fc": 8
+    },
+    "hex": "software/weights/emg_weights.hex"
+  }
+}

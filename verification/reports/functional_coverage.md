@@ -1,10 +1,10 @@
 # Functional Coverage Report
 
-- Total bins: 136
-- Covered bins: 136
+- Total bins: 170
+- Covered bins: 170
 - Coverage: 100.00%
 - Missing bins: 0
-- Unknown hits: 33
+- Unknown hits: 0
 
 | Status | Bin | DUT | Owner | Description | Hits |
 | --- | --- | --- | --- | --- | ---: |
@@ -34,7 +34,7 @@
 | PASS | `stft.zero_input` | `stft_top` | `tests.subsystem.test_stft_top` | Zero input frame behavior | 2 |
 | PASS | `stft.sine_bin` | `stft_top` | `tests.subsystem.test_stft_top` | Sine wave peak bin | 2 |
 | PASS | `stft.amplitude_sweep` | `stft_top` | `tests.subsystem.test_stft_top` | Sine amplitude sweep model coverage | 2 |
-| PASS | `stft.backpressure` | `stft_top` | `tests.subsystem.test_stft_top` | spec_ready backpressure boundary | 2 |
+| PASS | `stft.backpressure` | `stft_top` | `tests.subsystem.test_stft_top` | spec_ready backpressure boundary | 4 |
 | PASS | `stft.reset_mid_frame` | `stft_top` | `tests.subsystem.test_stft_top` | Reset during input frame | 2 |
 | PASS | `stft.timeout_guard` | `stft_top` | `tests.subsystem.test_stft_top` | Output collection timeout guard | 2 |
 | PASS | `stft.mse_golden` | `stft_top` | `tests.subsystem.test_stft_top` | MSE against scipy STFT golden model | 2 |
@@ -63,8 +63,8 @@
 | PASS | `i2c.invalid_register` | `i2c_slave` | `tests.unit.test_i2c_slave` | Invalid I2C register ignored | 2 |
 | PASS | `i2c.repeated_start_stop` | `i2c_slave` | `tests.unit.test_i2c_slave` | Repeated start/stop recovery | 2 |
 | PASS | `i2c.ack_held_9th_clock` | `i2c_slave` | `tests.unit.test_i2c_slave` | Slave holds ACK (SDA low) through the full 9th SCL pulse so a real master reads ACK | 2 |
-| PASS | `display.vga_de` | `vga_timing` | `tests.unit.test_vga_timing` | VGA active display enable region | 1 |
-| PASS | `display.vga_hs_vs` | `vga_timing` | `tests.unit.test_vga_timing` | VGA sync pulse behavior | 1 |
+| PASS | `display.vga_de` | `vga_timing` | `tests.unit.test_vga_timing` | VGA active display enable region | 2 |
+| PASS | `display.vga_hs_vs` | `vga_timing` | `tests.unit.test_vga_timing` | VGA sync pulse behavior | 2 |
 | PASS | `display.wave_eeg` | `waveform_display` | `tests.unit.test_waveform_display` | EEG waveform color region | 2 |
 | PASS | `display.wave_ecg` | `waveform_display` | `tests.unit.test_waveform_display` | ECG waveform color region | 2 |
 | PASS | `display.wave_emg` | `waveform_display` | `tests.unit.test_waveform_display` | EMG waveform color region | 2 |
@@ -108,6 +108,7 @@
 | PASS | `shared_ai.cache_to_cnn` | `shared_ai_system` | `tests.integration.test_shared_ai_system` | Shared CNN loads weights through the local cache read port | 2 |
 | PASS | `shared_ai.channel_advance` | `shared_ai_system` | `tests.integration.test_shared_ai_system` | Scheduler advances from EEG to ECG after one inference | 2 |
 | PASS | `shared_ai.decision_update` | `shared_ai_system` | `tests.integration.test_shared_ai_system` | Shared AI classification updates the decision layer outputs | 2 |
+| PASS | `shared_ai.skip_incomplete_frame` | `shared_ai_system` | `tests.integration.test_shared_ai_system` | Scheduler bypasses an incomplete channel and selects a complete 2048-sample frame | 2 |
 | PASS | `system.weight_boot_to_ddr` | `shared_ai_full_pipeline` | `tests.integration.test_shared_ai_full_pipeline` | Packed weight image is loaded through weight_boot_loader into DDR before inference | 2 |
 | PASS | `system.ddr_weights_used` | `shared_ai_full_pipeline` | `tests.integration.test_shared_ai_full_pipeline` | Shared AI prefetches CNN weights from the loaded DDR image | 6 |
 | PASS | `system.replay_expected_class` | `shared_ai_full_pipeline` | `tests.integration.test_shared_ai_full_pipeline` | Replay EEG/ECG/EMG windows produce expected 6-class CNN outputs | 6 |
@@ -142,41 +143,38 @@
 | PASS | `conv2d.pw_multichannel` | `conv2d_engine` | `tests.unit.test_conv2d_engine_direct` | PW with multiple input channels matches golden | 1 |
 | PASS | `conv2d.frame_restart` | `conv2d_engine` | `tests.unit.test_conv2d_engine_direct` | Two consecutive frames separated by frame_start | 1 |
 | PASS | `shared_ai.cnn_timeout` | `biomed_shared_ai_system` | `tests.integration.test_shared_ai_system` | ST_WAIT watchdog asserts cnn_timeout_error and recovers (sim-only) | 1 |
-| PASS | `cdc.bus_handshake_atomic` | `cdc_bus_handshake` | `tests.unit.test_cdc_bus_handshake` | cdc_bus_handshake transfers multi-bit src→dst atomically per src_update pulse | 1 |
-| PASS | `cdc.bus_handshake_reset` | `cdc_bus_handshake` | `tests.unit.test_cdc_bus_handshake` | cdc_bus_handshake holds dst_data=0 under reset | 1 |
-
-## Unknown Hits
-
-- `cnn_sub.fc_argmax_tie`
-- `cnn_sub.fc_negative_saturation`
-- `cnn_sub.fc_positive_saturation`
-- `display.osd_ai_char_sweep`
-- `display.osd_banner_ai_states`
-- `display.osd_banner_conf_text`
-- `display.osd_banner_status_text`
-- `display.osd_conf_char_sweep`
-- `display.osd_de_blank`
-- `display.osd_digit_sweep`
-- `display.osd_ecg_label_sweep`
-- `display.osd_ecg_labels`
-- `display.osd_eeg_label_sweep`
-- `display.osd_eeg_labels`
-- `display.osd_emg_label_sweep`
-- `display.osd_emg_labels`
-- `display.osd_frame`
-- `display.osd_gap_spaces`
-- `display.osd_per_channel_critical`
-- `display.osd_spo2_card_text`
-- `display.osd_spo2_char_sweep`
-- `display.osd_spo2_critical`
-- `display.osd_status_char_sweep`
-- `display.osd_temp_card_text`
-- `display.osd_temp_char_sweep`
-- `display.osd_temp_critical`
-- `display.osd_temp_lsb`
-- `display.osd_temp_normal`
-- `display.osd_wave_default`
-- `display.osd_wave_ecg_emg`
-- `display.osd_wave_eeg`
-- `stft.amplitude_ramp`
-- `stft.high_amplitude_dc`
+| PASS | `cdc.bus_handshake_atomic` | `cdc_bus_handshake` | `tests.unit.test_cdc_bus_handshake` | cdc_bus_handshake transfers multi-bit src→dst atomically per src_update pulse | 2 |
+| PASS | `cdc.bus_handshake_reset` | `cdc_bus_handshake` | `tests.unit.test_cdc_bus_handshake` | cdc_bus_handshake holds dst_data=0 under reset | 2 |
+| PASS | `cnn_sub.fc_argmax_tie` | `cnn_submodules` | `tests.unit.test_cnn_submodules` | FC argmax resolves equal logits deterministically | 2 |
+| PASS | `cnn_sub.fc_negative_saturation` | `cnn_submodules` | `tests.unit.test_cnn_submodules` | FC output reaches the negative saturation boundary | 2 |
+| PASS | `cnn_sub.fc_positive_saturation` | `cnn_submodules` | `tests.unit.test_cnn_submodules` | FC output reaches the positive saturation boundary | 2 |
+| PASS | `stft.amplitude_ramp` | `stft_top` | `tests.subsystem.test_stft_top` | STFT processes a frame-wide amplitude ramp | 2 |
+| PASS | `stft.high_amplitude_dc` | `stft_top` | `tests.subsystem.test_stft_top` | STFT normalizes a full-scale DC input without overflow | 2 |
+| PASS | `display.osd_frame` | `osd_overlay` | `tests.unit.test_osd_overlay` | OSD frame and border pixels render correctly | 2 |
+| PASS | `display.osd_de_blank` | `osd_overlay` | `tests.unit.test_osd_overlay` | OSD blanks RGB outside display enable | 2 |
+| PASS | `display.osd_banner_ai_states` | `osd_overlay` | `tests.unit.test_osd_overlay` | OSD banner covers all AI severity states | 2 |
+| PASS | `display.osd_banner_status_text` | `osd_overlay` | `tests.unit.test_osd_overlay` | OSD status text renders for each state | 2 |
+| PASS | `display.osd_banner_conf_text` | `osd_overlay` | `tests.unit.test_osd_overlay` | OSD confidence text renders for each confidence level | 2 |
+| PASS | `display.osd_per_channel_critical` | `osd_overlay` | `tests.unit.test_osd_overlay` | Per-channel critical state is visible in the OSD | 2 |
+| PASS | `display.osd_spo2_critical` | `osd_overlay` | `tests.unit.test_osd_overlay` | Critical SpO2 state renders with the alert treatment | 2 |
+| PASS | `display.osd_temp_critical` | `osd_overlay` | `tests.unit.test_osd_overlay` | Critical temperature state renders with the alert treatment | 2 |
+| PASS | `display.osd_temp_normal` | `osd_overlay` | `tests.unit.test_osd_overlay` | Normal temperature state renders correctly | 2 |
+| PASS | `display.osd_temp_lsb` | `osd_overlay` | `tests.unit.test_osd_overlay` | Temperature half-degree least-significant bit is displayed | 2 |
+| PASS | `display.osd_spo2_card_text` | `osd_overlay` | `tests.unit.test_osd_overlay` | SpO2 card label and value text render | 2 |
+| PASS | `display.osd_temp_card_text` | `osd_overlay` | `tests.unit.test_osd_overlay` | Temperature card label and value text render | 2 |
+| PASS | `display.osd_eeg_labels` | `osd_overlay` | `tests.unit.test_osd_overlay` | EEG label set renders | 2 |
+| PASS | `display.osd_ecg_labels` | `osd_overlay` | `tests.unit.test_osd_overlay` | ECG label set renders | 2 |
+| PASS | `display.osd_emg_labels` | `osd_overlay` | `tests.unit.test_osd_overlay` | EMG label set renders | 2 |
+| PASS | `display.osd_wave_default` | `osd_overlay` | `tests.unit.test_osd_overlay` | Default waveform layer is composed into the OSD | 2 |
+| PASS | `display.osd_wave_eeg` | `osd_overlay` | `tests.unit.test_osd_overlay` | EEG waveform color path is composed into the OSD | 2 |
+| PASS | `display.osd_wave_ecg_emg` | `osd_overlay` | `tests.unit.test_osd_overlay` | ECG and EMG waveform paths are composed into the OSD | 2 |
+| PASS | `display.osd_gap_spaces` | `osd_overlay` | `tests.unit.test_osd_overlay` | Text gaps remain background-colored | 2 |
+| PASS | `display.osd_ai_char_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every AI status character cell is exercised | 2 |
+| PASS | `display.osd_conf_char_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every confidence character cell is exercised | 2 |
+| PASS | `display.osd_digit_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | All decimal digit glyph paths are exercised | 2 |
+| PASS | `display.osd_status_char_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every status character position is exercised | 2 |
+| PASS | `display.osd_spo2_char_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every SpO2 card character position is exercised | 2 |
+| PASS | `display.osd_temp_char_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every temperature card character position is exercised | 2 |
+| PASS | `display.osd_eeg_label_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every EEG label character position is exercised | 2 |
+| PASS | `display.osd_ecg_label_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every ECG label character position is exercised | 2 |
+| PASS | `display.osd_emg_label_sweep` | `osd_overlay` | `tests.unit.test_osd_overlay` | Every EMG label character position is exercised | 2 |

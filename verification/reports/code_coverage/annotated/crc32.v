@@ -21,11 +21,11 @@
             input  wire [7:0]  data,
             output wire [31:0] crc
         );
-        
+
         reg [31:0] crc_r;
-        
+
         assign crc = crc_r ^ 32'hFFFFFFFF;
-        
+
  001847 function [31:0] crc32_step;
             input [31:0] crc_in;
             input [7:0]  byte_in;
@@ -34,20 +34,20 @@
  001847     begin
  001847         tmp = crc_in ^ {24'd0, byte_in};
  014776         for (bi = 0; bi < 8; bi = bi + 1) begin
- 007389             if (tmp[0]) tmp = (tmp >> 1) ^ 32'hEDB88320;
- 007387             else        tmp = tmp >> 1;
+ 007487             if (tmp[0]) tmp = (tmp >> 1) ^ 32'hEDB88320;
+ 007487             else        tmp = tmp >> 1;
                 end
  001847         crc32_step = tmp;
             end
         endfunction
-        
- 138136 always @(posedge sys_clk or negedge rst_n) begin
+
+ 156568 always @(posedge sys_clk or negedge rst_n) begin
 %000008     if (!rst_n)         crc_r <= 32'hFFFFFFFF;
 %000009     else if (clear)     crc_r <= 32'hFFFFFFFF;
- 136272     else if (data_valid) crc_r <= crc32_step(crc_r, data);
+ 154704     else if (data_valid) crc_r <= crc32_step(crc_r, data);
         end
-        
+
         endmodule
-        
+
         `default_nettype wire
-        
+

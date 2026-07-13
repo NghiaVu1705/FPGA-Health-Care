@@ -74,10 +74,11 @@ reg [5:0] copy_cnt;
 
 localparam [2:0]
     PH_FETCH  = 3'd0,
-    PH_MUL    = 3'd1,
-    PH_SUM    = 3'd2,
-    PH_WRITE  = 3'd3,   // ghi nhánh a (cùng dữ liệu vào cả 2 bản sao)
-    PH_WRITE2 = 3'd4;   // ghi nhánh b + cập nhật bộ đếm butterfly
+    PH_TW_WAIT= 3'd1,   // chờ 1 chu kỳ cho pROM twiddle đồng bộ trả dữ liệu
+    PH_MUL    = 3'd2,
+    PH_SUM    = 3'd3,
+    PH_WRITE  = 3'd4,   // ghi nhánh a (cùng dữ liệu vào cả 2 bản sao)
+    PH_WRITE2 = 3'd5;   // ghi nhánh b + cập nhật bộ đếm butterfly
 
 // ── Tham số butterfly từ các bộ đếm nhỏ, rồi đưa vào thanh ghi bởi PH_FETCH ───
 wire [5:0] stride_w     = (6'd1 << stage);
@@ -170,7 +171,13 @@ always @(posedge sys_clk) begin : fft_core
                     a_im_r       <= buf_im_a[a_idx_w];
                     b_re_r       <= buf_re_b[b_idx_w];
                     b_im_r       <= buf_im_b[b_idx_w];
-                    bfly_phase   <= PH_MUL;
+                    bfly_phase   <= PH_TW_WAIT;
+                end
+
+                // Gowin pROM có đầu ra đăng ký. Tách một pha chờ bảo đảm PH_MUL
+                // dùng đúng twiddle vừa yêu cầu, không phải hệ số butterfly trước.
+                PH_TW_WAIT: begin
+                    bfly_phase <= PH_MUL;
                 end
 
                 PH_MUL: begin
@@ -224,7 +231,7 @@ always @(posedge sys_clk) begin : fft_core
                 end
 
                 // verilator coverage_off
-                default: ; // hold state — bfly_phase is always driven to valid values (0..4)
+                default: ; // hold state — bfly_phase is always driven to valid values (0..5)
                 // verilator coverage_on
             endcase
         end

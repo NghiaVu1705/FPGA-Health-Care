@@ -1,0 +1,89 @@
+{
+  "magic": "BMEDWGT1",
+  "version": 1,
+  "entry_count": 9,
+  "header_and_table_bytes": 640,
+  "payload_start": 768,
+  "image_len": 3607,
+  "payload_crc32": "0x19f85376",
+  "payload_align": 256,
+  "entries": [
+    {
+      "name": "eeg_cnn",
+      "kind": "cnn",
+      "flash_offset": 768,
+      "ddr_addr": 0,
+      "size": 512,
+      "crc32": "0x58d7f1a6"
+    },
+    {
+      "name": "ecg_cnn",
+      "kind": "cnn",
+      "flash_offset": 1280,
+      "ddr_addr": 4096,
+      "size": 512,
+      "crc32": "0xdd9fc2bd"
+    },
+    {
+      "name": "emg_cnn",
+      "kind": "cnn",
+      "flash_offset": 1792,
+      "ddr_addr": 8192,
+      "size": 512,
+      "crc32": "0xf327cdb7"
+    },
+    {
+      "name": "eeg_scale",
+      "kind": "scale",
+      "flash_offset": 2304,
+      "ddr_addr": 12288,
+      "size": 64,
+      "crc32": "0xcb0dc879"
+    },
+    {
+      "name": "ecg_scale",
+      "kind": "scale",
+      "flash_offset": 2560,
+      "ddr_addr": 12544,
+      "size": 64,
+      "crc32": "0xcb0dc879"
+    },
+    {
+      "name": "emg_scale",
+      "kind": "scale",
+      "flash_offset": 2816,
+      "ddr_addr": 12800,
+      "size": 64,
+      "crc32": "0x7c130bc9"
+    },
+    {
+      "name": "hamming",
+      "kind": "stft",
+      "flash_offset": 3072,
+      "ddr_addr": 65536,
+      "size": 64,
+      "crc32": "0x235b7941"
+    },
+    {
+      "name": "twiddle",
+      "kind": "stft",
+      "flash_offset": 3328,
+      "ddr_addr": 69632,
+      "size": 32,
+      "crc32": "0x15e847ee"
+    },
+    {
+      "name": "image_meta",
+      "kind": "descriptor",
+      "flash_offset": 3584,
+      "ddr_addr": 73728,
+      "size": 23,
+      "crc32": "0x69f9b974"
+    }
+  ],
+  "hex_mirrors": [
+    "rtl/top/biomed_weights.hex",
+    "verification/biomed_weights.hex"
+  ],
+  "boot_rom_depth": 4096
+}
