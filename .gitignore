@@ -5,6 +5,7 @@
 *.swp
 *.swo
 ~$*
+\.~lock.*#
 ._*
 
 # Python environments and caches
@@ -31,6 +32,8 @@ verification/waves/
 verification/coverage.dat
 verification/reports/*.jsonl
 verification/reports/*_results.xml
+verification/reports/functional_coverage.md
+verification/reports/code_coverage/line_coverage.md
 verification/formal/*/
 **/*.vvp
 **/*.vcd
@@ -43,12 +46,8 @@ Gowin/impl/
 Gowin/*.gprj.user
 build_gowin/
 
-# Large editable/binary publication drafts.  Canonical paper sources and PNG
-# figures under paper/ remain tracked.
-docs/*.pptx
-paper/*.docx
-paper/*.pdf
-paper/paper_text.txt
-paper/De*.docx
-paper/Đ*.docx
-docs/.$*
+# Temporary publication/editor files. README.md stays at the repository root;
+# the canonical specification, diagram, slide deck, and paper live in docs/.
+*.inspect.ndjson
+*.docx.tmp
+*.pptx.tmp

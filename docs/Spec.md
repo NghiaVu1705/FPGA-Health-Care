@@ -1,6 +1,8 @@
 # Đặc Tả Kỹ Thuật — Hệ Thống AI Y Sinh Thời Gian Thực
 
-Catalog module: **tên · nằm trong · chức năng · thông số**. Đối chiếu RTL.
+Tài liệu này là nguồn đặc tả duy nhất cho kiến trúc, giao thức, thuật toán,
+quy trình kiểm chứng và sign-off của dự án. Các thông số triển khai được đối
+chiếu với RTL và artifact Gowin ngày 13/07/2026.
 
 ---
 
@@ -30,7 +32,6 @@ threshold SpO₂/nhiệt độ → decision 5 nguồn → OSD + waveform HDMI/DV
 | `top_full_arch` | top FPGA (study-only, KHÔNG build được) | Top kiến trúc đầy đủ 3-lane song song. Vượt quá dung lượng DFF của GW5AST-138B; chỉ dùng cho mô phỏng full_instance. | Cùng bộ chân với `top_shared_ai`. **Study-only — NOT the Final build target.** |
 | `biomed_shared_ai_system` | trong `top_shared_ai` | Lõi AI 1 lane time-mux EEG→ECG→EMG round-robin | `NUM_CLASSES=6`, `CLASS_BITS=3`. FSM 6 trạng thái (PREFETCH/RESET/CNN_LOAD/COLLECT/WAIT/NEXT). `PIPELINE_FLUSH=15`, `CNN_CACHE_LOAD=512`, `CNN_INFER_TIMEOUT=1e6` chu kỳ. Weight base EEG=0/ECG=4096/EMG=8192 |
 | `biomed_full_system` | standalone (study-only, chỉ mô phỏng) | Wrapper 3 lane STFT+CNN song song. KHÔNG phải target build. Chỉ dùng cho test full_instance. | ROM/cache per-kênh đưa ra cổng; dùng cho mô phỏng full-instance. **Study-only — NOT the Final build target.** |
-| `asic_top` | KHÔNG CÓ trong repo này (future work / external) | Phiên bản ASIC target 200 MHz trên ASAP7. File `asic/asic_top.v` và SRAM macro models chưa có trong snapshot repo này. Đã tài liệu hoá thiết kế trong `docs/asic_readiness_report.md` nhưng chưa triển khai file. | **NOT in this repo** — sẽ bổ sung trong tương lai. Không nằm trong phạm vi verification hiện tại. |
 
 ---
 
@@ -156,7 +157,8 @@ Normal/Abnormal/Critical). Vitals giả lập: ca1 SpO₂98/36.0°C, ca2 92/36.0
 
 ## 11. Kết quả
 
-**Synthesis & P&R Final** (top `top_shared_ai`, Gowin IDE V1.9.11.03,
+**Synthesis & P&R Final** (top `top_shared_ai`, device
+`GW5AST-LV138PG484AC1/I0` version B, Gowin IDE V1.9.11.03 Education,
 re-P&R 2026-07-13, `place_option 1`; artifact và bitstream tại
 `artifacts/pnr/latest/`):
 
@@ -167,17 +169,39 @@ re-P&R 2026-07-13, `place_option 1`; artifact và bitstream tại
 | CLS | 51,462/69,120 (75%) |
 | DSP | 229/298 (77%) |
 | BSRAM | 98/340 (29%) |
+| PLL | 3/12 (25%) |
 | I/O | 94/297 (32%) |
 
 **Timing:** 0 setup / 0 hold violation, TNS = 0 mọi domain; worst setup
 +2.004 ns, worst hold +0.140 ns. `sys_clk` 50 MHz đạt Fmax 55.569 MHz;
 `clk_pixel` đạt 107.730 MHz; `clk_ddr_phy` đạt 127.171 MHz. Bitstream
-`healthcare.fs` OK, SHA-256 ghi trong artifact README.
+`healthcare.fs` OK. STA đã phân tích 271,744 path / 160,728 endpoint.
+
+**Power:** Gowin ước tính vectorless 785.530 mW tổng, gồm 689.414 mW động
+và 96.115 mW tĩnh với activity factor mặc định 0.125. Đây không phải số đo
+trên board.
+
+**Artifact sign-off và SHA-256:**
+
+| File | SHA-256 |
+|---|---|
+| `healthcare.fs` | `7cc49410a5af61fea27c8bc6ac05af25a75a3a59ec4d1c2ebddf5d2320b74ecc` |
+| `healthcare.power.html` | `d396728defc0daa546e44e815a8d2b70a0439220d5ede63f5025b00b74643627` |
+| `healthcare.rpt.txt` | `0ff99bc216769c612f0247d6894c55132e2fb3996e1ffefd83522c39cb492b33` |
+| `healthcare.timing_paths` | `ffdceb5fffe06bf8472d14bde33fe06f97b1dc4da1e7274c370f695492f06e19` |
+| `healthcare.tr` | `ad4fec68930105e5a525de5cca72457d1fb86b6bd0e877f128a1c7fe4e36553b` |
+| `healthcare_syn.rpt.html` | `dd080164fa7dae887019dc1f773d397dd4d4a692177ce070f44bc6fe2ea23c9c` |
+| `healthcare_syn_resource.html` | `73099afca30931fe446fc2e1cca3008336d04afba3c3dae51632d041c56bd8fe` |
+
+Các cảnh báo `PR1014` của tín hiệu vendor DDR `clk_d` và primitive output
+không dùng được giữ trong tool log; routed STA không có endpoint vi phạm.
 
 **Verification (cocotb + icarus, 2026-07-13):** 29 DUT / 55 test PASS (0 fail),
 functional coverage 100% (170/170 bin), 4 formal BMC PASS. Bổ sung: line code coverage Verilator
 (`make coverage_code`, core RTL 96.2% = 2,138/2,222), SVA bind FSM/decision/prefetcher
 (`make assertions`), random multi-seed (`make regression_seeds`).
+Coverage theo file nằm trong khoảng 91–100%; thấp nhất là `weight_boot_loader`
+(91%), tiếp theo là `ddr3_weight_prefetcher`, `fc_layer` và `i2c_slave` (93%).
 
 ---
 
@@ -198,8 +222,8 @@ functional coverage 100% (170/170 bin), 4 formal BMC PASS. Bổ sung: line code 
 | COLLECT (sample accumulation) | 2048 | 2048 samples per STFT frame, 1 sample/cycle |
 | CNN INFERENCE (estimated) | ~8000 | See §12.2 below; watchdog capped at 1,000,000 cycles |
 | NEXT (channel advance) | 1 | 1 cycle per transition |
-| **Total per channel** | **~10,896** | Sum of above |
-| **Time per channel @ 50 MHz** | **~218 μs** | 10,896 × 20 ns |
+| **Total per channel** | **~10,480** | Tổng các pha trên |
+| **Time per channel @ 50 MHz** | **~209.6 μs** | 10,480 × 20 ns |
 
 ### 12.2 CNN Inference Latency Breakdown (estimated)
 
@@ -220,17 +244,17 @@ functional coverage 100% (170/170 bin), 4 formal BMC PASS. Bổ sung: line code 
 
 | Channel | Sample Rate | Acquisition Time | Processing Time | Latency (end-to-end) |
 |---------|------------|-----------------|-----------------|---------------------|
-| EEG | 256 Hz | 2048 / 256 = **8.000 s** | ~218 μs | ~8.000 s |
-| ECG | 500 Hz | 2048 / 500 = **4.096 s** | ~218 μs | ~4.096 s |
-| EMG | 1000 Hz | 2048 / 1000 = **2.048 s** | ~218 μs | ~2.048 s |
+| EEG | 256 Hz | 2048 / 256 = **8.000 s** | ~210 μs | ~8.000 s |
+| ECG | 500 Hz | 2048 / 500 = **4.096 s** | ~210 μs | ~4.096 s |
+| EMG | 1000 Hz | 2048 / 1000 = **2.048 s** | ~210 μs | ~2.048 s |
 
 > **Dominant factor:** The system is acquisition-bound, not compute-bound.
-> Processing time (~218 μs) is negligible compared to sample collection time
-> (seconds).  A full 3-channel round-robin cycle takes ≈ 14.144 s (sum of
-> acquisition times + 3×218 μs).
+> Processing time (~210 μs) is negligible compared to sample collection time
+> (seconds). Một vòng ba kênh tuần tự theo mô hình ước lượng mất xấp xỉ
+> 14.145 s, chủ yếu do thời gian thu mẫu.
 >
-> **Inferences per second (IPS):** ~4580 inferences/sec on a single channel
-> given pre-collected data (50 MHz / 10,896 cycles). In time-multiplexed
+> **Inferences per second (IPS):** ~4,771 inferences/second trên dữ liệu đã
+> thu sẵn (50 MHz / 10,480 cycles). Trong vận hành time-multiplexed,
 > operation, throughput is determined by the slowest acquisition rate.
 
 ### 12.4 Display Pipeline
@@ -253,3 +277,130 @@ functional coverage 100% (170/170 bin), 4 formal BMC PASS. Bổ sung: line code 
 | Spectrogram (STFT→CNN) | 1 B/cycle @ 50 MHz = **50 MB/s** | 1024 B per inference
 
 > Nghiên cứu/giáo dục (NCKH) — không phải thiết bị y tế được chứng nhận.
+
+---
+
+## 13. Mô hình huấn luyện và định dạng số
+
+Pipeline phần mềm gồm float pretraining, Quantization-Aware Training, xuất
+INT8, sau đó fine-tune trực tiếp trong miền số học/shift tương đương RTL.
+Reference NumPy tái sử dụng đúng thứ tự weight, phép dịch phải, bão hòa,
+max-pooling và argmax của phần cứng.
+
+| Hạng mục | Định dạng |
+|---|---|
+| Input sample | INT16 |
+| Spectrogram | UINT8, miền [0,127], kích thước 32x32 |
+| CNN weight/activation | INT8 |
+| Bias/accumulator | INT32 |
+| Class output | 3 bit, 6 lớp |
+| Severity | 2 bit: Normal/Abnormal/Critical |
+
+Đánh giá trên tập tổng hợp cân bằng 900 mẫu kiểm thử cho mỗi modality:
+
+| Modality | Accuracy | Macro-F1 | Frame Python/RTL exact |
+|---|---:|---:|---:|
+| EEG | 89.56% | 89.70% | 10/10 |
+| ECG | 82.67% | 82.54% | 10/10 |
+| EMG | 75.78% | 75.23% | 10/10 |
+
+Không được diễn giải các số liệu này thành hiệu năng lâm sàng. Việc đánh giá
+theo bệnh nhân, tránh leakage giữa train/test và hiệu chuẩn xác suất chưa nằm
+trong kết quả hiện tại.
+
+## 14. Verification và tiêu chí chấp nhận
+
+### 14.1 Verification stack
+
+| Lớp | Công cụ/phương pháp | Kết quả sign-off |
+|---|---|---:|
+| Unit/subsystem/integration | cocotb + Icarus/Verilator | 55/55 PASS |
+| Functional coverage | coverage plan có bin và cross | 170/170 (100%) |
+| Line coverage | Verilator core RTL | 2,138/2,222 (96.2%) |
+| Assertions | SVA bind cho FSM/protocol/datapath | 9 flow PASS |
+| Formal | SymbiYosys BMC: CDC, CRC32, decision, threshold | 4/4 PASS |
+| Numerical parity | Python/NumPy so với RTL | 30/30 frame exact |
+| Implementation | Gowin synthesis + P&R + STA | PASS, TNS=0 |
+
+Regression bao phủ sensor protocol, FIFO/overflow, weight boot CRC đúng/sai,
+DDR3 prefetch, STFT ordering/backpressure, CNN load/inference, severity fusion,
+CDC atomicity, OSD timing và top-level boot-to-display flow.
+
+### 14.2 Acceptance criteria
+
+Một thay đổi chỉ được xem là sign-off khi đồng thời thỏa:
+
+1. Không có test regression hoặc assertion thất bại.
+2. Formal harness kết thúc PASS trong bound đã cấu hình.
+3. Python/RTL parity không sai byte trên vector chuẩn.
+4. Functional coverage đạt 100% và line coverage không thấp hơn 95%.
+5. Gowin routing hoàn tất, TNS=0, không có setup/hold violation.
+6. Bitstream và báo cáo được lưu cùng checksum SHA-256.
+
+## 15. Quy trình tái lập
+
+### 15.1 RTL regression
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r verification/requirements.txt
+make -C verification regression SIM=icarus WAVES=0
+make -C verification coverage_code
+make -C verification assertions
+make -C verification formal
+```
+
+### 15.2 ML và weight image
+
+```bash
+pip install -r software/requirements.txt
+python software/train.py --device cpu --pretrain-epochs 30 --qat-epochs 15
+python software/export_weights.py
+python software/hardware_finetune.py --device auto --epochs 20
+python software/inference.py --modalities all --parity-frames 10
+python software/pack_weight_image.py
+```
+
+### 15.3 Gowin build
+
+Mở `Gowin/Gowin.gprj`, chọn top `top_shared_ai`, chạy Synthesis, Place &
+Route và Generate Bitstream. Trên macOS:
+
+```bash
+./run_gowin_macos.sh
+```
+
+Artifact sign-off gồm bitstream, report resource, timing path, timing summary
+và power estimate tại `artifacts/pnr/latest/`. Build phải được chạy lại sau
+bất kỳ thay đổi nào vào RTL, constraint, clock, reset hoặc Gowin IP.
+
+## 16. An toàn, bảo mật và giới hạn
+
+- Hệ thống không phải thiết bị y tế và không có chứng nhận IEC 60601,
+  IEC 62304, ISO 14971, FDA hoặc CE.
+- UART/SPI/I2C hiện không có xác thực hay mã hóa; chỉ phù hợp prototype trong
+  môi trường kiểm soát.
+- CRC32 bảo vệ tính toàn vẹn ảnh weight trước lỗi ngẫu nhiên, không phải cơ chế
+  chữ ký số chống sửa đổi có chủ đích.
+- Chưa có secure boot, rollback protection, access control DDR3 hay cơ chế
+  cập nhật firmware an toàn.
+- Chưa đo công suất, latency, tín hiệu HDMI và độ ổn định trực tiếp trên bo;
+  785.530 mW là ước tính vectorless của công cụ.
+- Dữ liệu AI là tổng hợp; chưa có patient-level split hoặc external clinical
+  validation.
+- PRIMARY và LW clock network đều sử dụng 8/8; thêm clock/reset mới có nguy cơ
+  làm mất timing closure và bắt buộc phải re-P&R.
+- FIFO có sticky overflow để phát hiện mất dữ liệu nhưng hệ thống production
+  cần recovery protocol, ping-pong buffering và telemetry cho host.
+
+## 17. Trạng thái bàn giao
+
+| Thành phần | Trạng thái |
+|---|---|
+| RTL synthesizable | Hoàn tất và regression PASS |
+| Weight image/INT8 model | Hoàn tất, CRC32 và parity PASS |
+| Synthesis/P&R/STA | Hoàn tất, bitstream đã sinh |
+| Board programming | Chưa xác nhận trong phạm vi sign-off hiện tại |
+| Hardware-in-the-loop dài hạn | Chưa thực hiện |
+| Clinical validation | Chưa thực hiện |

@@ -27,17 +27,17 @@ async def spi_frame(dut, frame):
         for _ in range(4):
             await RisingEdge(dut.sys_clk)
             if int(dut.rx_valid.value):
-        observed = (int(dut.channel.value), dut.rx_data.value.to_signed())
+                observed = (int(dut.channel.value), dut.rx_data.value.to_signed())
         dut.spi_sck.value = 0
         for _ in range(4):
             await RisingEdge(dut.sys_clk)
             if int(dut.rx_valid.value):
-                observed = (int(dut.channel.value), dut.rx_data.value.signed_integer)
+                observed = (int(dut.channel.value), dut.rx_data.value.to_signed())
     dut.spi_cs_n.value = 1
     for _ in range(4):
         await RisingEdge(dut.sys_clk)
         if int(dut.rx_valid.value):
-            observed = (int(dut.channel.value), dut.rx_data.value.signed_integer)
+            observed = (int(dut.channel.value), dut.rx_data.value.to_signed())
     return observed
 
 
