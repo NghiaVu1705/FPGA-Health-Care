@@ -1,4 +1,4 @@
-"""Export TinyCNN QAT checkpoints to 2,048-byte hardware weight images with validation shift calibration."""
+"""Export BioTF-MinGRU checkpoints to 32,768-byte hardware weight images with validation shift & OOD calibration."""
 
 from __future__ import annotations
 
@@ -11,48 +11,79 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 SOFTWARE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SOFTWARE))
+if str(SOFTWARE) not in sys.path:
+    sys.path.insert(0, str(SOFTWARE))
 
-from common.cnn_reference import argmax_sequential, cnn_forward  # noqa: E402
+from common.cnn_reference import cnn_forward, cnn_forward_batch  # noqa: E402
 from common.dataset_utils import (  # noqa: E402
     MODALITIES,
     NUM_CLASSES,
     compute_classification_metrics,
+    file_sha256,
     infer_active_classes,
     resolve_data_dir,
 )
-from common.model import TinyCNN  # noqa: E402
-from common.weight_image import CnnParams, IMAGE_BYTES, SHIFT_MAX, SHIFT_MIN, encode_weight_image  # noqa: E402
-from training.train import ensure_spectrogram_cache  # noqa: E402
+from common.model import BioTFMinGRU  # noqa: E402
+from common.weight_image import (  # noqa: E402
+    CnnParams,
+    IMAGE_BYTES,
+    OodEnvelope,
+    SHIFT_MAX,
+    SHIFT_MIN,
+    encode_weight_image,
+)
+from preprocess import stft_transform  # noqa: E402
 
-INT32_MIN = -(2**31)
-INT32_MAX = 2**31 - 1
-BIAS_SAFE_LIMIT = (1 << 23) - 1  # Keeps int32 accumulators exact in float32 during hardware STE
-
-
-def maxabs_scale(values: np.ndarray, qmax: int = 127) -> float:
-    peak = float(np.max(np.abs(values))) if values.size else 0.0
-    if peak < 1e-12:
-        return 1.0 / qmax
-    return peak / qmax
+BIAS_SAFE_LIMIT = (1 << 22) - 1  # Keeps all int32 MAC accumulators exact in IEEE-754 float32 during MPS STE
 
 
-def quantize_weights(values: np.ndarray, scale: float) -> np.ndarray:
-    q = np.rint(values / scale)
-    q = np.clip(q, -127, 127)
-    return q.astype(np.int8)
+def ensure_spectrogram_cache(
+    data_dir: Path,
+    modality: str,
+    split: str,
+    *,
+    refresh: bool = False,
+) -> Path:
+    spec_path = data_dir / f"{modality}_{split}_spec.npy"
+    meta_path = spec_path.with_suffix(".meta.json")
+    x_path = data_dir / f"{modality}_{split}_x.npy"
+    if not x_path.exists():
+        raise FileNotFoundError(x_path)
 
+    expected_fp = stft_transform.cache_fingerprint()
+    source_sha = file_sha256(x_path)
+    if spec_path.exists() and meta_path.exists() and not refresh:
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            meta = {}
+        if meta.get("stft_fingerprint") == expected_fp and meta.get("source_sha256") == source_sha:
+            return spec_path
 
-def quantize_bias(values: np.ndarray, input_scale: float, weight_scale: float) -> np.ndarray:
-    denom = input_scale * weight_scale
-    if denom <= 0:
-        raise ValueError("bias quantization scale must be positive")
-    q = np.rint(values / denom)
-    q = np.clip(q, -BIAS_SAFE_LIMIT, BIAS_SAFE_LIMIT)
-    return q.astype(np.int32)
+    raw = np.load(x_path)
+    ham, tw = stft_transform.load_roms()
+    specs = stft_transform.spectrogram_batch(raw, ham, tw)
+    np.save(spec_path, specs)
+    meta_path.write_text(
+        json.dumps(
+            {
+                "stft_version": stft_transform.IMPLEMENTATION_VERSION,
+                "stft_fingerprint": expected_fp,
+                "source": x_path.name,
+                "source_sha256": source_sha,
+                "shape": list(specs.shape),
+                "dtype": str(specs.dtype),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return spec_path
 
 
 def write_hex(path: Path, payload: bytes) -> None:
@@ -74,12 +105,11 @@ def write_mi(path: Path, payload: bytes) -> None:
     path.write_text("\n".join(header + body) + "\n", encoding="ascii")
 
 
-def load_model(checkpoint_path: Path, device: torch.device) -> tuple[TinyCNN, dict]:
+def load_model(checkpoint_path: Path, device: torch.device) -> tuple[BioTFMinGRU, dict]:
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
-    use_bn = bool(ckpt.get("use_bn", False))
-    model = TinyCNN(
+    use_bn = bool(ckpt.get("use_bn", True))
+    model = BioTFMinGRU(
         num_classes=int(ckpt.get("num_classes", NUM_CLASSES)),
-        qat=True,
         use_bn=use_bn,
         dropout=0.0,
     ).to(device)
@@ -87,245 +117,324 @@ def load_model(checkpoint_path: Path, device: torch.device) -> tuple[TinyCNN, di
     model.eval()
     if use_bn:
         model.fold_bn()
-    model.disable_fake_quant()
     return model, ckpt
 
 
-def tensor_to_numpy(tensor: torch.Tensor) -> np.ndarray:
-    return tensor.detach().cpu().numpy().astype(np.float64)
+def _maxabs_scale(values: np.ndarray, qmax: int = 127) -> float:
+    peak = float(np.max(np.abs(values))) if values.size else 0.0
+    return (peak / float(qmax)) if peak >= 1e-12 else (1.0 / float(qmax))
 
 
-def _calibrate_shift_from_accumulators(
-    acc_values: np.ndarray,
-    *,
-    percentile: float,
-    target_peak: float,
-    positive_only: bool,
-) -> int:
-    if positive_only:
-        vals = acc_values[acc_values > 0]
+def _q_w(values: np.ndarray, scale: float) -> np.ndarray:
+    return np.clip(np.rint(values / max(scale, 1e-12)), -127, 127).astype(np.int8)
+
+
+def _q_b(values: np.ndarray, denom: float) -> np.ndarray:
+    return np.clip(np.rint(values / max(denom, 1e-12)), -BIAS_SAFE_LIMIT, BIAS_SAFE_LIMIT).astype(np.int32)
+
+
+def _quantize_fixed_target_scale(
+    w_eff: np.ndarray,
+    b_eff: np.ndarray,
+    target_out_scale: float,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Quantize layer whose input is already unit-integer and output integer unit MUST be target_out_scale."""
+    w_ratio = w_eff / max(target_out_scale, 1e-12)
+    b_ratio = b_eff / max(target_out_scale, 1e-12)
+    peak_w = float(np.max(np.abs(w_ratio))) if w_ratio.size else 0.0
+    if peak_w <= 1e-12:
+        shift = SHIFT_MAX
     else:
-        vals = np.abs(acc_values)
-    if vals.size == 0:
-        return 0
-    peak = float(np.percentile(vals, percentile))
-    if peak <= target_peak:
-        return 0
-    shift = int(math.ceil(math.log2(peak / target_peak)))
-    return int(np.clip(shift, SHIFT_MIN, SHIFT_MAX))
+        shift = int(np.clip(math.floor(math.log2(127.0 / peak_w)), SHIFT_MIN, SHIFT_MAX))
+    # Ensure bias also fits within BIAS_SAFE_LIMIT at this shift
+    peak_b = float(np.max(np.abs(b_ratio))) if b_ratio.size else 0.0
+    while shift > SHIFT_MIN and peak_b * float(1 << shift) > BIAS_SAFE_LIMIT:
+        shift -= 1
+    mult = float(1 << shift)
+    w_q = np.clip(np.rint(w_ratio * mult), -127, 127).astype(np.int8)
+    b_q = np.clip(np.rint(b_ratio * mult), -BIAS_SAFE_LIMIT, BIAS_SAFE_LIMIT).astype(np.int32)
+    return w_q, b_q, shift
 
 
-def _conv1_acc_batch(specs: np.ndarray, w: np.ndarray, b: np.ndarray) -> np.ndarray:
-    n, h, w_len = specs.shape
-    padded = np.pad(specs.astype(np.int64), ((0, 0), (1, 1), (1, 1)), mode="constant", constant_values=0)
-    w64 = w.astype(np.int64)
-    acc = np.broadcast_to(b.astype(np.int64)[None, None, None, :], (n, h, w_len, 8)).copy()
-    for ky in range(3):
-        for kx in range(3):
-            acc += padded[:, ky : ky + h, kx : kx + w_len, None] * w64[:, ky, kx][None, None, None, :]
-    return acc
+def _pick_relu_shift(
+    y_float_pos: np.ndarray,
+    in_x_w_scale: float,
+    percentile: float,
+    target_peak: float = 127.0,
+) -> tuple[int, float]:
+    pos = y_float_pos[y_float_pos > 0.0]
+    y_peak = float(np.percentile(pos, percentile)) if pos.size > 0 else 1e-4
+    raw_out_scale = max(y_peak / target_peak, 1e-9)
+    ratio = max(raw_out_scale / max(in_x_w_scale, 1e-12), 1.0)
+    shift = int(np.clip(round(math.log2(ratio)), SHIFT_MIN, SHIFT_MAX))
+    return shift, float(1 << shift) * in_x_w_scale
 
 
-def _dw2_acc_batch(mp1: np.ndarray, w: np.ndarray, b: np.ndarray) -> np.ndarray:
-    n, h, w_len, c = mp1.shape
-    padded = np.pad(mp1.astype(np.int64), ((0, 0), (1, 1), (1, 1), (0, 0)), mode="constant", constant_values=0)
-    w64 = w.astype(np.int64)
-    acc = np.broadcast_to(b.astype(np.int64)[None, None, None, :], (n, h, w_len, c)).copy()
-    for ky in range(3):
-        for kx in range(3):
-            acc += padded[:, ky : ky + h, kx : kx + w_len, :] * w64[:, ky, kx][None, None, None, :]
-    return acc
+def calibrate_ood_envelope(
+    val_x: np.ndarray,
+    val_specs: np.ndarray,
+    params: CnnParams,
+    active_classes: int,
+) -> OodEnvelope:
+    """Calibrate 16-byte hardware OOD & signal-quality envelope strictly on validation split."""
+    res = cnn_forward_batch(val_specs, params, raw_samples=val_x)
+    margins = res["top1_top2_margin"].astype(np.float64)
+
+    s32 = val_x.astype(np.int32)
+    abs_s = np.where(s32 == -32768, 32767, np.abs(s32)).astype(np.int64)
+    val_mav = (abs_s.sum(axis=1) >> 11).astype(np.float64)
+    val_rail = np.sum((s32 <= -2047) | (s32 >= 2046), axis=1).astype(np.float64)
+    val_ac_q4 = (val_specs[:, :, 1:32].astype(np.int64).sum(axis=(1, 2)) >> 6).astype(np.float64)
+
+    margin_min = int(np.clip(math.floor(float(np.percentile(margins, 2.0))), 1, 250))
+    margin_max = int(
+        np.clip(max(margin_min + 8, math.ceil(float(np.percentile(margins, 99.5)) * 1.20)), 8, 254)
+    )
+    ac_q4_min = int(np.clip(math.floor(float(np.percentile(val_ac_q4, 0.5)) * 0.70), 1, 65000))
+    ac_q4_max = int(
+        np.clip(max(ac_q4_min + 16, math.ceil(float(np.percentile(val_ac_q4, 99.5)) * 1.30)), 16, 65535)
+    )
+    mav_min = int(np.clip(math.floor(float(np.percentile(val_mav, 0.5)) * 0.60), 1, 65000))
+    mav_max = int(
+        np.clip(max(mav_min + 16, math.ceil(float(np.percentile(val_mav, 99.5)) * 1.40)), 16, 65535)
+    )
+    max_rail_cnt = int(
+        np.clip(math.ceil(float(np.percentile(val_rail, 99.5)) * 2.0 + 32.0), 64, 512)
+    )
+
+    return OodEnvelope(
+        enabled=True,
+        margin_min=margin_min,
+        margin_max=margin_max,
+        ac_q4_min=ac_q4_min,
+        ac_q4_max=ac_q4_max,
+        mav_min=mav_min,
+        mav_max=mav_max,
+        max_rail_cnt=max_rail_cnt,
+        active_classes=int(active_classes),
+    )
 
 
-def _pw2_acc_batch(dw2: np.ndarray, w: np.ndarray, b: np.ndarray) -> np.ndarray:
-    return dw2.astype(np.int64) @ w.astype(np.int64).T + b.astype(np.int64)[None, None, None, :]
-
-
-def _dual_pool_batch(mp2: np.ndarray) -> np.ndarray:
-    n = mp2.shape[0]
-    bands = mp2.reshape(n, 8, 4, 2, 16)
-    max_bc = bands.max(axis=(1, 3)).astype(np.uint8)
-    sum_bc = bands.astype(np.int32).sum(axis=(1, 3))
-    avg_bc = np.right_shift(sum_bc, np.int32(4)).astype(np.uint8)
-    return np.concatenate([max_bc.reshape(n, 64), avg_bc.reshape(n, 64)], axis=1)
-
-
-def _lock_reserved_fc(fc_w_q: np.ndarray, fc_b_q: np.ndarray, shift_fc: int, active_classes: int) -> None:
-    """Guarantee reserved output rows (e.g. ECG slot 5) always emit logit -127 in hardware."""
-    if active_classes >= NUM_CLASSES:
-        return
-    fc_w_q[active_classes:, :] = 0
-    neg_bias = -min(BIAS_SAFE_LIMIT, 127 << int(shift_fc))
-    fc_b_q[active_classes:] = np.int32(neg_bias)
-
-
-def _quantize_with_shifts(
-    conv1_w_f: np.ndarray,
-    dw2_w_f: np.ndarray,
-    pw2_w_f: np.ndarray,
-    fc_w_f: np.ndarray,
-    conv1_b_f: np.ndarray,
-    dw2_b_f: np.ndarray,
-    pw2_b_f: np.ndarray,
-    fc_b_f: np.ndarray,
-    calib_specs: np.ndarray,
-    calib_labels: np.ndarray,
-    input_scale: float,
-    shifts: tuple[int, int, int, int],
+@torch.no_grad()
+def _calibrate_for_percentile(
+    model: BioTFMinGRU,
+    sub_x1d_f: torch.Tensor,
+    sub_x2d_f: torch.Tensor,
+    val_x_np: np.ndarray,
+    val_specs_np: np.ndarray,
+    val_y_np: np.ndarray,
+    *,
+    raw_divisor: float,
+    spec_divisor: float,
+    percentile: float,
     active_classes: int,
 ) -> tuple[CnnParams, dict[str, object], tuple[float, float, float]]:
-    shift_c1, shift_dw2, shift_pw2, shift_fc = (int(np.clip(s, SHIFT_MIN, SHIFT_MAX)) for s in shifts)
+    in1_scale = 1.0 / float(raw_divisor)
+    in2_scale = 1.0 / float(spec_divisor)
 
-    s_w1 = maxabs_scale(conv1_w_f, 127)
-    conv1_w_q = quantize_weights(conv1_w_f, s_w1)
-    conv1_b_q = quantize_bias(conv1_b_f, input_scale, s_w1)
-    acc1 = _conv1_acc_batch(calib_specs, conv1_w_q, conv1_b_q)
-    c1_out = np.clip(np.right_shift(acc1.astype(np.int32), np.int32(shift_c1)), 0, 127).astype(np.uint8)
-    mp1_out = c1_out.reshape(-1, 16, 2, 16, 2, 8).max(axis=(2, 4))
-    s_y1 = input_scale * s_w1 * float(1 << shift_c1)
+    def _np(t: torch.Tensor) -> np.ndarray:
+        return t.detach().cpu().numpy().astype(np.float64)
 
-    s_w2 = maxabs_scale(dw2_w_f, 127)
-    dw2_w_q = quantize_weights(dw2_w_f, s_w2)
-    dw2_b_q = quantize_bias(dw2_b_f, s_y1, s_w2)
-    acc2 = _dw2_acc_batch(mp1_out, dw2_w_q, dw2_b_q)
-    dw2_out = np.clip(np.right_shift(acc2.astype(np.int32), np.int32(shift_dw2)), 0, 127).astype(np.uint8)
-    s_y2 = s_y1 * s_w2 * float(1 << shift_dw2)
+    # --- 1. 1D Multi-Scale Stem ---
+    y_s3 = F.relu(model.stem_k3(sub_x1d_f))
+    y_s7 = F.relu(model.stem_k7(sub_x1d_f))
+    y_s15 = F.relu(model.stem_k15(sub_x1d_f))
+    x_stem_f = torch.cat([F.max_pool1d(y_s3, 2), F.max_pool1d(y_s7, 2), F.max_pool1d(y_s15, 2)], dim=1)
 
-    s_w3 = maxabs_scale(pw2_w_f, 127)
-    pw2_w_q = quantize_weights(pw2_w_f, s_w3)
-    pw2_b_q = quantize_bias(pw2_b_f, s_y2, s_w3)
-    acc3 = _pw2_acc_batch(dw2_out, pw2_w_q, pw2_b_q)
-    pw2_out = np.clip(np.right_shift(acc3.astype(np.int32), np.int32(shift_pw2)), 0, 127).astype(np.uint8)
-    mp2_out = pw2_out.reshape(-1, 8, 2, 8, 2, 16).max(axis=(2, 4))
-    pool_out = _dual_pool_batch(mp2_out)
-    s_y3 = s_y2 * s_w3 * float(1 << shift_pw2)
+    w_s3_f, b_s3_f = _np(model.stem_k3.conv.weight).reshape(4, 3), _np(model.stem_k3.conv.bias)
+    w_s7_f, b_s7_f = _np(model.stem_k7.conv.weight).reshape(4, 7), _np(model.stem_k7.conv.bias)
+    w_s15_f, b_s15_f = _np(model.stem_k15.conv.weight).reshape(8, 15), _np(model.stem_k15.conv.bias)
 
-    # Compute FC weight scale strictly from active class rows
-    s_wfc = maxabs_scale(fc_w_f[:active_classes], 127)
-    fc_w_q = quantize_weights(fc_w_f, s_wfc)
-    fc_b_q = quantize_bias(fc_b_f, s_y3, s_wfc)
-    _lock_reserved_fc(fc_w_q, fc_b_q, shift_fc, active_classes)
-    acc_fc = fc_b_q.astype(np.int64)[None, :] + pool_out.astype(np.int64) @ fc_w_q.astype(np.int64).T
-    logits = np.clip(np.right_shift(acc_fc.astype(np.int32), np.int32(shift_fc)), -127, 127).astype(np.int8)
-    preds = np.array([argmax_sequential(row) for row in logits], dtype=np.int64)
+    sw_s3 = _maxabs_scale(w_s3_f)
+    sh_s3, sy_s3 = _pick_relu_shift(_np(y_s3), in1_scale * sw_s3, percentile)
+    s3_wq, s3_bq = _q_w(w_s3_f, sw_s3), _q_b(b_s3_f, in1_scale * sw_s3)
+
+    sw_s7 = _maxabs_scale(w_s7_f)
+    sh_s7, sy_s7 = _pick_relu_shift(_np(y_s7), in1_scale * sw_s7, percentile)
+    s7_wq, s7_bq = _q_w(w_s7_f, sw_s7), _q_b(b_s7_f, in1_scale * sw_s7)
+
+    sw_s15 = _maxabs_scale(w_s15_f)
+    sh_s15, sy_s15 = _pick_relu_shift(_np(y_s15), in1_scale * sw_s15, percentile)
+    s15_wq, s15_bq = _q_w(w_s15_f, sw_s15), _q_b(b_s15_f, in1_scale * sw_s15)
+
+    # Per-channel stem scales absorbed analytically into dw1!
+    stem_ch_scales = np.array([sy_s3] * 4 + [sy_s7] * 4 + [sy_s15] * 8, dtype=np.float64)
+
+    # --- 2. Stage 1 (dw1 -> pw1) ---
+    y_dw1 = F.relu(model.dw1(x_stem_f))
+    y_pw1 = F.relu(model.pw1(y_dw1))
+    x_s1_f = F.max_pool1d(y_pw1, 2)
+
+    w_dw1_f = _np(model.dw1.conv.weight).reshape(16, 7) * stem_ch_scales[:, None]
+    b_dw1_f = _np(model.dw1.conv.bias)
+    sw_dw1 = _maxabs_scale(w_dw1_f)
+    sh_dw1, sy_dw1 = _pick_relu_shift(_np(y_dw1), sw_dw1, percentile)
+    dw1_wq, dw1_bq = _q_w(w_dw1_f, sw_dw1), _q_b(b_dw1_f, sw_dw1)
+
+    w_pw1_f = _np(model.pw1.conv.weight).reshape(32, 16)
+    b_pw1_f = _np(model.pw1.conv.bias)
+    sw_pw1 = _maxabs_scale(w_pw1_f)
+    sh_pw1, sy_s1 = _pick_relu_shift(_np(y_pw1), sy_dw1 * sw_pw1, percentile)
+    pw1_wq, pw1_bq = _q_w(w_pw1_f, sw_pw1), _q_b(b_pw1_f, sy_dw1 * sw_pw1)
+
+    # --- 3. Stage 2 Residual (dw2 -> pw2 locked to sy_s1!) ---
+    y_dw2 = F.relu(model.dw2(x_s1_f))
+    x_s2_f = F.max_pool1d(F.relu(x_s1_f + model.pw2(y_dw2)), 2)
+
+    w_dw2_f = _np(model.dw2.conv.weight).reshape(32, 7)
+    b_dw2_f = _np(model.dw2.conv.bias)
+    sw_dw2 = _maxabs_scale(w_dw2_f)
+    sh_dw2, sy_dw2 = _pick_relu_shift(_np(y_dw2), sy_s1 * sw_dw2, percentile)
+    dw2_wq, dw2_bq = _q_w(w_dw2_f, sw_dw2), _q_b(b_dw2_f, sy_s1 * sw_dw2)
+
+    w_pw2_eff = _np(model.pw2.conv.weight).reshape(32, 32) * sy_dw2
+    b_pw2_eff = _np(model.pw2.conv.bias)
+    pw2_wq, pw2_bq, sh_pw2 = _quantize_fixed_target_scale(w_pw2_eff, b_pw2_eff, sy_s1)
+    sy_s2 = sy_s1
+
+    # --- 4. Stage 3 (dw3 -> pw3) ---
+    y_dw3 = F.relu(model.dw3(x_s2_f))
+    y_pw3 = F.relu(model.pw3(y_dw3))
+    x_s3_f = F.max_pool1d(y_pw3, 2)
+
+    w_dw3_f = _np(model.dw3.conv.weight).reshape(32, 7)
+    b_dw3_f = _np(model.dw3.conv.bias)
+    sw_dw3 = _maxabs_scale(w_dw3_f)
+    sh_dw3, sy_dw3 = _pick_relu_shift(_np(y_dw3), sy_s2 * sw_dw3, percentile)
+    dw3_wq, dw3_bq = _q_w(w_dw3_f, sw_dw3), _q_b(b_dw3_f, sy_s2 * sw_dw3)
+
+    w_pw3_f = _np(model.pw3.conv.weight).reshape(48, 32)
+    b_pw3_f = _np(model.pw3.conv.bias)
+    sw_pw3 = _maxabs_scale(w_pw3_f)
+    sh_pw3, sy_s3_out = _pick_relu_shift(_np(y_pw3), sy_dw3 * sw_pw3, percentile)
+    pw3_wq, pw3_bq = _q_w(w_pw3_f, sw_pw3), _q_b(b_pw3_f, sy_dw3 * sw_pw3)
+
+    # --- 5. Stage 4 Residual (dw4 -> pw4 locked to sy_s3_out!) ---
+    y_dw4 = F.relu(model.dw4(x_s3_f))
+    w_dw4_f = _np(model.dw4.conv.weight).reshape(48, 5)
+    b_dw4_f = _np(model.dw4.conv.bias)
+    sw_dw4 = _maxabs_scale(w_dw4_f)
+    sh_dw4, sy_dw4 = _pick_relu_shift(_np(y_dw4), sy_s3_out * sw_dw4, percentile)
+    dw4_wq, dw4_bq = _q_w(w_dw4_f, sw_dw4), _q_b(b_dw4_f, sy_s3_out * sw_dw4)
+
+    w_pw4_eff = _np(model.pw4.conv.weight).reshape(48, 48) * sy_dw4
+    b_pw4_eff = _np(model.pw4.conv.bias)
+    pw4_wq, pw4_bq, sh_pw4 = _quantize_fixed_target_scale(w_pw4_eff, b_pw4_eff, sy_s3_out)
+    sy_s4 = sy_s3_out
+
+    # --- 6. Q0.7 Bi-MinGRU Projections ---
+    # zf/zb: hardware gate_u8((acc >> s) + 64) / 128 == clamp(0.25 * (w*x + b) + 0.5) -> target unit = 4.0 / 128 = 1/32
+    gate_unit = 4.0 / 128.0
+    cand_unit = 1.0 / 127.0
+    zf_wq, zf_bq, sh_zf = _quantize_fixed_target_scale(
+        _np(model.zf.conv.weight).reshape(24, 48) * sy_s4, _np(model.zf.conv.bias), gate_unit
+    )
+    hf_wq, hf_bq, sh_hf = _quantize_fixed_target_scale(
+        _np(model.hf.conv.weight).reshape(24, 48) * sy_s4, _np(model.hf.conv.bias), cand_unit
+    )
+    zb_wq, zb_bq, sh_zb = _quantize_fixed_target_scale(
+        _np(model.zb.conv.weight).reshape(24, 48) * sy_s4, _np(model.zb.conv.bias), gate_unit
+    )
+    hb_wq, hb_bq, sh_hb = _quantize_fixed_target_scale(
+        _np(model.hb.conv.weight).reshape(24, 48) * sy_s4, _np(model.hb.conv.bias), cand_unit
+    )
+
+    # --- 7. 2D AC-Log Spectral Branch ---
+    y_c2d1 = F.relu(model.c2d1(sub_x2d_f))
+    z1 = F.max_pool2d(y_c2d1, 2)
+    y_dw2d2 = F.relu(model.dw2d2(z1))
+    y_pw2d2 = F.relu(model.pw2d2(y_dw2d2))
+
+    w_c2d1_f, b_c2d1_f = _np(model.c2d1.conv.weight).reshape(8, 3, 3), _np(model.c2d1.conv.bias)
+    sw_c2d1 = _maxabs_scale(w_c2d1_f)
+    sh_c2d1, sy_c2d1 = _pick_relu_shift(_np(y_c2d1), in2_scale * sw_c2d1, percentile)
+    c2d1_wq, c2d1_bq = _q_w(w_c2d1_f, sw_c2d1), _q_b(b_c2d1_f, in2_scale * sw_c2d1)
+
+    w_dw2d2_f, b_dw2d2_f = _np(model.dw2d2.conv.weight).reshape(8, 3, 3), _np(model.dw2d2.conv.bias)
+    sw_dw2d2 = _maxabs_scale(w_dw2d2_f)
+    sh_dw2d2, sy_dw2d2 = _pick_relu_shift(_np(y_dw2d2), sy_c2d1 * sw_dw2d2, percentile)
+    dw2d2_wq, dw2d2_bq = _q_w(w_dw2d2_f, sw_dw2d2), _q_b(b_dw2d2_f, sy_c2d1 * sw_dw2d2)
+
+    w_pw2d2_f, b_pw2d2_f = _np(model.pw2d2.conv.weight).reshape(16, 8), _np(model.pw2d2.conv.bias)
+    sw_pw2d2 = _maxabs_scale(w_pw2d2_f)
+    sh_pw2d2, sy_spec = _pick_relu_shift(_np(y_pw2d2), sy_dw2d2 * sw_pw2d2, percentile)
+    pw2d2_wq, pw2d2_bq = _q_w(w_pw2d2_f, sw_pw2d2), _q_b(b_pw2d2_f, sy_dw2d2 * sw_pw2d2)
+
+    # --- 8. Time-Frequency Fusion Head (272 -> 48 -> NUM_CLASSES) ---
+    feat_f = model.forward_features(sub_x1d_f, sub_x2d_f)
+    y_fc1 = F.relu(model.fc1(feat_f))
+    y_fc2 = model.fc2(y_fc1)
+
+    feat_scales = np.empty((272,), dtype=np.float64)
+    feat_scales[0:96] = cand_unit   # gru_max + gru_avg in [0..127] representing [0..1]
+    feat_scales[96:144] = sy_s4     # tcn_max
+    feat_scales[144:272] = sy_spec  # spec_feat
+
+    w_fc1_eff = _np(model.fc1.weight) * feat_scales[None, :]
+    b_fc1_f = _np(model.fc1.bias)
+    sw_fc1 = _maxabs_scale(w_fc1_eff)
+    sh_fc1, sy_fc1 = _pick_relu_shift(_np(y_fc1), sw_fc1, percentile)
+    fc1_wq, fc1_bq = _q_w(w_fc1_eff, sw_fc1), _q_b(b_fc1_f, sw_fc1)
+
+    w_fc2_f = _np(model.fc2.weight)
+    b_fc2_f = _np(model.fc2.bias)
+    sw_fc2 = _maxabs_scale(w_fc2_f[:active_classes])
+    fc2_wq = _q_w(w_fc2_f, sw_fc2)
+    fc2_bq = _q_b(b_fc2_f, sy_fc1 * sw_fc2)
+
+    lg_abs = np.abs(_np(y_fc2)[:, :active_classes])
+    lg_peak = float(np.percentile(lg_abs, percentile)) if lg_abs.size > 0 else 1.0
+    raw_lg_scale = max(lg_peak / 96.0, 1e-6)
+    sh_fc2 = int(np.clip(round(math.log2(max(raw_lg_scale / max(sy_fc1 * sw_fc2, 1e-12), 1.0))), SHIFT_MIN, SHIFT_MAX))
+
+    if active_classes < NUM_CLASSES:
+        fc2_wq[active_classes:, :] = 0
+        fc2_bq[active_classes:] = np.int32(-min(BIAS_SAFE_LIMIT, 127 << sh_fc2))
+
+    params = CnnParams(
+        stem_k3_w=s3_wq, stem_k7_w=s7_wq, stem_k15_w=s15_wq,
+        dw1_w=dw1_wq, pw1_w=pw1_wq,
+        dw2_w=dw2_wq, pw2_w=pw2_wq,
+        dw3_w=dw3_wq, pw3_w=pw3_wq,
+        dw4_w=dw4_wq, pw4_w=pw4_wq,
+        zf_w=zf_wq, hf_w=hf_wq, zb_w=zb_wq, hb_w=hb_wq,
+        c2d1_w=c2d1_wq, dw2d2_w=dw2d2_wq, pw2d2_w=pw2d2_wq,
+        fc1_w=fc1_wq, fc2_w=fc2_wq,
+        stem_k3_b=s3_bq, stem_k7_b=s7_bq, stem_k15_b=s15_bq,
+        dw1_b=dw1_bq, pw1_b=pw1_bq,
+        dw2_b=dw2_bq, pw2_b=pw2_bq,
+        dw3_b=dw3_bq, pw3_b=pw3_bq,
+        dw4_b=dw4_bq, pw4_b=pw4_bq,
+        zf_b=zf_bq, hf_b=hf_bq, zb_b=zb_bq, hb_b=hb_bq,
+        c2d1_b=c2d1_bq, dw2d2_b=dw2d2_bq, pw2d2_b=pw2d2_bq,
+        fc1_b=fc1_bq, fc2_b=fc2_bq,
+        shift_stem_k3=sh_s3, shift_stem_k7=sh_s7, shift_stem_k15=sh_s15,
+        shift_dw1=sh_dw1, shift_pw1=sh_pw1,
+        shift_dw2=sh_dw2, shift_pw2=sh_pw2,
+        shift_dw3=sh_dw3, shift_pw3=sh_pw3,
+        shift_dw4=sh_dw4, shift_pw4=sh_pw4,
+        shift_zf=sh_zf, shift_hf=sh_hf, shift_zb=sh_zb, shift_hb=sh_hb,
+        shift_c2d1=sh_c2d1, shift_dw2d2=sh_dw2d2, shift_pw2d2=sh_pw2d2,
+        shift_fc1=sh_fc1, shift_fc2=sh_fc2,
+    )
+
+    batch_out = cnn_forward_batch(val_specs_np, params, raw_samples=val_x_np)
     metrics = compute_classification_metrics(
-        calib_labels.astype(np.int64),
-        preds,
-        n_classes=NUM_CLASSES,
-        active_classes=active_classes,
+        val_y_np, batch_out["class"], n_classes=NUM_CLASSES, active_classes=active_classes
     )
     score = (
         round(float(metrics["macro_f1"]), 6),
         round(float(metrics["balanced_accuracy"]), 6),
         round(float(metrics["accuracy"]), 6),
     )
-    s_logits = s_y3 * s_wfc * float(1 << shift_fc)
-
-    params = CnnParams(
-        conv1_w=conv1_w_q,
-        dw2_w=dw2_w_q,
-        pw2_w=pw2_w_q,
-        fc_w=fc_w_q,
-        conv1_b=conv1_b_q,
-        dw2_b=dw2_b_q,
-        pw2_b=pw2_b_q,
-        fc_b=fc_b_q,
-        shift_c1=shift_c1,
-        shift_dw2=shift_dw2,
-        shift_pw2=shift_pw2,
-        shift_fc=shift_fc,
-    )
     info = {
+        "percentile": percentile,
         "calib_accuracy": float(metrics["accuracy"]),
         "calib_balanced_accuracy": float(metrics["balanced_accuracy"]),
         "calib_macro_f1": float(metrics["macro_f1"]),
-        "weight_scales": {
-            "conv1": s_w1,
-            "dw2": s_w2,
-            "pw2": s_w3,
-            "fc": s_wfc,
-        },
-        "activation_scales": {
-            "conv1": s_y1,
-            "dw2": s_y2,
-            "pw2_pool": s_y3,
-            "logits": s_logits,
-        },
-        "shifts": {
-            "conv1": shift_c1,
-            "dw2": shift_dw2,
-            "pw2": shift_pw2,
-            "fc": shift_fc,
-        },
+        "calib_min_recall": float(metrics["min_recall"]),
+        "shifts": params.shift_dict(),
     }
-    return params, info, score
-
-
-def _calibrate_params_for_percentile(
-    conv1_w_f: np.ndarray,
-    dw2_w_f: np.ndarray,
-    pw2_w_f: np.ndarray,
-    fc_w_f: np.ndarray,
-    conv1_b_f: np.ndarray,
-    dw2_b_f: np.ndarray,
-    pw2_b_f: np.ndarray,
-    fc_b_f: np.ndarray,
-    calib_specs: np.ndarray,
-    calib_labels: np.ndarray,
-    input_scale: float,
-    percentile: float,
-    active_classes: int,
-) -> tuple[CnnParams, dict[str, object], tuple[float, float, float]]:
-    s_w1 = maxabs_scale(conv1_w_f, 127)
-    conv1_w_q = quantize_weights(conv1_w_f, s_w1)
-    conv1_b_q = quantize_bias(conv1_b_f, input_scale, s_w1)
-    acc1 = _conv1_acc_batch(calib_specs, conv1_w_q, conv1_b_q)
-    shift_c1 = _calibrate_shift_from_accumulators(acc1, percentile=percentile, target_peak=127.0, positive_only=True)
-    c1_out = np.clip(np.right_shift(acc1.astype(np.int32), np.int32(shift_c1)), 0, 127).astype(np.uint8)
-    mp1_out = c1_out.reshape(-1, 16, 2, 16, 2, 8).max(axis=(2, 4))
-    s_y1 = input_scale * s_w1 * float(1 << shift_c1)
-
-    s_w2 = maxabs_scale(dw2_w_f, 127)
-    dw2_w_q = quantize_weights(dw2_w_f, s_w2)
-    dw2_b_q = quantize_bias(dw2_b_f, s_y1, s_w2)
-    acc2 = _dw2_acc_batch(mp1_out, dw2_w_q, dw2_b_q)
-    shift_dw2 = _calibrate_shift_from_accumulators(acc2, percentile=percentile, target_peak=127.0, positive_only=True)
-    dw2_out = np.clip(np.right_shift(acc2.astype(np.int32), np.int32(shift_dw2)), 0, 127).astype(np.uint8)
-    s_y2 = s_y1 * s_w2 * float(1 << shift_dw2)
-
-    s_w3 = maxabs_scale(pw2_w_f, 127)
-    pw2_w_q = quantize_weights(pw2_w_f, s_w3)
-    pw2_b_q = quantize_bias(pw2_b_f, s_y2, s_w3)
-    acc3 = _pw2_acc_batch(dw2_out, pw2_w_q, pw2_b_q)
-    shift_pw2 = _calibrate_shift_from_accumulators(acc3, percentile=percentile, target_peak=127.0, positive_only=True)
-    pw2_out = np.clip(np.right_shift(acc3.astype(np.int32), np.int32(shift_pw2)), 0, 127).astype(np.uint8)
-    mp2_out = pw2_out.reshape(-1, 8, 2, 8, 2, 16).max(axis=(2, 4))
-    pool_out = _dual_pool_batch(mp2_out)
-    s_y3 = s_y2 * s_w3 * float(1 << shift_pw2)
-
-    s_wfc = maxabs_scale(fc_w_f[:active_classes], 127)
-    fc_w_q = quantize_weights(fc_w_f, s_wfc)
-    fc_b_q = quantize_bias(fc_b_f, s_y3, s_wfc)
-    acc_fc = fc_b_q.astype(np.int64)[None, :] + pool_out.astype(np.int64) @ fc_w_q.astype(np.int64).T
-    shift_fc = _calibrate_shift_from_accumulators(
-        acc_fc[:, :active_classes], percentile=percentile, target_peak=110.0, positive_only=False
-    )
-    params, info, score = _quantize_with_shifts(
-        conv1_w_f,
-        dw2_w_f,
-        pw2_w_f,
-        fc_w_f,
-        conv1_b_f,
-        dw2_b_f,
-        pw2_b_f,
-        fc_b_f,
-        calib_specs,
-        calib_labels,
-        input_scale,
-        (shift_c1, shift_dw2, shift_pw2, shift_fc),
-        active_classes,
-    )
-    info["percentile"] = percentile
     return params, info, score
 
 
@@ -339,49 +448,44 @@ def export_checkpoint(
     active_classes = infer_active_classes(data_dir, modality)
     model, ckpt = load_model(checkpoint_path, device)
     ckpt_args = ckpt.get("args", {})
-    input_divisor = float(ckpt_args.get("input_divisor", 1.0))
-    input_scale = 1.0 / input_divisor
-
-    conv1_w_f = tensor_to_numpy(model.conv1.conv.weight).reshape(8, 3, 3)
-    dw2_w_f = tensor_to_numpy(model.dw2.conv.weight).reshape(8, 3, 3)
-    pw2_w_f = tensor_to_numpy(model.pw2.conv.weight).reshape(16, 8)
-    fc_w_f = tensor_to_numpy(model.fc.linear.weight).reshape(NUM_CLASSES, 128)
-
-    conv1_b_f = tensor_to_numpy(model.conv1.conv.bias).reshape(8)
-    dw2_b_f = tensor_to_numpy(model.dw2.conv.bias).reshape(8)
-    pw2_b_f = tensor_to_numpy(model.pw2.conv.bias).reshape(16)
-    fc_b_f = tensor_to_numpy(model.fc.linear.bias).reshape(NUM_CLASSES)
+    raw_divisor = float(ckpt_args.get("raw_divisor", 2048.0))
+    spec_divisor = float(ckpt_args.get("input_divisor", 127.0))
 
     spec_path = ensure_spectrogram_cache(data_dir, modality, args.calibration_split)
+    calib_x = np.load(data_dir / f"{modality}_{args.calibration_split}_x.npy")
     calib_specs = np.load(spec_path)
-    calib_labels = np.load(data_dir / f"{modality}_{args.calibration_split}_y.npy")
+    calib_labels = np.load(data_dir / f"{modality}_{args.calibration_split}_y.npy").astype(np.int64)
     if args.max_calibration_samples is not None:
+        calib_x = calib_x[: args.max_calibration_samples]
         calib_specs = calib_specs[: args.max_calibration_samples]
         calib_labels = calib_labels[: args.max_calibration_samples]
+
+    n_sub = min(len(calib_labels), 512)
+    rng = np.random.default_rng(20261226)
+    sub_idx = np.sort(rng.choice(len(calib_labels), size=n_sub, replace=False))
+    sub_x1d_f = torch.from_numpy((calib_x[sub_idx].astype(np.float32) / raw_divisor)[:, None, :]).to(device)
+    sub_x2d_f = torch.from_numpy((calib_specs[sub_idx].astype(np.float32) / spec_divisor)[:, None, :, :]).to(device)
 
     best_params: CnnParams | None = None
     best_info: dict[str, object] | None = None
     best_score = (-1.0, -1.0, -1.0)
+
     for pct in args.percentiles:
-        cand_params, cand_info, cand_score = _calibrate_params_for_percentile(
-            conv1_w_f,
-            dw2_w_f,
-            pw2_w_f,
-            fc_w_f,
-            conv1_b_f,
-            dw2_b_f,
-            pw2_b_f,
-            fc_b_f,
+        cand_params, cand_info, cand_score = _calibrate_for_percentile(
+            model,
+            sub_x1d_f,
+            sub_x2d_f,
+            calib_x,
             calib_specs,
             calib_labels,
-            input_scale,
-            pct,
-            active_classes,
+            raw_divisor=raw_divisor,
+            spec_divisor=spec_divisor,
+            percentile=pct,
+            active_classes=active_classes,
         )
         print(
-            f"  [{modality.upper()}] percentile={pct:6.2f} -> "
-            f"shifts=({cand_params.shift_c1},{cand_params.shift_dw2},{cand_params.shift_pw2},{cand_params.shift_fc}) "
-            f"val_f1={cand_score[0]:.4f} val_bal={cand_score[1]:.4f} val_acc={cand_score[2]:.4f}"
+            f"  [{modality.upper()}] pct={pct:6.2f} -> val_f1={cand_score[0]:.4f} "
+            f"val_bal={cand_score[1]:.4f} val_acc={cand_score[2]:.4f}"
         )
         if cand_score > best_score:
             best_score = cand_score
@@ -390,50 +494,22 @@ def export_checkpoint(
 
     assert best_params is not None and best_info is not None
 
-    # Local +/-1 coordinate shift refinement strictly on calibration split (val)
-    cur_shifts = [best_params.shift_c1, best_params.shift_dw2, best_params.shift_pw2, best_params.shift_fc]
-    for _pass in range(2):
-        improved = False
-        for layer_idx in range(4):
-            base_s = cur_shifts[layer_idx]
-            for delta in (-1, 1):
-                cand_s = base_s + delta
-                if not (SHIFT_MIN <= cand_s <= SHIFT_MAX):
-                    continue
-                trial = list(cur_shifts)
-                trial[layer_idx] = cand_s
-                cand_params, cand_info, cand_score = _quantize_with_shifts(
-                    conv1_w_f,
-                    dw2_w_f,
-                    pw2_w_f,
-                    fc_w_f,
-                    conv1_b_f,
-                    dw2_b_f,
-                    pw2_b_f,
-                    fc_b_f,
-                    calib_specs,
-                    calib_labels,
-                    input_scale,
-                    (trial[0], trial[1], trial[2], trial[3]),
-                    active_classes,
-                )
-                if cand_score > best_score:
-                    best_score = cand_score
-                    best_params = cand_params
-                    cand_info["percentile"] = best_info.get("percentile", 99.5)
-                    cand_info["shift_refined"] = True
-                    best_info = cand_info
-                    cur_shifts = trial
-                    improved = True
-                    print(
-                        f"  [{modality.upper()}] shift refine -> "
-                        f"shifts={tuple(cur_shifts)} val_f1={best_score[0]:.4f} "
-                        f"val_bal={best_score[1]:.4f} val_acc={best_score[2]:.4f}"
-                    )
-        if not improved:
-            break
+    # Calibrate 16-byte OOD envelope strictly on validation split
+    best_params.ood_envelope = calibrate_ood_envelope(calib_x, calib_specs, best_params, active_classes)
+    best_info["ood_envelope"] = {
+        "enabled": best_params.ood_envelope.enabled,
+        "margin_min": best_params.ood_envelope.margin_min,
+        "margin_max": best_params.ood_envelope.margin_max,
+        "ac_q4_min": best_params.ood_envelope.ac_q4_min,
+        "ac_q4_max": best_params.ood_envelope.ac_q4_max,
+        "mav_min": best_params.ood_envelope.mav_min,
+        "mav_max": best_params.ood_envelope.mav_max,
+        "max_rail_cnt": best_params.ood_envelope.max_rail_cnt,
+        "active_classes": best_params.ood_envelope.active_classes,
+    }
 
-    ref_check = cnn_forward(calib_specs[0], best_params)
+    # Verify scalar vs batch bit-exactness on sample 0
+    ref_check = cnn_forward(calib_specs[0], best_params, raw_samples=calib_x[0])
     assert ref_check["logits"].shape == (NUM_CLASSES,)
     if active_classes < NUM_CLASSES:
         assert int(ref_check["logits"][active_classes]) == -127
@@ -449,16 +525,18 @@ def export_checkpoint(
         write_mi(rtl_dir / "cnn_weights.mi", payload)
 
     metadata = {
-        "model_version": "tinycnn_v2",
+        "model_architecture": "BioTF-MinGRU",
         "dataset": args.dataset,
         "tile_bytes": IMAGE_BYTES,
         "stage": "percentile_calibrated_export",
         "modality": modality,
-        "checkpoint": str(checkpoint_path.relative_to(ROOT) if checkpoint_path.is_relative_to(ROOT) else checkpoint_path),
+        "checkpoint": str(
+            checkpoint_path.relative_to(ROOT) if checkpoint_path.is_relative_to(ROOT) else checkpoint_path
+        ),
         "num_classes": NUM_CLASSES,
         "active_classes": active_classes,
-        "input_divisor": input_divisor,
-        "input_scale": input_scale,
+        "raw_divisor": raw_divisor,
+        "input_divisor": spec_divisor,
         **best_info,
         "hex": str(out_hex.relative_to(ROOT) if out_hex.is_relative_to(ROOT) else out_hex),
     }
@@ -496,11 +574,11 @@ def parse_args() -> argparse.Namespace:
         "--percentiles",
         type=float,
         nargs="+",
-        default=[95.0, 97.5, 98.5, 99.0, 99.5, 99.9, 99.99, 100.0],
+        default=[98.5, 99.2, 99.6, 99.85, 99.95, 100.0],
         help="Candidate activation percentiles to evaluate on calibration split.",
     )
     parser.add_argument("--max-calibration-samples", type=int, default=None)
-    parser.add_argument("--device", choices=["cpu", "cuda", "mps", "auto"], default="cpu")
+    parser.add_argument("--device", choices=["cpu", "cuda", "mps", "auto"], default="auto")
     parser.add_argument("--no-update-rtl", dest="update_rtl", action="store_false")
     parser.add_argument("--no-pack", dest="pack", action="store_false")
     parser.set_defaults(update_rtl=True, pack=True)
@@ -527,7 +605,9 @@ def main() -> int:
     for modality in modalities:
         ckpt = args.checkpoint_dir / f"{modality}_best_qat.pt"
         if not ckpt.exists():
-            raise FileNotFoundError(f"missing checkpoint: {ckpt}")
+            ckpt = args.checkpoint_dir / f"{modality}_best_float.pt"
+        if not ckpt.exists():
+            raise FileNotFoundError(f"missing checkpoint for {modality} in {args.checkpoint_dir}")
         print(f"Exporting {modality.upper()} from {ckpt} (dataset={args.dataset})")
         summary[modality] = export_checkpoint(ckpt, modality, args, device)
 
@@ -539,7 +619,6 @@ def main() -> int:
         if not args.update_rtl:
             raise ValueError("--no-update-rtl cannot be combined with packing via pack_weight_image.py")
         run_pack_weight_image()
-
     return 0
 
 

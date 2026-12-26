@@ -14,12 +14,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _image_and_records():
-    # The active boot ROM is authoritative; artifacts/weights is historical.
+    # The active boot ROM is authoritative (BMEDWGT1 v4, 112 KB, 3x32 KB BioTF-MinGRU tiles).
     image = bytes(int(word, 16) for word in
                   (PROJECT_ROOT / "rtl/roms/biomed_weights.hex").read_text().split())
-    assert len(image) == 8192
+    assert len(image) == 114688
     magic, version, count, table_end, length, _, reserved = struct.unpack_from("<8sHHIII40s", image)
-    assert magic == b"BMEDWGT1" and version == 3
+    assert magic == b"BMEDWGT1" and version == 4
     assert 1 <= count <= 8 and table_end == 64 + count * 64
     assert table_end <= length <= len(image) and reserved == bytes(40)
     records = []
@@ -33,7 +33,7 @@ def _image_and_records():
         records.append(dict(name=name.rstrip(b"\0").decode(), kind=kind,
                             offset=offset, address=address, size=size, crc=crc))
     models = {r["name"]: (r["address"], r["size"]) for r in records if r["kind"] == 1}
-    assert models == {"eeg_cnn": (0, 2048), "ecg_cnn": (0x1000, 2048), "emg_cnn": (0x2000, 2048)}
+    assert models == {"eeg_cnn": (0, 32768), "ecg_cnn": (0x10000, 32768), "emg_cnn": (0x20000, 32768)}
     assert max(r["offset"] + r["size"] for r in records) == length
     return image, records, length
 
@@ -81,38 +81,100 @@ async def _run_image(dut, image, records, image_length):
     header_seen = False
     partial_beats = data_accepts = 0
     held_command = held_data = None
-    for cycle in range(120000):
-        command_ready = int(cycle % 5 != 0)
-        data_ready = int(cycle % 7 not in (1, 3))
-        response_valid = pending is not None and pending[0] == cycle
-        before = await _cycle(
-            dut, start=0, flash_valid=pointer < len(image),
-            flash_data=image[pointer] if pointer < len(image) else 0,
-            ddr_cmd_ready=command_ready, ddr_wr_data_rdy=data_ready,
-            ddr_rd_data_valid=response_valid, ddr_rd_data_end=response_valid,
-            ddr_rd_data=pending[1] if response_valid else 0)
+
+    # Cache handles for fast 450k-cycle execution of the 112 KB v4 boot image
+    s_clk = dut.sys_clk
+    s_start = dut.start
+    s_fvalid = dut.flash_valid
+    s_fdata = dut.flash_data
+    s_fready = dut.flash_ready
+    s_crdy = dut.ddr_cmd_ready
+    s_drdy = dut.ddr_wr_data_rdy
+    s_rval = dut.ddr_rd_data_valid
+    s_rend = dut.ddr_rd_data_end
+    s_rdata = dut.ddr_rd_data
+    s_cmd = dut.ddr_cmd
+    s_cmd_en = dut.ddr_cmd_en
+    s_addr = dut.ddr_addr
+    s_wdata = dut.ddr_wr_data
+    s_wen = dut.ddr_wr_data_en
+    s_wend = dut.ddr_wr_data_end
+    s_wmask = dut.ddr_wr_data_mask
+    s_done = dut.done
+    s_err = dut.error
+    s_hval = dut.header_valid
+    s_eval = dut.entry_valid
+    s_mcrc_val = dut.model_crc_valid
+    t5 = Timer(5, unit="ns")
+    t1 = Timer(1, unit="ns")
+    img_len = len(image)
+
+    s_start.value = 0
+    for cycle in range(450000):
+        command_ready = 1 if (cycle % 5) else 0
+        data_ready = 0 if (cycle % 7) in (1, 3) else 1
+        response_valid = 1 if (pending is not None and pending[0] == cycle) else 0
+        s_fvalid.value = 1 if pointer < img_len else 0
+        s_fdata.value = image[pointer] if pointer < img_len else 0
+        s_crdy.value = command_ready
+        s_drdy.value = data_ready
+        s_rval.value = response_valid
+        s_rend.value = response_valid
+        s_rdata.value = pending[1] if response_valid else 0
+        await t5
+
+        fready = int(s_fready.value)
+        cmd_en = int(s_cmd_en.value)
+        wen = int(s_wen.value)
+        done = int(s_done.value)
+        err = int(s_err.value)
+        hval = int(s_hval.value)
+        eval_ = int(s_eval.value)
+        mcrc_val = int(s_mcrc_val.value)
+
+        command = (int(s_cmd.value), int(s_addr.value)) if cmd_en else None
+        payload = (int(s_wdata.value), int(s_wmask.value), int(s_wend.value)) if wen else None
+        if hval:
+            assert not header_seen
+            assert int(dut.entry_count_out.value) == len(records)
+            assert int(dut.image_len_out.value) == image_length
+            header_seen = True
+        if eval_:
+            entry_events.append((
+                int(dut.entry_kind_out.value),
+                int(dut.entry_flash_offset_out.value),
+                int(dut.entry_ddr_addr_out.value),
+                int(dut.entry_size_out.value),
+                int(dut.entry_crc32_out.value),
+            ))
+        if done or err:
+            final_status = {
+                name: int(getattr(dut, name).value)
+                for name in ("flash_ready", "ddr_cmd", "ddr_cmd_en", "ddr_addr", "ddr_wr_data",
+                             "ddr_wr_data_en", "ddr_wr_data_end", "ddr_wr_data_mask", "busy",
+                             "done", "error", "crc_error", "header_valid", "entry_valid",
+                             "entry_count_out", "image_len_out", "entry_kind_out",
+                             "entry_flash_offset_out", "entry_ddr_addr_out", "entry_size_out",
+                             "entry_crc32_out", "entries_loaded", "model_crc_valid",
+                             "eeg_model_crc", "ecg_model_crc", "emg_model_crc")
+            }
+
+        s_clk.value = 1
+        await t5
+        s_clk.value = 0
+        await t1
+
         if response_valid:
             pending = None
-        if before["flash_ready"] and pointer < len(image):
+        if fready and pointer < img_len:
             pointer += 1
-        if before["header_valid"]:
-            assert not header_seen
-            assert before["entry_count_out"] == len(records)
-            assert before["image_len_out"] == image_length
-            header_seen = True
-        if before["entry_valid"]:
-            entry_events.append(tuple(before[name] for name in
-                ("entry_kind_out", "entry_flash_offset_out", "entry_ddr_addr_out",
-                 "entry_size_out", "entry_crc32_out")))
-        command = (before["ddr_cmd"], before["ddr_addr"])
-        payload = (before["ddr_wr_data"], before["ddr_wr_data_mask"], before["ddr_wr_data_end"])
         if held_command is not None:
-            assert before["ddr_cmd_en"] and command == held_command
+            assert cmd_en and command == held_command
         if held_data is not None:
-            assert before["ddr_wr_data_en"] and payload == held_data
-        held_command = command if before["ddr_cmd_en"] and not command_ready else None
-        held_data = payload if before["ddr_wr_data_en"] and not data_ready else None
-        if before["ddr_cmd_en"] and command_ready:
+            assert wen and payload == held_data
+        held_command = command if (cmd_en and not command_ready) else None
+        held_data = payload if (wen and not data_ready) else None
+        if cmd_en and command_ready:
             opcode, address = command
             if opcode == 0:
                 commands.append(address)
@@ -121,8 +183,8 @@ async def _run_image(dut, image, records, image_length):
                 reads.append(address)
                 response = bytes(memory.get(address + lane, 0xD7) for lane in range(32))
                 pending = (cycle + rng.randrange(1, 6), int.from_bytes(response, "little"))
-        if before["ddr_wr_data_en"] and data_ready:
-            assert before["ddr_wr_data_end"] == 1
+        if wen and data_ready:
+            assert payload[2] == 1
             data.append(payload)
             data_accepts += 1
         while commands and data:
@@ -134,14 +196,14 @@ async def _run_image(dut, image, records, image_length):
                 if not ((mask >> lane) & 1):
                     assert address + lane not in memory, "duplicate accepted byte write"
                     memory[address + lane] = (word >> (8 * lane)) & 255
-        if not before["done"] or before["error"]:
-            assert not before["model_crc_valid"]
-        if before["done"] or before["error"]:
+        if not done or err:
+            assert not mcrc_val
+        if done or err:
             assert not commands and not data and pending is None
-            return dict(status=before, memory=memory, writes=writes, reads=reads,
+            return dict(status=final_status, memory=memory, writes=writes, reads=reads,
                         pointer=pointer, header_seen=header_seen, entry_events=entry_events,
                         partial_beats=partial_beats, data_accepts=data_accepts)
-    raise AssertionError("loader did not terminate within 120000 unit cycles")
+    raise AssertionError("loader did not terminate within 450000 unit cycles")
 
 
 def _check_success(result, image, records, image_length):
@@ -155,16 +217,16 @@ def _check_success(result, image, records, image_length):
     expected_writes = [address for r in records for address in
                        range(r["address"], r["address"] + r["size"], 32)]
     expected_reads = [address for r in records if r["kind"] == 1 for address in
-                      range(r["address"], r["address"] + 2048, 32)]
+                      range(r["address"], r["address"] + 32768, 32)]
     assert result["writes"] == expected_writes
     assert result["data_accepts"] == len(expected_writes)
-    assert result["reads"] == expected_reads and len(expected_reads) == 192
+    assert result["reads"] == expected_reads and len(expected_reads) == 3072
     assert result["entry_events"] == [tuple(r[key] for key in
             ("kind", "offset", "address", "size", "crc")) for r in records]
     for r in records:
         if r["kind"] == 1:
             name = r["name"][:3] + "_model_crc"
-            assert status[name] == binascii.crc32(image[r["offset"]:r["offset"] + 2048]) == r["crc"]
+            assert status[name] == binascii.crc32(image[r["offset"]:r["offset"] + 32768]) == r["crc"]
 
 
 @cocotb.test()

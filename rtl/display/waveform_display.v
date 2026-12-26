@@ -226,9 +226,9 @@ wire [10:0] emg_rd_idx = emg_rd_sum[10:0];
 // A full count2048 permits every location; count0 permits none. RAM read during
 // concurrent overwrite is still a streaming-display implementation boundary:
 // there is no frame-frozen waveform or vendor cross-port collision proof here.
-wire [10:0] eeg_read_age=eeg_wr_ptr_pixel-11'd1-eeg_rd_idx;
 // Modulo-2048 identity: (wr_ptr - 1 - (wr_ptr + hcount + 1)) mod 2048 == (2046 - hcount) mod 2048.
-// Eliminates two 11-bit subtractors and removes `u_descriptor/dst_has_data` from the ECG/EMG age cones.
+// Eliminates two 11-bit subtractors and removes `u_descriptor/dst_has_data` from all 3 EEG/ECG/EMG age cones.
+wire [10:0] eeg_read_age=11'd2046-hcount[10:0];
 wire [10:0] ecg_read_age=11'd2046-hcount[10:0];
 wire [10:0] emg_read_age=11'd2046-hcount[10:0];
 wire eeg_read_initialized=descriptor_epoch_match && {1'b0,eeg_read_age}<eeg_descriptor_count;

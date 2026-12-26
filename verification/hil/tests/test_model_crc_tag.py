@@ -45,14 +45,14 @@ def test_actual_tile_crc_all_modalities(actual):
     args, oracle = actual
     manifest = json.loads((ROOT / "ml/weights/biomed_weights_manifest.json").read_text())
     assert manifest["magic"] == "BMEDWGT1"
-    assert manifest["version"] == 3
+    assert manifest["version"] == 4
     assert manifest["entry_count"] == 6
-    assert manifest["boot_rom_depth"] == 8192
+    assert manifest["boot_rom_depth"] == 114688
     assert all(entry["kind"] != "scale" for entry in manifest["entries"])
     manifest_crcs = {entry["name"]: int(entry["crc32"], 16) for entry in manifest["entries"]}
     for f in oracle["frames"]:
         raw = bytes.fromhex(args[1][f["modality"]].read_text())
-        assert len(raw) == 2048
+        assert len(raw) == 32768
         assert f["model_id"] == crc_bitwise(raw)
         assert f["model_id"] == manifest_crcs[f["modality"].lower() + "_cnn"]
         assert f["model_id"] != CHANNELS.index(f["modality"])
@@ -80,10 +80,10 @@ def test_full_tile_includes_padding_and_rejects_nonzero_padding(actual, tmp_path
     for frame in oracle["frames"]:
         raw = bytes.fromhex(args[1][frame["modality"]].read_text())
         assert frame["model_id"] == crc_bitwise(raw)
-        assert frame["model_id"] != crc_bitwise(raw[:2047])
+        assert frame["model_id"] != crc_bitwise(raw[:32767])
     weights = dict(args[1])
     data = bytearray.fromhex(weights["EEG"].read_text())
-    data[2047] ^= 1
+    data[32751] ^= 1
     assert crc_bitwise(data) != oracle["frames"][0]["model_id"]
     weights["EEG"] = tmp_path / "nonzero_padding.hex"
     weights["EEG"].write_text(data.hex(" "))

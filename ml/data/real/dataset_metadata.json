@@ -2,23 +2,29 @@
   "seed": 20261226,
   "dataset_source": "real_physionet",
   "real_data": true,
+  "fixed_physical_gain": true,
+  "per_window_amplitude_normalization": false,
   "patient_disjoint_verified": true,
   "adc_range_int16": [
     -2048,
     2047
   ],
-  "stft_implementation_version": "stft64-corrected-v2",
-  "stft_fingerprint": "8c87cf82458f4d76ed16a0ecbf18536088aba6d9bbfd65cc6e9e99dca2d9170e",
+  "all_open_commercial_ok_licenses": true,
+  "stft_implementation_version": "stft64-aclog",
+  "stft_fingerprint": "9ddef4892a2b60232dc7bfc26883e93af1e7d944672c43b03d9bd347d02dc5d2",
   "modalities": {
     "ecg": {
-      "source": "PhysioNet ptb-xl v1.0.3 (records500, single-superclass conf>=50, Lead II)",
-      "license": "CC BY 4.0",
-      "doi": "10.13026/kfzx-aw45",
+      "source": "PhysioNet PTB-XL v1.0.3 FULL (16,244 single-superclass records, 32,488 windows, Lead II + 12-lead offline KD teacher) + MIT-BIH NSTDB v1.0.0 + CinC 2017 v1.0.0",
+      "license": "CC BY 4.0 (PTB-XL), ODC-By 1.0 (NSTDB), CC BY 3.0 (CinC 2017)",
+      "doi": "10.13026/kfzx-aw45 (PTB-XL), 10.13026/C2HS3T (NSTDB), 10.13026/C26G6V (CinC 2017)",
       "fs_native_hz": 500,
       "fs_hz": 500,
-      "resampling": "none (native 500 Hz)",
-      "channel": "Lead II",
-      "preprocessing": "0.5-45 Hz Butterworth BP (ord 3) + 50 Hz notch (Q=30), 2 centered non-overlapping windows [452:2500]/[2500:4548], zero-mean + p99.5->1750 clipped to signed 12-bit SPI [-2048, 2047]",
+      "resampling": "none (native 500 Hz for PTB-XL)",
+      "channel": "Lead II (int16 primary) + 12 leads (float16 offline KD teacher @ 125 Hz)",
+      "physical_gain": "1 mV = 500 counts ([-4.096, +4.094] mV -> [-2048, 2047] int16)",
+      "gain_counts_per_mv": 500.0,
+      "preprocessing": "0.5-45 Hz Butterworth BP (ord 3) + 50 Hz notch (Q=30), 2 non-overlapping centered windows [452:2500]/[2500:4548], DC mean subtracted only, fixed physical gain 500 counts/mV",
+      "n_samples": 2048,
       "active_classes": 5,
       "classes": [
         "NORM",
@@ -28,361 +34,523 @@
         "HYP",
         "RESERVED"
       ],
-      "download_bytes": 333601697,
-      "records_total": 2766,
-      "records_per_split": {
-        "train": 1889,
-        "val": 443,
-        "test": 434
-      },
-      "n_samples": 2048,
       "patient_disjoint_verified": true,
       "raw_split_sha256": {
-        "train_x": "c450a44b46ebfaf44bb3a3e58fefc79f1f7e024f13a1ce682d29125bddb8e737",
-        "train_y": "d42aae8594914dcb3fe27dc4b4b79215c9ba0fbc24b3b8d3a618bfcb2badb7e1",
-        "train_pid": "cb858bb973f966e7e83831ccff5c3ff6a25aef06efc5eb5ed01487c7f8913bce",
-        "val_x": "ec949fc873843644c25967a247480b4775665d076c84ce4087a64f1ece78739c",
-        "val_y": "dc228148df740746253372cb08900b0a0bdedcffdc2ef9fa46c966ca12647bb3",
-        "val_pid": "4ca77f5f2788512da4323d698766375ff56fff069820640fa886a3c63f366254",
-        "test_x": "d496d46ea1c4d8983019684b2f4295d8011e5cf7786f0e96a05eac018bbbf15d",
-        "test_y": "6a8bf1e505c573d65c7c614587da4f15aaa875ef63954888b9412405198df1a0",
-        "test_pid": "050d41c46d9b77e11785e82b1be77977ed4c36d771e39f65e906e6af3b174468"
+        "train_x": "40a793543ff8b1a21e3a28fc7dcd7d033fea8345f5e0f377d3ec8686abfb272f",
+        "train_y": "264ceb605ed240bfceebc0cb94e8b921d6e43a859a1ae62f2d2383d4be497a36",
+        "train_pid": "fd73f974f3f883b03afa0f9d8ea8b9eda550336771c08271f61499a54ae6a88a",
+        "val_x": "ea32b0596d326d6408e56bc382a4c37c475042028adf97d315a81e019c2be3d2",
+        "val_y": "83749ba3eccc558e80b3a805b48e74c898000b2918aac55ec63e5ae06710e2dd",
+        "val_pid": "ed0660cc50a63a7482ca34a22ad883112bfd1b1705aa6714a5d864a53e1ac59a",
+        "test_x": "298c2f8b6f75ce7dc9403c49b9a8da801c9dba135c7e4ab3b66411e514b51304",
+        "test_y": "21fc51defc008da7d4fd891fe45c1205ea24dcec08568debb049f2b64c895e6e",
+        "test_pid": "393d0525f4406bbdd56df56449c7b9eb8dc69b12965a8472a76d790ccf1b7afd"
+      },
+      "aux_split_sha256": {
+        "train_teacher": "c2bacbdbd6b62110209a09d364e479641a0a37d60dc95c519cce548661f41b30",
+        "val_teacher": "2c668fac04078168ea878f5deea08ce7d4e9c7200cc32ca8e64898f20cfba399",
+        "test_teacher": "e03cbef37e11766d3bf42712c7a76836a300d2fd2462c1a50d05a8b8346f8c9d",
+        "nstdb_noise_bw": "f104c67b465085ec5542a3c4e2d3eaa01388be0f55f08304e499b338af4e8604",
+        "nstdb_noise_ma": "cf8078eff10fc6bb1cb0d6b290044563a34377bac21df1a85c84a5462f83ce45",
+        "nstdb_noise_em": "d30dcda60132a632f3ed1dc105308677fc47ae9b5e48493bd37bd121139b5cb1",
+        "cinc17_real_noisy_ood": "ed3d878fda65ec0e42b0e122343b2b2341d345e49f07fd7d49acf540a9cd40b3"
       },
       "splits": {
         "train": {
           "x": "ecg_train_x.npy",
           "y": "ecg_train_y.npy",
           "pid": "ecg_train_pid.npy",
-          "spec": "ecg_train_spec.npy",
           "x_shape": [
-            3778,
+            25914,
             2048
           ],
           "y_shape": [
-            3778
+            25914
           ],
+          "n_subjects": 11645,
+          "class_counts": {
+            "NORM": 14486,
+            "MI": 4086,
+            "STTC": 3806,
+            "CD": 2706,
+            "HYP": 830
+          },
+          "mean_rms_counts_by_class": {
+            "NORM": 66.24,
+            "MI": 51.13,
+            "STTC": 61.55,
+            "CD": 68.21,
+            "HYP": 81.94
+          },
+          "class_rms_dynamic_ratio": 1.603,
+          "clip_at_rail_pct": 0.0,
+          "teacher": "ecg_train_teacher.npy",
+          "teacher_shape": [
+            25914,
+            12,
+            512
+          ],
+          "teacher_dtype": "float16",
+          "spec": "ecg_train_spec.npy",
           "spec_shape": [
-            3778,
+            25914,
             32,
             32
-          ],
-          "n_subjects": 1877,
-          "class_counts": {
-            "NORM": 800,
-            "MI": 800,
-            "STTC": 800,
-            "CD": 800,
-            "HYP": 578
-          }
+          ]
         },
         "val": {
           "x": "ecg_val_x.npy",
           "y": "ecg_val_y.npy",
           "pid": "ecg_val_pid.npy",
-          "spec": "ecg_val_spec.npy",
           "x_shape": [
-            886,
+            3274,
             2048
           ],
           "y_shape": [
-            886
+            3274
           ],
+          "n_subjects": 1501,
+          "class_counts": {
+            "NORM": 1828,
+            "MI": 466,
+            "STTC": 510,
+            "CD": 342,
+            "HYP": 128
+          },
+          "mean_rms_counts_by_class": {
+            "NORM": 66.6,
+            "MI": 49.16,
+            "STTC": 59.8,
+            "CD": 66.69,
+            "HYP": 92.19
+          },
+          "class_rms_dynamic_ratio": 1.875,
+          "clip_at_rail_pct": 0.0002,
+          "teacher": "ecg_val_teacher.npy",
+          "teacher_shape": [
+            3274,
+            12,
+            512
+          ],
+          "teacher_dtype": "float16",
+          "spec": "ecg_val_spec.npy",
           "spec_shape": [
-            886,
+            3274,
             32,
             32
-          ],
-          "n_subjects": 434,
-          "class_counts": {
-            "NORM": 200,
-            "MI": 200,
-            "STTC": 200,
-            "CD": 200,
-            "HYP": 86
-          }
+          ]
         },
         "test": {
           "x": "ecg_test_x.npy",
           "y": "ecg_test_y.npy",
           "pid": "ecg_test_pid.npy",
-          "spec": "ecg_test_spec.npy",
           "x_shape": [
-            868,
+            3300,
             2048
           ],
           "y_shape": [
-            868
+            3300
           ],
+          "n_subjects": 1481,
+          "class_counts": {
+            "NORM": 1824,
+            "MI": 512,
+            "STTC": 484,
+            "CD": 368,
+            "HYP": 112
+          },
+          "mean_rms_counts_by_class": {
+            "NORM": 65.99,
+            "MI": 50.47,
+            "STTC": 60.44,
+            "CD": 66.54,
+            "HYP": 86.73
+          },
+          "class_rms_dynamic_ratio": 1.718,
+          "clip_at_rail_pct": 0.0,
+          "teacher": "ecg_test_teacher.npy",
+          "teacher_shape": [
+            3300,
+            12,
+            512
+          ],
+          "teacher_dtype": "float16",
+          "spec": "ecg_test_spec.npy",
           "spec_shape": [
-            868,
+            3300,
             32,
             32
-          ],
-          "n_subjects": 431,
-          "class_counts": {
-            "NORM": 200,
-            "MI": 200,
-            "STTC": 200,
-            "CD": 200,
-            "HYP": 68
-          }
+          ]
         }
-      },
-      "elapsed_s": 271.8
+      }
     },
     "eeg": {
-      "source": "PhysioNet eegmmidb v1.0.0 (30 clean subjects, runs R01..R06, channel Cz)",
-      "license": "ODC-By v1.0",
-      "doi": "10.13026/C28G6P",
-      "fs_native_hz": 160,
+      "source": "PhysioNet HMC Sleep Staging v1.1 (90 patients, 21,100 windows, AASM 5-stage)",
+      "license": "CC BY 4.0",
+      "doi": "10.13026/t79q-fr32",
+      "fs_native_hz": 256,
       "fs_hz": 256,
-      "resampling": "scipy.signal.resample_poly(up=8, down=5) (160->256 Hz exact)",
-      "channel": "Cz..",
-      "excluded_subjects": [
-        "S038",
-        "S088",
-        "S089",
-        "S092",
-        "S100",
-        "S104"
-      ],
-      "preprocessing": "1-45 Hz Butterworth BP (ord 4) @ 160 Hz -> resample_poly(8,5) -> 256 Hz; zero-mean + p99.5->1750 clipped to signed 12-bit SPI [-2048, 2047]; train 14 win/run (50% overlap R01/R02), val/test 7 non-overlap win/run",
-      "active_classes": 6,
-      "classes": [
-        "EyesOpen",
-        "EyesClosed",
-        "FistExec",
-        "FistImag",
-        "FeetExec",
-        "FeetImag"
-      ],
-      "download_bytes": 384200160,
-      "records_total": 180,
-      "records_per_split": {
-        "train": 120,
-        "val": 30,
-        "test": 30
-      },
+      "resampling": "none (native 256 Hz)",
+      "channel": "EEG C4-M1 (int16 primary) + 4 EEG channels [F4-M1, C4-M1, O2-M1, C3-M2] (float16 offline KD teacher)",
+      "physical_gain": "100 uV = 1000 counts (10 counts/uV, [-204.8, +204.7] uV -> [-2048, 2047] int16)",
+      "gain_counts_per_uv": 10.0,
+      "preprocessing": "0.5-40 Hz Butterworth BP (ord 4) + 50 Hz notch (Q=30) @ 256 Hz native; 1 centered 8.0 s window (+11..+19 s) per 30 s AASM epoch; DC mean subtracted only, fixed gain 10 counts/uV",
       "n_samples": 2048,
+      "active_classes": 5,
+      "classes": [
+        "W",
+        "N1",
+        "N2",
+        "N3",
+        "REM",
+        "RESERVED"
+      ],
       "patient_disjoint_verified": true,
       "raw_split_sha256": {
-        "train_x": "c44fc85c018341560faaf5cb5facfc5e59d72cfe0e444c3b8e27b512bcbc333e",
-        "train_y": "6268be2abf42aade5e307a7fbf36c7f5063e478dd1ca782177862fcf8a8674f2",
-        "train_pid": "3fe623a95fdd349d7a84b467e2c46c95b2ea5a1339b0768b34e66371f119fbcc",
-        "val_x": "11c43c5f0add57214cf666e062af915673b723f3d5e2727edb9f3dca1b9941e4",
-        "val_y": "1ace5b21fc464961b939c8d6b353e055be6d179dd846a923243b692927210cd4",
-        "val_pid": "a8987a6f76a40d12a9b4de201ba2d45c3e2ab9591f60c78de004e4aadcea2606",
-        "test_x": "9ac549c4c4d4e366bfe7880b069786b5713896bec58955b266773ec98754a85e",
-        "test_y": "3c6899a0be39dd43b449d283da85f2e0cad701e760f6a8757589e48817b038a6",
-        "test_pid": "8354752fd6c091d68aea568d7834e5d13efd7f2d636b4c05bc4a91a0b7f39bae"
+        "train_x": "206f4efb98efb0e24c48aac37c43c2371e248429afb0c8fa395a4c94312418a8",
+        "train_y": "e9071fd844e00c82ca0d8b88ad5353c39a81a576ffa5b0c6b94c1c71b47cd6cc",
+        "train_pid": "82e60c855630eb0720b8d0bc25f379ca924a86cfa05ebc8b340cc949c16c54c5",
+        "val_x": "5a546ceae279cc0729e7dc10f73aa5459f0ab47ace5f5399fad8d7183074d185",
+        "val_y": "36b694575ceaac1c6afa55c1e74b44b4b028969149bb69a63d17a63a467934f6",
+        "val_pid": "47e6c80790ce4ad7a2953748e722f704df91087304a58308022cab1e857643fd",
+        "test_x": "9e103963f1f60f876f1a4808aee4ecbe37194d395552452d3547a5f6389c0e54",
+        "test_y": "8338dd6142445b2a220d90601dc3d14f0c6d0e17622f9eb54129de6b5acc61be",
+        "test_pid": "f699a3655352728e518d3b82be5891a814ddb1d90653bd663b508edc1cedf18a"
+      },
+      "aux_split_sha256": {
+        "train_teacher": "9c4a6b28d293d9ea5afbd42eee7eb14267a7e87af0b809fade71da436d5d4c90",
+        "val_teacher": "ba7daed05f883b4b83e05dcc0e9bdd1f3c09d981deb9d88b1d89405065a4e6a3",
+        "test_teacher": "4a5c479057a9a7041dc81d048138003f002a517831d7a8e06911ac987abe1354"
       },
       "splits": {
         "train": {
           "x": "eeg_train_x.npy",
           "y": "eeg_train_y.npy",
           "pid": "eeg_train_pid.npy",
-          "spec": "eeg_train_spec.npy",
           "x_shape": [
-            1680,
+            15500,
             2048
           ],
           "y_shape": [
-            1680
+            15500
           ],
+          "n_subjects": 62,
+          "class_counts": {
+            "W": 2656,
+            "N1": 1668,
+            "N2": 5709,
+            "N3": 2967,
+            "REM": 2500
+          },
+          "mean_rms_counts_by_class": {
+            "W": 219.09,
+            "N1": 153.84,
+            "N2": 156.68,
+            "N3": 245.87,
+            "REM": 117.16
+          },
+          "class_rms_dynamic_ratio": 2.099,
+          "clip_at_rail_pct": 0.2518,
+          "teacher": "eeg_train_teacher.npy",
+          "teacher_shape": [
+            15500,
+            4,
+            2048
+          ],
+          "teacher_dtype": "float16",
+          "spec": "eeg_train_spec.npy",
           "spec_shape": [
-            1680,
+            15500,
             32,
             32
-          ],
-          "n_subjects": 20,
-          "class_counts": {
-            "EyesOpen": 280,
-            "EyesClosed": 280,
-            "FistExec": 280,
-            "FistImag": 280,
-            "FeetExec": 280,
-            "FeetImag": 280
-          }
+          ]
         },
         "val": {
           "x": "eeg_val_x.npy",
           "y": "eeg_val_y.npy",
           "pid": "eeg_val_pid.npy",
-          "spec": "eeg_val_spec.npy",
           "x_shape": [
-            210,
+            2800,
             2048
           ],
           "y_shape": [
-            210
+            2800
           ],
+          "n_subjects": 14,
+          "class_counts": {
+            "W": 497,
+            "N1": 375,
+            "N2": 1005,
+            "N3": 520,
+            "REM": 403
+          },
+          "mean_rms_counts_by_class": {
+            "W": 169.9,
+            "N1": 127.28,
+            "N2": 139.75,
+            "N3": 188.94,
+            "REM": 97.75
+          },
+          "class_rms_dynamic_ratio": 1.933,
+          "clip_at_rail_pct": 0.0794,
+          "teacher": "eeg_val_teacher.npy",
+          "teacher_shape": [
+            2800,
+            4,
+            2048
+          ],
+          "teacher_dtype": "float16",
+          "spec": "eeg_val_spec.npy",
           "spec_shape": [
-            210,
+            2800,
             32,
             32
-          ],
-          "n_subjects": 5,
-          "class_counts": {
-            "EyesOpen": 35,
-            "EyesClosed": 35,
-            "FistExec": 35,
-            "FistImag": 35,
-            "FeetExec": 35,
-            "FeetImag": 35
-          }
+          ]
         },
         "test": {
           "x": "eeg_test_x.npy",
           "y": "eeg_test_y.npy",
           "pid": "eeg_test_pid.npy",
-          "spec": "eeg_test_spec.npy",
           "x_shape": [
-            210,
+            2800,
             2048
           ],
           "y_shape": [
-            210
+            2800
           ],
+          "n_subjects": 14,
+          "class_counts": {
+            "W": 583,
+            "N1": 306,
+            "N2": 982,
+            "N3": 555,
+            "REM": 374
+          },
+          "mean_rms_counts_by_class": {
+            "W": 190.76,
+            "N1": 143.52,
+            "N2": 181.7,
+            "N3": 266.58,
+            "REM": 117.31
+          },
+          "class_rms_dynamic_ratio": 2.272,
+          "clip_at_rail_pct": 0.2869,
+          "teacher": "eeg_test_teacher.npy",
+          "teacher_shape": [
+            2800,
+            4,
+            2048
+          ],
+          "teacher_dtype": "float16",
+          "spec": "eeg_test_spec.npy",
           "spec_shape": [
-            210,
+            2800,
             32,
             32
-          ],
-          "n_subjects": 5,
-          "class_counts": {
-            "EyesOpen": 35,
-            "EyesClosed": 35,
-            "FistExec": 35,
-            "FistImag": 35,
-            "FeetExec": 35,
-            "FeetImag": 35
-          }
+          ]
         }
-      },
-      "elapsed_s": 34.4
+      }
     },
     "emg": {
-      "source": "PhysioNet grabmyo v1.1.0 (Session1, 43 participants, gestures 11..16, trials [1, 2], bipolar F1-F9)",
+      "source": "PhysioNet GRABMyo v1.1.0 FULL (43 subjects x 3 sessions x 7 trials x 6 gestures, 10,836 windows)",
       "license": "CC BY 4.0",
       "doi": "10.13026/89dm-f662",
       "fs_native_hz": 2048,
       "fs_hz": 1000,
       "resampling": "scipy.signal.resample_poly(up=125, down=256) (2048->1000 Hz exact)",
-      "channel": "F1 - F9 (bipolar longitudinal forearm, converted to physical mV prior to subtraction)",
-      "preprocessing": "20-450 Hz Butterworth BP (ord 4) + 60 Hz notch (Q=30) @ 2048 Hz -> resample_poly(125,256) -> 1000 Hz; 2 centered non-overlapping windows; zero-mean + p99.5->1750 clipped to signed 12-bit [-2048, 2047]",
+      "channel": "F7-F15 (bipolar forearm, physical mV before subtraction) + 14 bipolar pairs [8 forearm + 6 wrist] (float16 offline KD teacher)",
+      "physical_gain": "1 mV = 3000 counts ([-0.6827, +0.6823] mV -> [-2048, 2047] int16)",
+      "gain_counts_per_mv": 3000.0,
+      "preprocessing": "Physical mV subtraction -> 20-450 Hz Butterworth BP (ord 4) + 60 Hz notch (Q=30) @ 2048 Hz -> resample_poly(125,256) -> 1000 Hz; 2 centered non-overlapping 2048-sample windows; DC mean subtracted only, fixed gain",
+      "n_samples": 2048,
       "active_classes": 6,
       "classes": [
+        "Rest",
         "WristExt",
         "WristFlex",
         "Supination",
-        "Pronation",
         "HandOpen",
         "HandClose"
       ],
-      "download_bytes": 339779141,
-      "records_total": 516,
-      "records_per_split": {
-        "train": 360,
-        "val": 72,
-        "test": 84
-      },
-      "n_samples": 2048,
+      "cross_day_session_array": "emg_{split}_session.npy (values 1, 2, 3)",
       "patient_disjoint_verified": true,
       "raw_split_sha256": {
-        "train_x": "a80630d88b29a6ca510720377a8cd888d7b8506206c90ebdb78e1270e6dcbc00",
-        "train_y": "ffcec6d7aa381ca314bbb0eede472d01942b620bebc685166290f7b26a2546d3",
-        "train_pid": "3016b3c4b923fddec4896c29f1842828dc96ae68e5d0c8851f25e18ec9de0917",
-        "val_x": "996eff64d75fba7677bed3215d29425b1943e2ac92732f22d5b73aeae9a291e8",
-        "val_y": "296d885ec994c58303e894a0a5ccde2bc4a574a705f75304d047f0880b2490cd",
-        "val_pid": "eb9c4e49dd8a1debb0f7e4f964e132d94c330c2abd0e752a139fc273b7343982",
-        "test_x": "04fb36f403a6a375759e9180f5d3239ad78fd451d64e9e053e09b02daea277a2",
-        "test_y": "871e385d54140a73d2ca1cc2c833d7ff72911ab0213adf1f924ade7e400fbee7",
-        "test_pid": "9b583d55053f827e630c96ec26cb197155c2868e0376d5e0e1c238d100e2c25c"
+        "train_x": "1588270caa1dcd174661a14e89d094af26db014882bf119a56de8c829b8bb31c",
+        "train_y": "9e0ffc22c58d89c0527c1bed9924e07e0f6dbff753f6bf7790031474ce52e70d",
+        "train_pid": "ca32611f4e51a27cc786d1c60dea241cfe8ab2e6478b437d9e12f6d6297ad94a",
+        "val_x": "478c19ceba613da81f65882da67a9966a5b0583fae1e7a17b85d2d856b6a57f9",
+        "val_y": "bb950b1ccf13d61cbb91ca074a2497a2e4bb9eaa20632db67ab5451b7593acc9",
+        "val_pid": "4c237d1ec113a32378c247f802df567ac017a2556745a09dea7b7f45ecb735ac",
+        "test_x": "107e93609d83d3ce8e280b7dcd16231e9c71b63e1cfa7575047d5f654a6c9075",
+        "test_y": "aabe433a9d65b0c918bff5691083324fdea7df6bfd6bc67f7afeb4e519df879d",
+        "test_pid": "d50822b64c8df1bea9e5b27ba75dd960e11cd02c270a732cd9324318da0af6e9"
+      },
+      "aux_split_sha256": {
+        "train_teacher": "3eaa1ccae03dc7e16649bee0a6c689ce6f562f35c7d70d99bc0f003f25af096e",
+        "train_session": "7daa06f90d5194ec780d5eee23b47cafffde057568de907f7f6e8f2e423d4bb1",
+        "train_trial": "fd02fedb7fdb63ac353848ed18f99813488f59e815d007053c17920faeee08eb",
+        "val_teacher": "25bc8669fdc75e5225a386c94d5d8e5e44e47eb02a4c49e694c8a2b2dff444bc",
+        "val_session": "84e373786cfddd6d45cace8b32709831353fdfe9801d08ea6f1c50075d2d5410",
+        "val_trial": "622a255cba425fa3d29319a2eb92e72ba722483aa0b47b0e82e2b78a238fffa5",
+        "test_teacher": "54d3dc8a17df838851a91102a80ee66e21f799674ac4717afeb8b8c1bcfa0545",
+        "test_session": "303e9d9c9d38d56a754d13487b132bb63a740d6d0cffd7b45b86160ea57feba3",
+        "test_trial": "fd810efdddc55ae1945c25e983b11c672d2fc53378a351ba9be5afb6fcc8fd5f"
       },
       "splits": {
         "train": {
           "x": "emg_train_x.npy",
           "y": "emg_train_y.npy",
           "pid": "emg_train_pid.npy",
-          "spec": "emg_train_spec.npy",
           "x_shape": [
-            720,
+            7560,
             2048
           ],
           "y_shape": [
-            720
-          ],
-          "spec_shape": [
-            720,
-            32,
-            32
+            7560
           ],
           "n_subjects": 30,
           "class_counts": {
-            "WristExt": 120,
-            "WristFlex": 120,
-            "Supination": 120,
-            "Pronation": 120,
-            "HandOpen": 120,
-            "HandClose": 120
-          }
+            "Rest": 1260,
+            "WristExt": 1260,
+            "WristFlex": 1260,
+            "Supination": 1260,
+            "HandOpen": 1260,
+            "HandClose": 1260
+          },
+          "mean_rms_counts_by_class": {
+            "Rest": 23.91,
+            "WristExt": 323.33,
+            "WristFlex": 48.79,
+            "Supination": 65.45,
+            "HandOpen": 117.92,
+            "HandClose": 111.83
+          },
+          "class_rms_dynamic_ratio": 13.523,
+          "clip_at_rail_pct": 0.0375,
+          "teacher": "emg_train_teacher.npy",
+          "teacher_shape": [
+            7560,
+            14,
+            2048
+          ],
+          "teacher_dtype": "float16",
+          "session": "emg_train_session.npy",
+          "session_counts": {
+            "1": 2520,
+            "2": 2520,
+            "3": 2520
+          },
+          "trial": "emg_train_trial.npy",
+          "spec": "emg_train_spec.npy",
+          "spec_shape": [
+            7560,
+            32,
+            32
+          ]
         },
         "val": {
           "x": "emg_val_x.npy",
           "y": "emg_val_y.npy",
           "pid": "emg_val_pid.npy",
-          "spec": "emg_val_spec.npy",
           "x_shape": [
-            144,
+            1512,
             2048
           ],
           "y_shape": [
-            144
-          ],
-          "spec_shape": [
-            144,
-            32,
-            32
+            1512
           ],
           "n_subjects": 6,
           "class_counts": {
-            "WristExt": 24,
-            "WristFlex": 24,
-            "Supination": 24,
-            "Pronation": 24,
-            "HandOpen": 24,
-            "HandClose": 24
-          }
+            "Rest": 252,
+            "WristExt": 252,
+            "WristFlex": 252,
+            "Supination": 252,
+            "HandOpen": 252,
+            "HandClose": 252
+          },
+          "mean_rms_counts_by_class": {
+            "Rest": 38.03,
+            "WristExt": 383.1,
+            "WristFlex": 60.91,
+            "Supination": 85.53,
+            "HandOpen": 142.57,
+            "HandClose": 124.27
+          },
+          "class_rms_dynamic_ratio": 10.074,
+          "clip_at_rail_pct": 0.0343,
+          "teacher": "emg_val_teacher.npy",
+          "teacher_shape": [
+            1512,
+            14,
+            2048
+          ],
+          "teacher_dtype": "float16",
+          "session": "emg_val_session.npy",
+          "session_counts": {
+            "1": 504,
+            "2": 504,
+            "3": 504
+          },
+          "trial": "emg_val_trial.npy",
+          "spec": "emg_val_spec.npy",
+          "spec_shape": [
+            1512,
+            32,
+            32
+          ]
         },
         "test": {
           "x": "emg_test_x.npy",
           "y": "emg_test_y.npy",
           "pid": "emg_test_pid.npy",
-          "spec": "emg_test_spec.npy",
           "x_shape": [
-            168,
+            1764,
             2048
           ],
           "y_shape": [
-            168
-          ],
-          "spec_shape": [
-            168,
-            32,
-            32
+            1764
           ],
           "n_subjects": 7,
           "class_counts": {
-            "WristExt": 28,
-            "WristFlex": 28,
-            "Supination": 28,
-            "Pronation": 28,
-            "HandOpen": 28,
-            "HandClose": 28
-          }
+            "Rest": 294,
+            "WristExt": 294,
+            "WristFlex": 294,
+            "Supination": 294,
+            "HandOpen": 294,
+            "HandClose": 294
+          },
+          "mean_rms_counts_by_class": {
+            "Rest": 20.44,
+            "WristExt": 463.17,
+            "WristFlex": 57.95,
+            "Supination": 73.26,
+            "HandOpen": 139.3,
+            "HandClose": 135.12
+          },
+          "class_rms_dynamic_ratio": 22.66,
+          "clip_at_rail_pct": 0.1781,
+          "teacher": "emg_test_teacher.npy",
+          "teacher_shape": [
+            1764,
+            14,
+            2048
+          ],
+          "teacher_dtype": "float16",
+          "session": "emg_test_session.npy",
+          "session_counts": {
+            "1": 588,
+            "2": 588,
+            "3": 588
+          },
+          "trial": "emg_test_trial.npy",
+          "spec": "emg_test_spec.npy",
+          "spec_shape": [
+            1764,
+            32,
+            32
+          ]
         }
-      },
-      "elapsed_s": 66.7
+      }
     }
   }
 }

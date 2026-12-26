@@ -24,7 +24,7 @@ from pathlib import Path
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, Timer
+from cocotb.triggers import First, RisingEdge, Timer
 
 from coverage.functional_coverage import cover
 
@@ -32,7 +32,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 EEG_WEIGHTS = PROJECT_ROOT / "rtl/roms/eeg/cnn_weights.hex"
 ECG_WEIGHTS = PROJECT_ROOT / "rtl/roms/ecg/cnn_weights.hex"
 EMG_WEIGHTS = PROJECT_ROOT / "rtl/roms/emg/cnn_weights.hex"
-WEIGHT_BASE = {0: 0, 1: 4096, 2: 8192}
+WEIGHT_BASE = {0: 0, 1: 0x10000, 2: 0x20000}
 
 
 def _read_weight_hex(path: Path) -> list[int]:
@@ -62,15 +62,10 @@ async def test_real_top_boot_loads_ddr_and_releases_ai(dut):
         await RisingEdge(dut.clk)
     dut.rst_n.value = 1
 
-    # ── Boot: wait for the on-chip loader to finish streaming the 8 KB ROM to DDR ──
-    done = False
-    for _ in range(180000):
-        await RisingEdge(dut.clk)
-        if dut.weight_load_done.value.is_resolvable and int(dut.weight_load_done.value):
-            done = True
-            break
-        if dut.weight_load_error.value.is_resolvable and int(dut.weight_load_error.value):
-            break
+    # ── Boot: wait for the on-chip loader to finish streaming the 112 KB v4 ROM to DDR ──
+    if not (dut.weight_load_done.value.is_resolvable and int(dut.weight_load_done.value)):
+        await First(RisingEdge(dut.weight_load_done), RisingEdge(dut.weight_load_error), Timer(15, unit="ms"))
+    done = bool(dut.weight_load_done.value.is_resolvable and int(dut.weight_load_done.value))
 
     assert done, "real top boot FSM never asserted weight_load_done"
     assert int(dut.weight_load_error.value) == 0, (
@@ -79,12 +74,12 @@ async def test_real_top_boot_loads_ddr_and_releases_ai(dut):
     )
     cover("system.real_top_weight_boot")
 
-    # ── DDR payload correctness: per-channel 2,048 B weight image landed at its base ──
+    # ── DDR payload correctness: per-channel 32,768 B weight image landed at its base ──
     for channel, path in ((0, EEG_WEIGHTS), (1, ECG_WEIGHTS), (2, EMG_WEIGHTS)):
         expected = _read_weight_hex(path)
-        assert len(expected) == 2048, f"{path} len={len(expected)} != 2048"
+        assert len(expected) == 32768, f"{path} len={len(expected)} != 32768"
         base = WEIGHT_BASE[channel]
-        observed = [int(dut.u_ddr3.mem[base + i].value) for i in range(2048)]
+        observed = [int(dut.u_ddr3.mem[base + i].value) for i in range(32768)]
         assert observed == expected, (
             f"DDR payload mismatch for channel {channel} at base {base}: "
             f"{observed[:8]} != {expected[:8]}"
@@ -184,14 +179,9 @@ async def test_boot_error_replay_does_not_enable_ai(dut):
         await RisingEdge(dut.clk)
     dut.rst_n.value = 1
 
-    err = False
-    for _ in range(80000):
-        await RisingEdge(dut.clk)
-        if dut.weight_load_error.value.is_resolvable and int(dut.weight_load_error.value):
-            err = True
-            break
-        if int(dut.weight_load_done.value):
-            break
+    if not (dut.weight_load_error.value.is_resolvable and int(dut.weight_load_error.value)):
+        await First(RisingEdge(dut.weight_load_error), RisingEdge(dut.weight_load_done), Timer(2, unit="ms"))
+    err = bool(dut.weight_load_error.value.is_resolvable and int(dut.weight_load_error.value))
     assert err, "corrupt weight image did not raise weight_load_error"
     assert int(dut.weight_load_done.value) == 0, "boot reported done on a corrupt image"
     assert int(dut.boot_run_enable.value) == 0, "boot reached RUN despite the error"

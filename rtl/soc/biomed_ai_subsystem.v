@@ -31,15 +31,15 @@ module biomed_ai_subsystem #(
     parameter [23:0]  MODEL_LOAD_TIMEOUT    = 24'd4096,
     parameter integer NUM_CLASSES           = 6,
     parameter integer CLASS_BITS            = (NUM_CLASSES <= 2) ? 1 : $clog2(NUM_CLASSES),
-    parameter [28:0]  EEG_WEIGHT_BASE       = 29'd0,
-    parameter [28:0]  ECG_WEIGHT_BASE       = 29'd4096,
-    parameter [28:0]  EMG_WEIGHT_BASE       = 29'd8192,
+    parameter [28:0]  EEG_WEIGHT_BASE       = 29'h0000_0000,
+    parameter [28:0]  ECG_WEIGHT_BASE       = 29'h0001_0000,
+    parameter [28:0]  EMG_WEIGHT_BASE       = 29'h0002_0000,
     parameter [7:0]   EEG_NORMAL_CLASS      = 8'd0,
-    parameter [7:0]   EEG_CRITICAL_CLASS    = 8'd2,
+    parameter [7:0]   EEG_CRITICAL_CLASS    = 8'hFF,
     parameter [7:0]   ECG_NORMAL_CLASS      = 8'd0,
-    parameter [7:0]   ECG_CRITICAL_CLASS    = 8'd4,
+    parameter [7:0]   ECG_CRITICAL_CLASS    = 8'd1,
     parameter [7:0]   EMG_NORMAL_CLASS      = 8'd0,
-    parameter [7:0]   EMG_CRITICAL_CLASS    = 8'd3,
+    parameter [7:0]   EMG_CRITICAL_CLASS    = 8'hFF,
     parameter [4:0]   PIPELINE_FLUSH_CYCLES = 5'd15,
     parameter [9:0]   CNN_CACHE_LOAD_CYCLES = 10'd512,
     parameter [23:0]  CNN_INFER_TIMEOUT     = 24'd1_000_000
@@ -235,6 +235,10 @@ reg [2:0]  last_class_r;
 reg signed [7:0] last_max_score_r;
 reg [47:0] last_logits_r;
 reg [19:0] last_cycles_r;
+reg [15:0] last_raw_mav_r;
+reg [15:0] last_spec_ac_q4_r;
+reg [11:0] last_rail_cnt_r;
+reg [7:0]  last_margin_r;
 
 assign sw_auto_sched_en = sys_ctrl_r[0];
 assign sw_mode_override = sys_ctrl_r[1];
@@ -255,11 +259,11 @@ wire apb_en_cfg    = (ENABLE_APB != 0);
 wire apb_setup_rd  = apb_en_cfg && apb_psel && !apb_penable && !apb_pwrite;
 wire apb_write_en  = apb_en_cfg && apb_psel && apb_penable && apb_pwrite;
 wire [15:0] apb_off = apb_paddr[15:0];
-wire apb_is_wgt_win = (apb_off[15:11] == 5'b0001_0); // 0x1000..0x17FF (2048 B)
+wire apb_is_wgt_win = apb_off[15]; // 0x8000..0xFFFF (32,768 B = 8192 x 32b)
 
 // ── Core State & Weight Cache Interconnect ────────────────────────────────────
 reg [3:0]  state;
-reg [1:0]  channel;
+(* syn_maxfan = 12 *) reg [1:0] channel;
 reg [11:0] sample_count;
 reg [4:0]  reset_count;
 reg [23:0] wait_count;
@@ -270,11 +274,14 @@ reg        sw_mode_active;   // 1 if current transaction was launched via APB
 wire        prefetch_busy;
 wire        prefetch_done;
 wire        cache_wr_en;
-wire [10:0] cache_wr_addr;
+wire [14:0] cache_wr_addr;
 wire [7:0]  cache_wr_data;
 wire        wgt_rd_en;
-wire [10:0] wgt_rd_addr;
-wire [7:0]  wgt_rd_data;
+wire [14:0] wgt_rd_addr;
+wire [63:0] wgt_rd_data64;
+/* verilator lint_off UNUSEDSIGNAL */
+wire [7:0]  wgt_rd_data_unused;
+/* verilator lint_on UNUSEDSIGNAL */
 wire [31:0] wgt_apb_rdata;
 
 assign active_channel = channel;
@@ -319,30 +326,40 @@ wire eeg_disc = EXTENDED_CONTRACT ? eeg_discontinuity : 1'b0;
 wire ecg_disc = EXTENDED_CONTRACT ? ecg_discontinuity : 1'b0;
 wire emg_disc = EXTENDED_CONTRACT ? emg_discontinuity : 1'b0;
 wire [31:0] now_ms = EXTENDED_CONTRACT ? timestamp_now : 32'd0;
-wire [31:0] selected_epoch = !EXTENDED_CONTRACT ? 32'd0 :
-    (channel == CH_EEG) ? eeg_epoch : (channel == CH_ECG) ? ecg_epoch : emg_epoch;
 wire selected_discontinuity =
     (channel == CH_EEG) ? eeg_disc : (channel == CH_ECG) ? ecg_disc : emg_disc;
 
-// Shallow 2-level LUT4 XOR-OR inequality tree instead of a 22-stage ripple-carry
-// ALU subtractor on `(selected_epoch != tx_epoch)`, keeping intermediate control
-// wires unpreserved so GowinSynthesis collapses `flush_w` into a shallow cone.
-wire [31:0] tx_ep_xor = selected_epoch ^ tx_epoch;
-(* syn_keep = 1 *) wire [3:0] tx_ep_grp_nz = {
-    (|tx_ep_xor[31:24]),
-    (|tx_ep_xor[23:16]),
-    (|tx_ep_xor[15:8]),
-    (|tx_ep_xor[7:0])
+// Pre-compute per-channel 32-bit epoch mismatch in parallel shallow 4-bit
+// LUT4 OR-trees (zero carry chain) so `channel[1:0]` enters only a 1-bit mux.
+wire [31:0] eeg_ep_xor_w = EXTENDED_CONTRACT ? (eeg_epoch ^ tx_epoch) : 32'd0;
+wire [31:0] ecg_ep_xor_w = EXTENDED_CONTRACT ? (ecg_epoch ^ tx_epoch) : 32'd0;
+wire [31:0] emg_ep_xor_w = EXTENDED_CONTRACT ? (emg_epoch ^ tx_epoch) : 32'd0;
+(* syn_keep = 1 *) wire [7:0] eeg_ep_n_w = {
+    (|eeg_ep_xor_w[31:28]), (|eeg_ep_xor_w[27:24]), (|eeg_ep_xor_w[23:20]), (|eeg_ep_xor_w[19:16]),
+    (|eeg_ep_xor_w[15:12]), (|eeg_ep_xor_w[11:8]),  (|eeg_ep_xor_w[7:4]),   (|eeg_ep_xor_w[3:0])
 };
-wire tx_ep_mismatch = |tx_ep_grp_nz;
+(* syn_keep = 1 *) wire [7:0] ecg_ep_n_w = {
+    (|ecg_ep_xor_w[31:28]), (|ecg_ep_xor_w[27:24]), (|ecg_ep_xor_w[23:20]), (|ecg_ep_xor_w[19:16]),
+    (|ecg_ep_xor_w[15:12]), (|ecg_ep_xor_w[11:8]),  (|ecg_ep_xor_w[7:4]),   (|ecg_ep_xor_w[3:0])
+};
+(* syn_keep = 1 *) wire [7:0] emg_ep_n_w = {
+    (|emg_ep_xor_w[31:28]), (|emg_ep_xor_w[27:24]), (|emg_ep_xor_w[23:20]), (|emg_ep_xor_w[19:16]),
+    (|emg_ep_xor_w[15:12]), (|emg_ep_xor_w[11:8]),  (|emg_ep_xor_w[7:4]),   (|emg_ep_xor_w[3:0])
+};
+(* syn_keep = 1 *) wire eeg_ep_mm_w = (|eeg_ep_n_w[7:4]) || (|eeg_ep_n_w[3:0]);
+(* syn_keep = 1 *) wire ecg_ep_mm_w = (|ecg_ep_n_w[7:4]) || (|ecg_ep_n_w[3:0]);
+(* syn_keep = 1 *) wire emg_ep_mm_w = (|emg_ep_n_w[7:4]) || (|emg_ep_n_w[3:0]);
+(* syn_keep = 1 *) wire tx_ep_mismatch =
+    (channel == CH_EEG) ? eeg_ep_mm_w :
+    (channel == CH_ECG) ? ecg_ep_mm_w : emg_ep_mm_w;
 
-wire transaction_bad = sw_mode_active ?
-    (flush_w || selected_discontinuity || weight_prefetch_error) :
-    (flush_w || selected_discontinuity || tx_ep_mismatch ||
-     !ddr_calib_ok || weight_prefetch_error || calib_lost || model_integrity_error || integrity_revoked);
+(* syn_keep = 1 *) wire tx_bad_common   = flush_w || selected_discontinuity || weight_prefetch_error;
+(* syn_keep = 1 *) wire tx_bad_auto     = tx_ep_mismatch || !ddr_calib_ok || calib_lost || model_integrity_error || integrity_revoked;
+(* syn_keep = 1 *) wire transaction_bad = sw_mode_active ? tx_bad_common : (tx_bad_common || tx_bad_auto);
+(* syn_keep = 1 *) wire wgt_tx_bad      = sw_mode_active ? tx_bad_common : (tx_bad_common || tx_bad_auto);
 
 assign weights_ready = sw_auto_sched_en ?
-    (model_valid && !transaction_bad && !cnn_timeout_error) :
+    (model_valid && !wgt_tx_bad && !cnn_timeout_error) :
     (sw_wgt_ready && !weight_prefetch_error && !cnn_timeout_error);
 
 reg [1:0] selected_ready_channel;
@@ -385,7 +402,10 @@ wire sw_chan_ready = (sw_ch_sel == CH_EEG) ? (eeg_frame_ready && !eeg_disc) :
 wire sw_reserve_fire = !sw_auto_sched_en && (state == ST_IDLE) && sw_start_req &&
                        sw_chan_ready && !flush_w;
 
-wire reserve_fire_tx = auto_reserve_fire || sw_reserve_fire;
+(* syn_maxfan = 16 *) wire reserve_fire_tx = auto_reserve_fire || sw_reserve_fire;
+(* syn_keep = 1 *) wire [1:0] res_ch_sel_w = sw_auto_sched_en ? selected_ready_channel : sw_ch_sel;
+(* syn_maxfan = 16 *) wire res_sel_eeg = (res_ch_sel_w == CH_EEG);
+(* syn_maxfan = 16 *) wire res_sel_ecg = (res_ch_sel_w == CH_ECG);
 
 assign eeg_reserve = (auto_reserve_fire && (selected_ready_channel == CH_EEG)) ||
                      (sw_reserve_fire   && (sw_ch_sel == CH_EEG));
@@ -420,10 +440,10 @@ function [28:0] weight_base_for_channel;
     end
 endfunction
 
-// ── DDR3 2,048-Byte Weight Prefetcher & Dual-Access BSRAM Weight Cache ────────
+// ── DDR3 32,768-Byte Weight Prefetcher & Dual-Access BSRAM Weight Cache ───────
 ddr3_weight_prefetcher #(
-    .BEATS  (64),
-    .ADDR_W (11)
+    .BEATS  (1024),
+    .ADDR_W (15)
 ) u_weight_prefetch (
     .sys_clk           (sys_clk),
     .rst_n             (rst_n),
@@ -456,21 +476,22 @@ weight_cache u_weight_cache (
     .wr_data   (cache_wr_data),
     .apb_we    (apb_wgt_we),
     .apb_re    (apb_wgt_re),
-    .apb_addr  (apb_off[10:2]),
+    .apb_addr  (apb_off[14:2]),
     .apb_wstrb (apb_pstrb),
     .apb_wdata (apb_pwdata),
     .apb_rdata (wgt_apb_rdata),
     .rd_en     (wgt_rd_en),
     .rd_addr   (wgt_rd_addr),
-    .rd_data   (wgt_rd_data)
+    .rd_data64 (wgt_rd_data64),
+    .rd_data   (wgt_rd_data_unused)
 );
 
 // ── STFT + TinyCNN-v2 Shared Compute Pipeline ─────────────────────────────────
 wire channel_is_eeg = (channel == CH_EEG);
 wire channel_is_ecg = (channel == CH_ECG);
 wire channel_is_emg = (channel == CH_EMG);
-wire collecting = (state == ST_COLLECT) && (sample_count < 12'd2048) &&
-                  (sw_mode_active || weights_ready);
+(* syn_keep = 1 *) wire collect_wgt_ok = sw_mode_active || weights_ready;
+(* syn_keep = 1 *) wire collecting = (state == ST_COLLECT) && (sample_count < 12'd2048) && collect_wgt_ok;
 
 assign eeg_ready = collecting && channel_is_eeg;
 assign ecg_ready = collecting && channel_is_ecg;
@@ -499,6 +520,13 @@ wire       spec_shared_ready;
 reg        spec_shared_valid_d;
 wire       spec_shared_start = spec_shared_valid && !spec_shared_valid_d;
 
+wire               raw_shared_rd_en;
+wire [10:0]        raw_shared_rd_addr;
+wire signed [15:0] raw_shared_rd_data;
+wire [15:0]        stft_raw_mav_counts;
+wire [15:0]        stft_spec_ac_mean_q4;
+wire [11:0]        stft_adc_rail_count;
+
 stft_top u_shared_stft (
     .sys_clk          (sys_clk),
     .rst_n            (pipe_run_stft),
@@ -510,35 +538,48 @@ stft_top u_shared_stft (
     .hamming_rom_addr (hamming_rom_addr),
     .hamming_rom_data (hamming_rom_data),
     .twiddle_rom_addr (twiddle_rom_addr),
-    .twiddle_rom_data (twiddle_rom_data)
+    .twiddle_rom_data (twiddle_rom_data),
+    .raw_rd_en        (raw_shared_rd_en),
+    .raw_rd_addr      (raw_shared_rd_addr),
+    .raw_rd_data      (raw_shared_rd_data),
+    .raw_mav_counts   (stft_raw_mav_counts),
+    .spec_ac_mean_q4  (stft_spec_ac_mean_q4),
+    .adc_rail_count   (stft_adc_rail_count)
 );
 
 wire [CLASS_BITS-1:0] cnn_class;
 wire signed [7:0]     cnn_max_score;
 wire [47:0]           cnn_logits_flat;
+wire [7:0]            cnn_margin;
 wire                  cnn_done;
+/* verilator lint_off UNUSEDSIGNAL */
 wire                  cnn_busy_unused;
+/* verilator lint_on UNUSEDSIGNAL */
 wire [19:0]           cnn_cycle_count;
 
 cnn_top #(
     .NUM_CLASSES (NUM_CLASSES),
     .CLASS_BITS  (CLASS_BITS)
 ) u_shared_cnn (
-    .sys_clk     (sys_clk),
-    .rst_n       (pipe_run_cnn),
-    .spec_in     (spec_shared),
-    .spec_valid  (spec_shared_valid),
-    .spec_start  (spec_shared_start),
-    .spec_ready  (spec_shared_ready),
-    .wgt_rd_en   (wgt_rd_en),
-    .wgt_rd_addr (wgt_rd_addr),
-    .wgt_rd_data (wgt_rd_data),
-    .class_out   (cnn_class),
-    .max_score   (cnn_max_score),
-    .logits_flat (cnn_logits_flat),
-    .done        (cnn_done),
-    .busy        (cnn_busy_unused),
-    .cycle_count (cnn_cycle_count)
+    .sys_clk          (sys_clk),
+    .rst_n            (pipe_run_cnn),
+    .raw_rd_en        (raw_shared_rd_en),
+    .raw_rd_addr      (raw_shared_rd_addr),
+    .raw_rd_data      (raw_shared_rd_data),
+    .spec_in          (spec_shared),
+    .spec_valid       (spec_shared_valid),
+    .spec_start       (spec_shared_start),
+    .spec_ready       (spec_shared_ready),
+    .wgt_rd_en        (wgt_rd_en),
+    .wgt_rd_addr      (wgt_rd_addr),
+    .wgt_rd_data      (wgt_rd_data64),
+    .class_out        (cnn_class),
+    .max_score        (cnn_max_score),
+    .logits_flat      (cnn_logits_flat),
+    .top1_top2_margin (cnn_margin),
+    .done             (cnn_done),
+    .busy             (cnn_busy_unused),
+    .cycle_count      (cnn_cycle_count)
 );
 
 // ── Hardware Fallback Fusion (active in AUTO mode / standalone sim) ───────────
@@ -567,34 +608,43 @@ localparam [1:0]
 
 function [1:0] eeg_severity_map;
     input [CLASS_BITS-1:0] c;
+    reg [7:0] c8;
     begin
-        if (c == EEG_NORMAL_CLASS[CLASS_BITS-1:0])        eeg_severity_map = SEVERITY_NORMAL;
-        else if (c == EEG_CRITICAL_CLASS[CLASS_BITS-1:0]) eeg_severity_map = SEVERITY_CRITICAL;
-        else                                              eeg_severity_map = SEVERITY_ABNORMAL;
+        c8 = {{(8-CLASS_BITS){1'b0}}, c};
+        if (c8 == EEG_CRITICAL_CLASS)        eeg_severity_map = SEVERITY_CRITICAL;
+        else if (EEG_CRITICAL_CLASS == 8'hFF) eeg_severity_map = SEVERITY_NORMAL;
+        else if (c8 == EEG_NORMAL_CLASS)     eeg_severity_map = SEVERITY_NORMAL;
+        else                                 eeg_severity_map = SEVERITY_ABNORMAL;
     end
 endfunction
 
 function [1:0] ecg_severity_map;
     input [CLASS_BITS-1:0] c;
+    reg [7:0] c8;
     begin
-        if (c == ECG_NORMAL_CLASS[CLASS_BITS-1:0])        ecg_severity_map = SEVERITY_NORMAL;
-        else if (c == ECG_CRITICAL_CLASS[CLASS_BITS-1:0]) ecg_severity_map = SEVERITY_CRITICAL;
-        else                                              ecg_severity_map = SEVERITY_ABNORMAL;
+        c8 = {{(8-CLASS_BITS){1'b0}}, c};
+        if (c8 == ECG_NORMAL_CLASS)          ecg_severity_map = SEVERITY_NORMAL;
+        else if (c8 == ECG_CRITICAL_CLASS)   ecg_severity_map = SEVERITY_CRITICAL;
+        else                                 ecg_severity_map = SEVERITY_ABNORMAL;
     end
 endfunction
 
 function [1:0] emg_severity_map;
     input [CLASS_BITS-1:0] c;
+    reg [7:0] c8;
     begin
-        if (c == EMG_NORMAL_CLASS[CLASS_BITS-1:0])        emg_severity_map = SEVERITY_NORMAL;
-        else if (c == EMG_CRITICAL_CLASS[CLASS_BITS-1:0]) emg_severity_map = SEVERITY_CRITICAL;
-        else                                              emg_severity_map = SEVERITY_ABNORMAL;
+        c8 = {{(8-CLASS_BITS){1'b0}}, c};
+        if (c8 == EMG_CRITICAL_CLASS)        emg_severity_map = SEVERITY_CRITICAL;
+        else if (EMG_CRITICAL_CLASS == 8'hFF) emg_severity_map = SEVERITY_NORMAL;
+        else if (c8 == EMG_NORMAL_CLASS)     emg_severity_map = SEVERITY_NORMAL;
+        else                                 emg_severity_map = SEVERITY_ABNORMAL;
     end
 endfunction
 
-(* syn_maxfan = 32 *) wire commit_event = (state == ST_WAIT) && (sample_count == 12'd2048) &&
-                    cnn_done && ({{(32-CLASS_BITS){1'b0}}, cnn_class} < NUM_CLASSES) &&
-                    (sw_mode_active || weights_ready);
+(* syn_keep = 1 *) wire commit_cnn_hit = (state == ST_WAIT) && (sample_count == 12'd2048) &&
+                    cnn_done && ({{(32-CLASS_BITS){1'b0}}, cnn_class} < NUM_CLASSES);
+(* syn_keep = 1 *) wire commit_wgt_ok  = sw_mode_active || weights_ready;
+(* syn_maxfan = 32 *) wire commit_event = commit_cnn_hit && commit_wgt_ok;
 
 wire [CLASS_BITS-1:0] eeg_class_dec = (commit_event && channel_is_eeg) ? cnn_class : eeg_class_r;
 wire [CLASS_BITS-1:0] ecg_class_dec = (commit_event && channel_is_ecg) ? cnn_class : ecg_class_r;
@@ -604,49 +654,83 @@ wire [1:0] eeg_severity = eeg_severity_map(eeg_class_dec);
 wire [1:0] ecg_severity = ecg_severity_map(ecg_class_dec);
 wire [1:0] emg_severity = emg_severity_map(emg_class_dec);
 
-wire eeg_current = (committed_valid[2] && (!EXTENDED_CONTRACT || (eeg_result_epoch == eeg_epoch))) ||
-                   (commit_event && channel_is_eeg);
-wire ecg_current = (committed_valid[1] && (!EXTENDED_CONTRACT || (ecg_result_epoch == ecg_epoch))) ||
-                   (commit_event && channel_is_ecg);
-wire emg_current = (committed_valid[0] && (!EXTENDED_CONTRACT || (emg_result_epoch == emg_epoch))) ||
-                   (commit_event && channel_is_emg);
+(* syn_keep = 1 *) wire eeg_base_cur = committed_valid[2] && (!EXTENDED_CONTRACT || (eeg_result_epoch == eeg_epoch));
+(* syn_keep = 1 *) wire ecg_base_cur = committed_valid[1] && (!EXTENDED_CONTRACT || (ecg_result_epoch == ecg_epoch));
+(* syn_keep = 1 *) wire emg_base_cur = committed_valid[0] && (!EXTENDED_CONTRACT || (emg_result_epoch == emg_epoch));
+
+wire eeg_current = eeg_base_cur || (commit_event && channel_is_eeg);
+wire ecg_current = ecg_base_cur || (commit_event && channel_is_ecg);
+wire emg_current = emg_base_cur || (commit_event && channel_is_emg);
 
 wire [31:0] eeg_stored_age  = now_ms - eeg_result_time;
 wire [31:0] ecg_stored_age  = now_ms - ecg_result_time;
 wire [31:0] emg_stored_age  = now_ms - emg_result_time;
 wire [31:0] transaction_age = now_ms - tx_timestamp;
-wire eeg_age_expired = (commit_event && channel_is_eeg) ? (transaction_age > EEG_STALE_MS) : (eeg_stored_age > EEG_STALE_MS);
-wire ecg_age_expired = (commit_event && channel_is_ecg) ? (transaction_age > ECG_STALE_MS) : (ecg_stored_age > ECG_STALE_MS);
-wire emg_age_expired = (commit_event && channel_is_emg) ? (transaction_age > EMG_STALE_MS) : (emg_stored_age > EMG_STALE_MS);
+(* syn_keep = 1 *) wire tx_exp_eeg = (transaction_age > EEG_STALE_MS);
+(* syn_keep = 1 *) wire tx_exp_ecg = (transaction_age > ECG_STALE_MS);
+(* syn_keep = 1 *) wire tx_exp_emg = (transaction_age > EMG_STALE_MS);
+(* syn_keep = 1 *) wire st_exp_eeg = (eeg_stored_age  > EEG_STALE_MS);
+(* syn_keep = 1 *) wire st_exp_ecg = (ecg_stored_age  > ECG_STALE_MS);
+(* syn_keep = 1 *) wire st_exp_emg = (emg_stored_age  > EMG_STALE_MS);
 wire [31:0] spo2_age = now_ms - spo2_timestamp;
 wire [31:0] temp_age = now_ms - temp_timestamp;
+(* syn_keep = 1 *) wire spo2_exp_w = spo2_valid && (spo2_age > VITALS_STALE_MS);
+(* syn_keep = 1 *) wire temp_exp_w = temp_valid && (temp_age > VITALS_STALE_MS);
 
 wire global_ai_error = model_integrity_error || integrity_revoked || weight_prefetch_error ||
                        cnn_invalid_class_error || cnn_timeout_error || calib_lost || !ddr_calib_ok;
 
-assign source_valid_out = EXTENDED_CONTRACT ?
-    {eeg_current, ecg_current, emg_current, spo2_valid, temp_valid} : 5'b11111;
+// Exact Shannon cofactoring around 1-bit `commit_event` reduces `commit_event ->
+// source_valid_out / source_stale_out` from 5 LUT levels to 1 final 2:1 LUT mux.
+(* syn_keep = 1 *) wire [4:0] src_valid_c0 = EXTENDED_CONTRACT ?
+    {eeg_base_cur, ecg_base_cur, emg_base_cur, spo2_valid, temp_valid} : 5'b11111;
+(* syn_keep = 1 *) wire [4:0] src_valid_c1 = EXTENDED_CONTRACT ?
+    {eeg_base_cur || channel_is_eeg, ecg_base_cur || channel_is_ecg, emg_base_cur || channel_is_emg, spo2_valid, temp_valid} : 5'b11111;
+
+assign source_valid_out = commit_event ? src_valid_c1 : src_valid_c0;
+
+wire eeg_age_expired = (commit_event && channel_is_eeg) ? tx_exp_eeg : st_exp_eeg;
+wire ecg_age_expired = (commit_event && channel_is_ecg) ? tx_exp_ecg : st_exp_ecg;
+wire emg_age_expired = (commit_event && channel_is_emg) ? tx_exp_emg : st_exp_emg;
 
 wire [4:0] age_expired = {
     eeg_current && eeg_age_expired,
     ecg_current && ecg_age_expired,
     emg_current && emg_age_expired,
-    spo2_valid && (spo2_age > VITALS_STALE_MS),
-    temp_valid && (temp_age > VITALS_STALE_MS)
+    spo2_exp_w,
+    temp_exp_w
 };
 
 reg [4:0]  expired_latched;
 reg [31:0] spo2_stamp_seen;
 reg [31:0] temp_stamp_seen;
+(* syn_keep = 1 *) wire spo2_fresh_w = (spo2_timestamp != spo2_stamp_seen);
+(* syn_keep = 1 *) wire temp_fresh_w = (temp_timestamp != temp_stamp_seen);
 wire [4:0] fresh_event = {
     commit_event && channel_is_eeg,
     commit_event && channel_is_ecg,
     commit_event && channel_is_emg,
-    (spo2_timestamp != spo2_stamp_seen),
-    (temp_timestamp != temp_stamp_seen)
+    spo2_fresh_w,
+    temp_fresh_w
 };
 
-assign source_stale_out = EXTENDED_CONTRACT ? (age_expired | (expired_latched & ~fresh_event)) : 5'd0;
+(* syn_keep = 1 *) wire [4:0] src_stale_c0 = EXTENDED_CONTRACT ? {
+    (eeg_base_cur && st_exp_eeg) || expired_latched[4],
+    (ecg_base_cur && st_exp_ecg) || expired_latched[3],
+    (emg_base_cur && st_exp_emg) || expired_latched[2],
+    spo2_exp_w || (expired_latched[1] && !spo2_fresh_w),
+    temp_exp_w || (expired_latched[0] && !temp_fresh_w)
+} : 5'd0;
+
+(* syn_keep = 1 *) wire [4:0] src_stale_c1 = EXTENDED_CONTRACT ? {
+    channel_is_eeg ? tx_exp_eeg : src_stale_c0[4],
+    channel_is_ecg ? tx_exp_ecg : src_stale_c0[3],
+    channel_is_emg ? tx_exp_emg : src_stale_c0[2],
+    src_stale_c0[1],
+    src_stale_c0[0]
+} : 5'd0;
+
+assign source_stale_out = commit_event ? src_stale_c1 : src_stale_c0;
 
 always @(posedge sys_clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -751,11 +835,11 @@ always @(posedge sys_clk or negedge rst_n) begin
         tx_timestamp            <= 32'd0;
         legacy_frame_id         <= 32'd0;
     end else if (reserve_fire_tx) begin
-        tx_epoch                <= !EXTENDED_CONTRACT ? 32'd0 : (eeg_reserve ? eeg_epoch : ecg_reserve ? ecg_epoch : emg_epoch);
-        tx_frame_id             <= !EXTENDED_CONTRACT ? legacy_frame_id : (eeg_reserve ? eeg_frame_id : ecg_reserve ? ecg_frame_id : emg_frame_id);
-        tx_timestamp            <= !EXTENDED_CONTRACT ? 32'd0 : (eeg_reserve ? eeg_frame_timestamp : ecg_reserve ? ecg_frame_timestamp : emg_frame_timestamp);
+        tx_epoch                <= !EXTENDED_CONTRACT ? 32'd0 : (res_sel_eeg ? eeg_epoch : res_sel_ecg ? ecg_epoch : emg_epoch);
+        tx_frame_id             <= !EXTENDED_CONTRACT ? legacy_frame_id : (res_sel_eeg ? eeg_frame_id : res_sel_ecg ? ecg_frame_id : emg_frame_id);
+        tx_timestamp            <= !EXTENDED_CONTRACT ? 32'd0 : (res_sel_eeg ? eeg_frame_timestamp : res_sel_ecg ? ecg_frame_timestamp : emg_frame_timestamp);
         legacy_frame_id         <= legacy_frame_id + 32'd1;
-        tx_expected_crc         <= !EXTENDED_CONTRACT ? 32'd0 : (eeg_reserve ? expected_eeg_crc : ecg_reserve ? expected_ecg_crc : expected_emg_crc);
+        tx_expected_crc         <= !EXTENDED_CONTRACT ? 32'd0 : (res_sel_eeg ? expected_eeg_crc : res_sel_ecg ? expected_ecg_crc : expected_emg_crc);
         tx_expected_crc_valid   <= !EXTENDED_CONTRACT || expected_model_crc_valid;
         expected_crc_mismatch_r <= 1'b0;
     end else begin
@@ -804,6 +888,10 @@ always @(posedge sys_clk or negedge rst_n) begin
         last_max_score_r        <= 8'sd0;
         last_logits_r           <= 48'd0;
         last_cycles_r           <= 20'd0;
+        last_raw_mav_r          <= 16'd0;
+        last_spec_ac_q4_r       <= 16'd0;
+        last_rail_cnt_r         <= 12'd0;
+        last_margin_r           <= 8'd0;
     end else begin
         prefetch_start      <= 1'b0;
         result_valid        <= 1'b0;
@@ -822,7 +910,7 @@ always @(posedge sys_clk or negedge rst_n) begin
             sw_accel_done           <= 1'b0;
         end
 
-        if (apb_wgt_we && (apb_off[10:2] == 9'd511)) begin
+        if (apb_wgt_we && (apb_off[14:2] == 13'd8191)) begin
             sw_wgt_ready <= 1'b1;
         end
 
@@ -955,10 +1043,14 @@ always @(posedge sys_clk or negedge rst_n) begin
                         result_epoch     <= tx_epoch;
                         result_timestamp <= tx_timestamp;
                         result_model_id  <= ~model_crc;
-                        last_class_r     <= cnn_class[2:0];
-                        last_max_score_r <= cnn_max_score;
-                        last_logits_r    <= cnn_logits_flat;
-                        last_cycles_r    <= cnn_cycle_count;
+                        last_class_r      <= cnn_class[2:0];
+                        last_max_score_r  <= cnn_max_score;
+                        last_logits_r     <= cnn_logits_flat;
+                        last_cycles_r     <= cnn_cycle_count;
+                        last_raw_mav_r    <= stft_raw_mav_counts;
+                        last_spec_ac_q4_r <= stft_spec_ac_mean_q4;
+                        last_rail_cnt_r   <= stft_adc_rail_count;
+                        last_margin_r     <= cnn_margin;
                         sw_accel_done    <= 1'b1;
                         case (channel)
                             CH_EEG: begin
@@ -1138,7 +1230,9 @@ wire [31:0] vitals_raw_word = {
     spo2_raw
 };
 
-wire wgt_loading_w = (state == ST_SW_PREFETCH) || (state == ST_PREFETCH);
+wire sw_load_pending_w  = !sw_auto_sched_en && (state == ST_IDLE) && sw_load_wgt_req;
+wire sw_start_pending_w = !sw_auto_sched_en && (state == ST_IDLE) && sw_start_req;
+wire wgt_loading_w      = (state == ST_SW_PREFETCH) || (state == ST_PREFETCH) || sw_load_pending_w;
 
 wire [31:0] accel_status_word = {
     11'd0,
@@ -1150,8 +1244,8 @@ wire [31:0] accel_status_word = {
     cnn_invalid_class_error,
     cnn_timeout_error,
     wgt_loading_w,
-    sw_wgt_ready,
-    sw_accel_done,
+    (sw_wgt_ready && !sw_load_pending_w),
+    (sw_accel_done && !sw_load_pending_w && !sw_start_pending_w),
     ai_busy
 };
 
@@ -1185,6 +1279,8 @@ always @(*) begin
         16'h0218: csr_rd_mux = expected_model_crc_valid ? expected_eeg_crc : 32'd0;
         16'h021C: csr_rd_mux = expected_model_crc_valid ? expected_ecg_crc : 32'd0;
         16'h0220: csr_rd_mux = expected_model_crc_valid ? expected_emg_crc : 32'd0;
+        16'h0224: csr_rd_mux = {last_raw_mav_r, last_spec_ac_q4_r};
+        16'h0228: csr_rd_mux = {12'd0, last_margin_r, last_rail_cnt_r};
 
         16'h2000: csr_rd_mux = {31'd0, osd_ctrl_override_r};
         16'h2004: csr_rd_mux = osd_summary_shadow;

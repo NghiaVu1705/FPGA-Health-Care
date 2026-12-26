@@ -1,6 +1,6 @@
 `default_nettype none
 // =============================================================================
-// ddr3_weight_prefetcher.v — 2,048-Byte (64 x 32 B) DDR3 Weight Tile Prefetcher
+// ddr3_weight_prefetcher.v — 32,768-Byte (1024 x 32 B) DDR3 Weight Prefetcher
 // =============================================================================
 //
 // Issues one outstanding 32-byte logical read at a time; requires exactly one
@@ -9,8 +9,8 @@
 // =============================================================================
 module ddr3_weight_prefetcher #(
     parameter [2:0]   CMD_READ       = 3'b001,
-    parameter integer BEATS          = 64,
-    parameter integer ADDR_W         = 11,
+    parameter integer BEATS          = 1024,
+    parameter integer ADDR_W         = 15,
     parameter integer TIMEOUT_CYCLES = 65536
 )(
     input  wire              sys_clk,
@@ -45,7 +45,7 @@ localparam [2:0]
 localparam [31:0] TILE_BYTES = BEATS * 32;
 
 reg [2:0]   state;
-reg [5:0]   beat_idx;
+reg [9:0]   beat_idx;
 reg [4:0]   byte_idx;
 reg [255:0] rd_buf;
 reg [28:0]  base_r;
@@ -55,12 +55,16 @@ wire cmd_fire         = ddr_cmd_en && ddr_cmd_ready;
 wire response_allowed = (state == WAIT) || ((state == ISSUE) && cmd_fire);
 wire bad_response     = ddr_rd_data_valid && (!response_allowed || !ddr_rd_data_end);
 
-wire [10:0] full_wr_addr = {beat_idx, byte_idx};
+/* verilator lint_off UNUSEDSIGNAL */
+wire [14:0] full_wr_addr = {beat_idx, byte_idx};
+/* verilator lint_on UNUSEDSIGNAL */
 
 assign ddr_cmd       = CMD_READ;
 assign ddr_cmd_en    = (state == ISSUE) && !error;
-assign ddr_addr      = base_r + {18'd0, beat_idx, 5'd0};
-assign cache_wr_en   = (state == DRAIN) && !error && !bad_response;
+assign ddr_addr      = base_r + {14'd0, beat_idx, 5'd0};
+// Pure FF-driven write enable decouples BSRAM fanout from cross-die ddr_rd_data_valid;
+// any bad_response during DRAIN immediately latches sticky `error=1` & `state=FAULT`.
+assign cache_wr_en   = (state == DRAIN) && !error;
 assign cache_wr_addr = full_wr_addr[ADDR_W-1:0];
 assign cache_wr_data = rd_buf[{byte_idx, 3'b000} +: 8];
 
@@ -70,7 +74,7 @@ always @(posedge sys_clk or negedge rst_n) begin
         busy       <= 1'b0;
         done       <= 1'b0;
         error      <= 1'b0;
-        beat_idx   <= 6'd0;
+        beat_idx   <= 10'd0;
         byte_idx   <= 5'd0;
         rd_buf     <= 256'd0;
         wait_timer <= 32'd0;
@@ -88,10 +92,10 @@ always @(posedge sys_clk or negedge rst_n) begin
                     wait_timer <= 32'd0;
                     if (start) begin
                         base_r   <= base_addr;
-                        beat_idx <= 6'd0;
+                        beat_idx <= 10'd0;
                         byte_idx <= 5'd0;
                         busy     <= 1'b1;
-                        if ((base_addr[4:0] != 5'd0) || (BEATS < 1) || (BEATS > 64) ||
+                        if ((base_addr[4:0] != 5'd0) || (BEATS < 1) || (BEATS > 1024) ||
                             (({4'b0, base_addr} + {1'b0, TILE_BYTES}) > 33'h020000000)) begin
                             error <= 1'b1;
                             busy  <= 1'b0;
@@ -139,10 +143,10 @@ always @(posedge sys_clk or negedge rst_n) begin
                     if (byte_idx == 5'd31) begin
                         byte_idx   <= 5'd0;
                         wait_timer <= 32'd0;
-                        if ({26'd0, beat_idx} == (BEATS - 1)) begin
+                        if ({22'd0, beat_idx} == (BEATS - 1)) begin
                             state <= DONE;
                         end else begin
-                            beat_idx <= beat_idx + 6'd1;
+                            beat_idx <= beat_idx + 10'd1;
                             state    <= ISSUE;
                         end
                     end else begin

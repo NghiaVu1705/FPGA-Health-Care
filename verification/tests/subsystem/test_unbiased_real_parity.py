@@ -1,28 +1,28 @@
-"""Bit-exact RTL parity verification of `cnn_top` on unbiased (non-curated) test vectors.
+"""Bit-exact RTL parity verification of `biomed_ai_subsystem` (STFT + BioTF-MinGRU + OOD CSRs)
+on ALL 90 unbiased held-out real PhysioNet patient vectors (`ml/reports/unbiased_rtl_parity_vectors.npz`).
 
-Addresses Deepseek's ML/DV critique that curated `replay_*.hex` demos cannot stand in
-for unbiased RTL arithmetic parity proof:
-  1. If `ml/reports/unbiased_rtl_parity_vectors.npz` exists (produced by ML benchmark/eval),
-     loads and verifies EVERY vector in it through `cnn_top` in Verilator!
-  2. Otherwise (and additionally), draws stratified unbiased test samples across all 6
-     classes × 3 modalities directly from `ml/data/{eeg,ecg,emg}_test_spec.npy` (or
-     deterministic random spectrograms if `.npy` files are absent) using deterministic
-     seed indices — NEVER cherry-picking `cnn-correct` samples!
-
-Asserts 100% bit-exact agreement on all 6 signed INT8 logits, `class_out`, and `max_score`
-between `cnn_top` RTL and `ml/common/cnn_reference.py`.
+Runs the complete hardware signal path (`stft_top` Tap-1/Tap-2 -> `cnn_top`/`cnn_engine` ->
+`weight_cache` 32 KB -> `ddr3_weight_prefetcher` 1024-beat -> APB3 CSRs) in Verilator + SVA
+and asserts 100% bit-exact agreement on ALL 90 vectors (30 EEG + 30 ECG + 30 EMG):
+  1. All 6 signed INT8 logits (`REG_ACCEL_LOGITS_0_3 (0x0208)`, `REG_ACCEL_LOGITS_4_5 (0x020C)`)
+  2. Predicted `class_out` and `max_score` (`REG_ACCEL_STATUS (0x0204)`)
+  3. Signal-energy OOD CSR `REG_ACCEL_SIG_ENERGY (0x0224)` (`{raw_mav_counts, spec_ac_mean_q4}`)
+  4. Clip/margin OOD CSR `REG_ACCEL_CLIP_STAT (0x0228)` (`{12'd0, top1_top2_margin, adc_rail_count}`)
+  5. 32 KB weight tile streaming IEEE CRC-32 (`REG_ACCEL_WGT_CRC32 (0x0214)`) and
+     16-byte OOD calibration envelope readback at `0xF800_FFF0..0xFFFC`
 """
 
 from __future__ import annotations
 
-import os
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 import cocotb
 import numpy as np
 from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
+from cocotb.triggers import Edge, FallingEdge, First, RisingEdge, Timer
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT / "ml") not in sys.path:
@@ -30,14 +30,29 @@ if str(PROJECT_ROOT / "ml") not in sys.path:
 
 from common.cnn_reference import cnn_forward  # noqa: E402
 from common.weight_image import decode_weight_image, read_hex_image  # noqa: E402
+from preprocess.stft_transform import load_roms, spectrogram  # noqa: E402
 
 PARITY_NPZ = PROJECT_ROOT / "ml/reports/unbiased_rtl_parity_vectors.npz"
+HAMMING_HEX = PROJECT_ROOT / "rtl/roms/hamming_coeff_rom.hex"
+TWIDDLE_HEX = PROJECT_ROOT / "rtl/roms/fft_twiddle_rom.hex"
 WEIGHT_HEX = {
-    "eeg": PROJECT_ROOT / "rtl/roms/eeg/cnn_weights.hex",
-    "ecg": PROJECT_ROOT / "rtl/roms/ecg/cnn_weights.hex",
-    "emg": PROJECT_ROOT / "rtl/roms/emg/cnn_weights.hex",
+    0: ("eeg", 0x0000_0000, PROJECT_ROOT / "rtl/roms/eeg/cnn_weights.hex"),
+    1: ("ecg", 0x0001_0000, PROJECT_ROOT / "rtl/roms/ecg/cnn_weights.hex"),
+    2: ("emg", 0x0002_0000, PROJECT_ROOT / "rtl/roms/emg/cnn_weights.hex"),
 }
-DATA_DIR = PROJECT_ROOT / "ml/data"
+CH_NAMES = ("eeg", "ecg", "emg")
+
+APB_BASE = 0xF800_0000
+REG_SYS_CTRL = APB_BASE + 0x0004
+REG_ACCEL_CTRL = APB_BASE + 0x0200
+REG_ACCEL_STATUS = APB_BASE + 0x0204
+REG_ACCEL_LOGITS_0_3 = APB_BASE + 0x0208
+REG_ACCEL_LOGITS_4_5 = APB_BASE + 0x020C
+REG_ACCEL_CYCLES = APB_BASE + 0x0210
+REG_ACCEL_WGT_CRC32 = APB_BASE + 0x0214
+REG_ACCEL_SIG_ENERGY = APB_BASE + 0x0224
+REG_ACCEL_CLIP_STAT = APB_BASE + 0x0228
+REG_OOD_ENV_BASE = APB_BASE + 0xFFF0
 
 
 def _to_int8(b: int) -> int:
@@ -45,153 +60,316 @@ def _to_int8(b: int) -> int:
     return b - 256 if (b & 0x80) else b
 
 
-def _unpack_logits(raw48: int) -> list[int]:
-    return [_to_int8((raw48 >> (8 * i)) & 0xFF) for i in range(6)]
+def _unpack_logits_csr(l03: int, l45: int) -> list[int]:
+    return [
+        _to_int8((l03 >> 0) & 0xFF),
+        _to_int8((l03 >> 8) & 0xFF),
+        _to_int8((l03 >> 16) & 0xFF),
+        _to_int8((l03 >> 24) & 0xFF),
+        _to_int8((l45 >> 0) & 0xFF),
+        _to_int8((l45 >> 8) & 0xFF),
+    ]
+
+
+def _pack_256(chunk: bytes) -> int:
+    return int.from_bytes(chunk.ljust(32, b"\x00"), "little")
+
+
+async def _apb_write(dut, addr: int, data: int, pstrb: int = 0xF) -> None:
+    await FallingEdge(dut.sys_clk)
+    dut.apb_psel.value = 1
+    dut.apb_penable.value = 0
+    dut.apb_pwrite.value = 1
+    dut.apb_paddr.value = addr
+    dut.apb_pwdata.value = data & 0xFFFFFFFF
+    dut.apb_pstrb.value = pstrb
+    await RisingEdge(dut.sys_clk)
+    await FallingEdge(dut.sys_clk)
+    dut.apb_penable.value = 1
+    await RisingEdge(dut.sys_clk)
+    assert int(dut.apb_pready.value) == 1 and int(dut.apb_pslverr.value) == 0
+    await FallingEdge(dut.sys_clk)
+    dut.apb_psel.value = 0
+    dut.apb_penable.value = 0
+    dut.apb_pwrite.value = 0
+
+
+async def _apb_read(dut, addr: int) -> int:
+    await FallingEdge(dut.sys_clk)
+    dut.apb_psel.value = 1
+    dut.apb_penable.value = 0
+    dut.apb_pwrite.value = 0
+    dut.apb_paddr.value = addr
+    dut.apb_pwdata.value = 0
+    dut.apb_pstrb.value = 0
+    await RisingEdge(dut.sys_clk)
+    await FallingEdge(dut.sys_clk)
+    dut.apb_penable.value = 1
+    await RisingEdge(dut.sys_clk)
+    assert int(dut.apb_pready.value) == 1 and int(dut.apb_pslverr.value) == 0
+    val = int(dut.apb_prdata.value) & 0xFFFFFFFF
+    await FallingEdge(dut.sys_clk)
+    dut.apb_psel.value = 0
+    dut.apb_penable.value = 0
+    return val
+
+
+async def _drive_stft_roms(dut, hamming: list[int], twiddle: list[int]) -> None:
+    """Event-driven 1-cycle sync ROM models (zero VPI overhead during 256k-cycle CNN)."""
+
+    async def _ham_loop() -> None:
+        a = dut.hamming_rom_addr
+        d = dut.hamming_rom_data
+        while True:
+            await Edge(a)
+            await RisingEdge(dut.sys_clk)
+            d.value = hamming[int(a.value) & 0x3F] if a.value.is_resolvable else 0
+
+    async def _tw_loop() -> None:
+        a = dut.twiddle_rom_addr
+        d = dut.twiddle_rom_data
+        while True:
+            await Edge(a)
+            await RisingEdge(dut.sys_clk)
+            d.value = twiddle[int(a.value) & 0x1F] if a.value.is_resolvable else 0
+
+    cocotb.start_soon(_ham_loop())
+    cocotb.start_soon(_tw_loop())
+    await RisingEdge(dut.sys_clk)
+    dut.hamming_rom_data.value = hamming[0]
+    dut.twiddle_rom_data.value = twiddle[0]
+
+
+async def _drive_ddr_responder(dut, mem_by_base: dict[int, bytes]) -> None:
+    """Event-driven 1-cycle DDR3 native read responder (zero idle polling)."""
+    cmd_en = dut.ddr_cmd_en
+    ddr_addr = dut.ddr_addr
+    rd_data = dut.ddr_rd_data
+    rd_valid = dut.ddr_rd_data_valid
+    rd_end = dut.ddr_rd_data_end
+
+    dut.ddr_cmd_ready.value = 1
+    rd_data.value = 0
+    rd_valid.value = 0
+    rd_end.value = 0
+
+    while True:
+        if not (cmd_en.value.is_resolvable and int(cmd_en.value)):
+            await RisingEdge(cmd_en)
+        await RisingEdge(dut.sys_clk)
+        if cmd_en.value.is_resolvable and int(cmd_en.value):
+            addr = int(ddr_addr.value)
+            base = (addr // 0x10000) * 0x10000
+            off = addr - base
+            buf = mem_by_base.get(base, b"")
+            chunk = buf[off : off + 32] if off < len(buf) else b""
+            await FallingEdge(dut.sys_clk)
+            rd_data.value = _pack_256(chunk)
+            rd_valid.value = 1
+            rd_end.value = 1
+            await RisingEdge(dut.sys_clk)
+            await FallingEdge(dut.sys_clk)
+            rd_valid.value = 0
+            rd_end.value = 0
 
 
 async def _reset(dut) -> None:
     dut.rst_n.value = 0
-    dut.spec_in.value = 0
-    dut.spec_valid.value = 0
-    dut.spec_start.value = 0
-    dut.wgt_rd_data.value = 0
-    for _ in range(6):
+    for sig_name in (
+        "eeg_sample", "eeg_valid", "eeg_frame_ready",
+        "ecg_sample", "ecg_valid", "ecg_frame_ready",
+        "emg_sample", "emg_valid", "emg_frame_ready",
+        "vitals_updated", "acquisition_flush", "timestamp_now",
+        "eeg_epoch", "ecg_epoch", "emg_epoch",
+        "eeg_frame_id", "ecg_frame_id", "emg_frame_id",
+        "eeg_frame_timestamp", "ecg_frame_timestamp", "emg_frame_timestamp",
+        "eeg_discontinuity", "ecg_discontinuity", "emg_discontinuity",
+        "spo2_timestamp", "temp_timestamp",
+        "expected_eeg_crc", "expected_ecg_crc", "expected_emg_crc",
+        "expected_model_crc_valid",
+        "apb_psel", "apb_penable", "apb_pwrite", "apb_paddr", "apb_pwdata", "apb_pstrb",
+        "csr_mode_replay", "csr_replay_case", "csr_ddr_bridge_err",
+        "csr_sensor_overflow_err", "csr_vitals_invalid", "csr_btn_status",
+        "csr_mode_epoch", "csr_eeg_queue_stat", "csr_ecg_queue_stat",
+        "csr_emg_queue_stat", "csr_proto_err_cnt",
+    ):
+        getattr(dut, sig_name).value = 0
+    dut.spo2_raw.value = 98
+    dut.temp_raw.value = 73
+    dut.spo2_valid.value = 1
+    dut.temp_valid.value = 1
+    dut.ddr_calib_ok.value = 1
+    dut.csr_ddr_calib_sys.value = 1
+    dut.csr_boot_run_enable.value = 1
+
+    for _ in range(8):
         await RisingEdge(dut.sys_clk)
     await FallingEdge(dut.sys_clk)
     dut.rst_n.value = 1
-    for _ in range(3):
+    for _ in range(4):
         await RisingEdge(dut.sys_clk)
-
-
-async def _drive_weight_bsram(dut, tile_holder: list[bytes]) -> None:
-    dut.wgt_rd_data.value = 0
-    while True:
-        await RisingEdge(dut.sys_clk)
-        if dut.wgt_rd_en.value.is_resolvable and int(dut.wgt_rd_en.value):
-            addr = int(dut.wgt_rd_addr.value) & 0x7FF
-            dut.wgt_rd_data.value = tile_holder[0][addr]
-
-
-async def _infer_one(dut, spec: np.ndarray) -> dict:
-    assert int(dut.spec_ready.value) == 1
-    flat = np.asarray(spec, dtype=np.uint8).reshape(-1)
-    assert flat.size == 1024
-    for idx, val in enumerate(flat):
-        await FallingEdge(dut.sys_clk)
-        dut.spec_in.value = int(val) & 0xFF
-        dut.spec_valid.value = 1
-        dut.spec_start.value = 1 if idx == 0 else 0
-        await RisingEdge(dut.sys_clk)
-    await FallingEdge(dut.sys_clk)
-    dut.spec_valid.value = 0
-    dut.spec_start.value = 0
-
-    if int(dut.done.value) == 0:
-        await First(RisingEdge(dut.done), Timer(5, unit="ms"))
-    assert int(dut.done.value) == 1, "cnn_top timed out waiting for done"
-    res = {
-        "class_out": int(dut.class_out.value),
-        "max_score": dut.max_score.value.to_signed(),
-        "logits": _unpack_logits(int(dut.logits_flat.value)),
-        "cycles": int(dut.cycle_count.value),
-    }
-    await RisingEdge(dut.sys_clk)
-    return res
-
-
-def _load_unbiased_vectors(seed: int) -> tuple[str, list[tuple[str, int, np.ndarray, int | None]]]:
-    """Return `(source_desc, [(modality, sample_idx, spec_32x32_uint8, optional_true_label), ...])`."""
-    vectors: list[tuple[str, int, np.ndarray, int | None]] = []
-
-    if PARITY_NPZ.is_file():
-        npz = np.load(PARITY_NPZ, allow_pickle=False)
-        keys = set(npz.files)
-        for mod in ("eeg", "ecg", "emg"):
-            for key_cand in (f"{mod}_specs", f"{mod}_spec", f"{mod}_x"):
-                if key_cand in keys:
-                    arr = np.asarray(npz[key_cand], dtype=np.uint8)
-                    if arr.ndim == 3 and arr.shape[1:] == (32, 32):
-                        labels = npz.get(f"{mod}_labels", npz.get(f"{mod}_y", None))
-                        for i in range(min(len(arr), 12)):
-                            lbl = int(labels[i]) if labels is not None else None
-                            vectors.append((mod, i, arr[i], lbl))
-                        break
-        if vectors:
-            return f"ml/reports/{PARITY_NPZ.name}", vectors
-
-    # Stratified unbiased draw from real PhysioNet test split (`ml/data/real/*_test_spec.npy`),
-    # falling back to `ml/data/synthetic/` or `ml/data/` when present.
-    rng = np.random.default_rng(seed ^ 0x20260713)
-    for cand_dir in (DATA_DIR / "real", DATA_DIR / "synthetic", DATA_DIR):
-        if all((cand_dir / f"{m}_test_spec.npy").is_file() for m in ("eeg", "ecg", "emg")):
-            for mod in ("eeg", "ecg", "emg"):
-                specs = np.load(cand_dir / f"{mod}_test_spec.npy")
-                labels = np.load(cand_dir / f"{mod}_test_y.npy")
-                uniq_classes = [int(c) for c in np.unique(labels)]
-                per_cls = max(1, 6 // max(1, len(uniq_classes)))
-                for cls in uniq_classes:
-                    idxs = np.flatnonzero(labels == cls)
-                    picks = rng.choice(idxs, size=min(per_cls, len(idxs)), replace=False)
-                    for pick in picks:
-                        vectors.append((mod, int(pick), np.asarray(specs[int(pick)], dtype=np.uint8), cls))
-            rel_dir = cand_dir.relative_to(PROJECT_ROOT)
-            return f"{rel_dir}/*_test_spec.npy (stratified unbiased draw)", vectors
-
-    # Final fallback: deterministic random spectrograms (3 modalities x 4 samples = 12)
-    for mod in ("eeg", "ecg", "emg"):
-        for i in range(4):
-            spec = rng.integers(0, 128, size=(32, 32), dtype=np.uint8)
-            vectors.append((mod, i, spec, None))
-    return "deterministic_random_fallback", vectors
 
 
 @cocotb.test()
-async def test_unbiased_real_parity(dut):
-    """Prove 100% bit-exact RTL parity across unbiased multi-class test vectors."""
-    seed = int(os.environ.get("COCOTB_RANDOM_SEED", "1"))
-    source_desc, vectors = _load_unbiased_vectors(seed)
-    assert len(vectors) >= 12, f"Too few parity vectors loaded: {len(vectors)}"
+async def test_unbiased_real_parity_all_90_vectors(dut):
+    """Prove 90/90 bit-exact RTL parity on real held-out PhysioNet patient vectors + OOD CSRs."""
+    assert PARITY_NPZ.is_file(), f"Missing unbiased parity vector archive: {PARITY_NPZ}"
+    npz = np.load(PARITY_NPZ, allow_pickle=False)
 
-    tiles = {mod: bytes(read_hex_image(path)) for mod, path in WEIGHT_HEX.items()}
-    params = {mod: decode_weight_image(list(raw), n_classes=6) for mod, raw in tiles.items()}
+    hamming, twiddle = load_roms(HAMMING_HEX, TWIDDLE_HEX)
+    tiles_by_ch: dict[int, bytes] = {}
+    params_by_ch = {}
+    mem_by_base: dict[int, bytes] = {}
+    for ch, (mod, base, path) in WEIGHT_HEX.items():
+        raw_tile = read_hex_image(path)
+        tile_b = bytes(raw_tile)
+        tiles_by_ch[ch] = tile_b
+        params_by_ch[ch] = decode_weight_image(raw_tile, n_classes=6)
+        mem_by_base[base] = tile_b
 
-    tile_holder = [tiles["eeg"]]
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
-    cocotb.start_soon(_drive_weight_bsram(dut, tile_holder))
+    cocotb.start_soon(_drive_stft_roms(dut, hamming, twiddle))
+    cocotb.start_soon(_drive_ddr_responder(dut, mem_by_base))
     await _reset(dut)
 
-    exact_matches = 0
-    correct_vs_label = 0
-    labeled_count = 0
+    # Switch to SW mode (AUTO_SCHED_EN = 0) so each modality's 32 KB tile is prefetched ONCE
+    # and reused across all 30 real patient vectors for that modality.
+    await _apb_write(dut, REG_SYS_CTRL, 0x0000_0000)
 
-    for mod, sample_idx, spec, true_lbl in vectors:
-        tile_holder[0] = tiles[mod]
-        ref = cnn_forward(spec, params[mod])
-        ref_logits = [int(v) for v in ref["logits"]]
-        ref_class = int(ref["class"])
-        ref_max = ref_logits[ref_class]
+    total_checked = 0
+    per_mod_exact = {}
+    per_mod_correct = {}
+    cycles_seen = set()
 
-        rtl = await _infer_one(dut, spec)
-        assert rtl["logits"] == ref_logits, (
-            f"Unbiased parity LOGITS mismatch ({mod} idx={sample_idx}): rtl={rtl['logits']} ref={ref_logits}"
-        )
-        assert rtl["class_out"] == ref_class, (
-            f"Unbiased parity CLASS mismatch ({mod} idx={sample_idx}): rtl={rtl['class_out']} ref={ref_class}"
-        )
-        assert rtl["max_score"] == ref_max, (
-            f"Unbiased parity MAX_SCORE mismatch ({mod} idx={sample_idx}): rtl={rtl['max_score']} ref={ref_max}"
-        )
-        exact_matches += 1
-        if true_lbl is not None:
-            labeled_count += 1
-            if rtl["class_out"] == true_lbl:
-                correct_vs_label += 1
+    for ch in (0, 1, 2):
+        mod = CH_NAMES[ch]
+        tile_b = tiles_by_ch[ch]
+        expected_crc = zlib.crc32(tile_b) & 0xFFFFFFFF
 
+        # Prefetch 32 KB tile via 1024-beat DDR3 prefetcher + verify streaming CRC-32 & OOD envelope
+        await _apb_write(dut, REG_ACCEL_CTRL, (ch << 1) | 0x10)  # CRC_RESET
+        await _apb_write(dut, REG_ACCEL_CTRL, (ch << 1) | 0x08)  # LOAD_WEIGHT_DDR
+        # Wait for SW_WGT_READY (1024 beats * ~35 cycles ~= 36k cycles = 360 us @ 100 MHz sim clk)
+        await Timer(450, unit="us")
+        for _ in range(100):
+            st = await _apb_read(dut, REG_ACCEL_STATUS)
+            if (st & 0x4) and not (st & 0x8):
+                break
+            await Timer(20, unit="us")
+        else:
+            raise AssertionError(f"{mod}: DDR3 32 KB weight prefetch timed out")
+
+        hw_crc = await _apb_read(dut, REG_ACCEL_WGT_CRC32)
+        assert hw_crc == expected_crc, f"{mod}: HW CRC32 0x{hw_crc:08x} != 0x{expected_crc:08x}"
+
+        # Readback 16-byte OOD envelope at 0xF800_FFF0..0xFFFC
+        ood_words = [await _apb_read(dut, REG_OOD_ENV_BASE + 4 * w) for w in range(4)]
+        assert struct.pack("<4I", *ood_words) == tile_b[32752:32768], f"{mod}: OOD envelope readback mismatch"
+
+        x_arr = np.asarray(npz[f"{mod}_x"], dtype=np.int16)
+        spec_arr = np.asarray(npz[f"{mod}_spec"], dtype=np.uint8)
+        exp_logits_arr = np.asarray(npz[f"{mod}_expected_logits"], dtype=np.int8)
+        exp_class_arr = np.asarray(npz[f"{mod}_expected_class"], dtype=np.uint8)
+        exp_margin_arr = np.asarray(npz[f"{mod}_expected_margin"], dtype=np.uint8)
+        exp_sig_e_arr = np.asarray(npz[f"{mod}_expected_sig_energy"], dtype=np.uint32)
+        exp_clip_arr = np.asarray(npz[f"{mod}_expected_clip_stat"], dtype=np.uint32)
+        y_true_arr = np.asarray(npz[f"{mod}_y_true"], dtype=np.uint8)
+
+        n_vec = len(x_arr)
+        assert n_vec == 30, f"{mod}: expected 30 held-out vectors, got {n_vec}"
+
+        sample_sig = getattr(dut, f"{mod}_sample")
+        valid_sig = getattr(dut, f"{mod}_valid")
+        ready_sig = getattr(dut, f"{mod}_ready")
+        fready_sig = getattr(dut, f"{mod}_frame_ready")
+
+        mod_exact = 0
+        mod_correct = 0
+
+        for idx in range(n_vec):
+            x_vec = x_arr[idx]
+            exp_spec = spec_arr[idx]
+            exp_logits = [int(v) for v in exp_logits_arr[idx]]
+            exp_cls = int(exp_class_arr[idx])
+            exp_max = exp_logits[exp_cls]
+            exp_margin = int(exp_margin_arr[idx])
+            exp_sig_e = int(exp_sig_e_arr[idx])
+            exp_clip = int(exp_clip_arr[idx])
+
+            # Cross-check NPZ expectations against live Python reference on first vector per modality
+            if idx == 0:
+                sp_ref = spectrogram(x_vec, hamming, twiddle)
+                assert np.array_equal(np.asarray(sp_ref, dtype=np.uint8), exp_spec)
+                ref = cnn_forward(sp_ref, params_by_ch[ch], raw_samples=x_vec)
+                assert [int(v) for v in ref["logits"]] == exp_logits
+                assert int(ref["class"]) == exp_cls
+                assert int(ref["top1_top2_margin"]) == exp_margin
+
+            # Assert frame_ready and launch SW inference
+            await FallingEdge(dut.sys_clk)
+            fready_sig.value = 1
+            await _apb_write(dut, REG_ACCEL_CTRL, (ch << 1) | 0x01)
+
+            if int(ready_sig.value) == 0:
+                await First(RisingEdge(ready_sig), Timer(50, unit="us"))
+            assert int(ready_sig.value) == 1, f"{mod}[{idx}]: {mod}_ready did not assert"
+
+            # Stream all 2,048 signed INT16 samples
+            for s in x_vec:
+                await FallingEdge(dut.sys_clk)
+                sample_sig.value = int(s) & 0xFFFF
+                valid_sig.value = 1
+                await RisingEdge(dut.sys_clk)
+                assert int(ready_sig.value) == 1
+            await FallingEdge(dut.sys_clk)
+            valid_sig.value = 0
+            fready_sig.value = 0
+
+            # Event-driven wait for result_valid (~256,837 CNN + ~12k STFT cycles)
+            if int(dut.result_valid.value) == 0:
+                await First(RisingEdge(dut.result_valid), Timer(10, unit="ms"))
+            assert int(dut.result_valid.value) == 1, f"{mod}[{idx}]: inference timed out"
+            await RisingEdge(dut.sys_clk)
+
+            # Read ALL inference + OOD CSRs over APB3
+            accel_st = await _apb_read(dut, REG_ACCEL_STATUS)
+            l03 = await _apb_read(dut, REG_ACCEL_LOGITS_0_3)
+            l45 = await _apb_read(dut, REG_ACCEL_LOGITS_4_5)
+            cyc = await _apb_read(dut, REG_ACCEL_CYCLES)
+            sig_e = await _apb_read(dut, REG_ACCEL_SIG_ENERGY)
+            clip_s = await _apb_read(dut, REG_ACCEL_CLIP_STAT)
+
+            rtl_logits = _unpack_logits_csr(l03, l45)
+            rtl_cls = (accel_st >> 8) & 0x7
+            rtl_max = _to_int8((accel_st >> 11) & 0xFF)
+            rtl_margin = (clip_s >> 12) & 0xFF
+
+            assert (accel_st & 0x2) != 0, f"{mod}[{idx}]: SW_ACCEL_DONE not set"
+            assert (accel_st & 0x70) == 0, f"{mod}[{idx}]: unexpected accel error bits in 0x{accel_st:08x}"
+            assert rtl_logits == exp_logits, f"{mod}[{idx}] LOGITS mismatch: rtl={rtl_logits} exp={exp_logits}"
+            assert rtl_cls == exp_cls, f"{mod}[{idx}] CLASS mismatch: rtl={rtl_cls} exp={exp_cls}"
+            assert rtl_max == exp_max, f"{mod}[{idx}] MAX_SCORE mismatch: rtl={rtl_max} exp={exp_max}"
+            assert sig_e == exp_sig_e, f"{mod}[{idx}] REG_ACCEL_SIG_ENERGY (0x0224) mismatch: rtl=0x{sig_e:08x} exp=0x{exp_sig_e:08x}"
+            assert clip_s == exp_clip, f"{mod}[{idx}] REG_ACCEL_CLIP_STAT (0x0228) mismatch: rtl=0x{clip_s:08x} exp=0x{exp_clip:08x}"
+            assert rtl_margin == exp_margin, f"{mod}[{idx}] MARGIN mismatch: rtl={rtl_margin} exp={exp_margin}"
+
+            cycles_seen.add(cyc)
+            mod_exact += 1
+            total_checked += 1
+            if rtl_cls == int(y_true_arr[idx]):
+                mod_correct += 1
+
+        per_mod_exact[mod] = mod_exact
+        per_mod_correct[mod] = mod_correct
+        dut._log.info(
+            "UNBIASED REAL PARITY %s: %d/30 bit-exact (logits+class+0x0224+0x0228), label_acc=%d/30 (%.1f%%)",
+            mod.upper(), mod_exact, mod_correct, 100.0 * mod_correct / 30.0,
+        )
+
+    assert total_checked == 90, f"Expected 90 vectors, checked {total_checked}"
     dut._log.info(
-        "UNBIASED RTL PARITY PASS: source='%s' exact_bit_matches=%d/%d (label_match=%d/%d)",
-        source_desc,
-        exact_matches,
-        len(vectors),
-        correct_vs_label,
-        labeled_count,
+        "ALL 90/90 UNBIASED REAL PATIENT PARITY PASS: EEG=%d/30 ECG=%d/30 EMG=%d/30 "
+        "cycles=%s label_correct=%s",
+        per_mod_exact["eeg"], per_mod_exact["ecg"], per_mod_exact["emg"],
+        sorted(cycles_seen), per_mod_correct,
     )

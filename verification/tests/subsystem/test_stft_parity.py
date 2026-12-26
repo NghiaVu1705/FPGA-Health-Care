@@ -31,7 +31,7 @@ from cocotb.triggers import RisingEdge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "ml"))
-from preprocess.stft_transform import hamming_window, load_roms, spectrogram  # noqa: E402
+from preprocess.stft_transform import hamming_window, load_roms, signal_quality_stats, spectrogram  # noqa: E402
 
 HAMMING_HEX = PROJECT_ROOT / "rtl/roms/hamming_coeff_rom.hex"
 TWIDDLE_HEX = PROJECT_ROOT / "rtl/roms/fft_twiddle_rom.hex"
@@ -49,6 +49,8 @@ async def _reset(dut):
     dut.sample_in.value = 0
     dut.sample_valid.value = 0
     dut.spec_ready.value = 1
+    dut.raw_rd_en.value = 0
+    dut.raw_rd_addr.value = 0
     for _ in range(8):
         await RisingEdge(dut.sys_clk)
     dut.rst_n.value = 1
@@ -135,7 +137,9 @@ async def test_stft_byte_exact_parity(dut):
                 "integrated Hamming stage differs from the software model: "
                 f"max|d|={int(np.max(np.abs(rtl_window.astype(int) - ref_window.astype(int))))}"
             )
-        model = spectrogram(samples, ham_model, tw_model).reshape(-1).astype(np.uint8)
+        model_spec = spectrogram(samples, ham_model, tw_model)
+        model = model_spec.reshape(-1).astype(np.uint8)
+        stats = signal_quality_stats(samples, model_spec)
         exact = np.array_equal(rtl, model)
         if not exact:
             diff = rtl.astype(int) != model.astype(int)
@@ -144,6 +148,13 @@ async def test_stft_byte_exact_parity(dut):
                 f"{name}: {int(diff.sum())} byte(s) differ; first @ byte {first} "
                 f"(hop {first // 32}, bin {first % 32}) rtl={int(rtl[first])} "
                 f"model={int(model[first])}, max|d|={int(np.abs(rtl.astype(int) - model.astype(int)).max())}")
-        dut._log.info("parity %-18s : %s", name, "EXACT" if exact else "MISMATCH")
+        if int(dut.raw_mav_counts.value) != stats["raw_mav_counts"]:
+            failures.append(f"{name}: raw_mav_counts rtl={int(dut.raw_mav_counts.value)} model={stats['raw_mav_counts']}")
+        if int(dut.spec_ac_mean_q4.value) != stats["spec_ac_mean_q4"]:
+            failures.append(f"{name}: spec_ac_mean_q4 rtl={int(dut.spec_ac_mean_q4.value)} model={stats['spec_ac_mean_q4']}")
+        if int(dut.adc_rail_count.value) != stats["adc_rail_count"]:
+            failures.append(f"{name}: adc_rail_count rtl={int(dut.adc_rail_count.value)} model={stats['adc_rail_count']}")
+        dut._log.info("parity %-18s : %s (mav=%d ac_q4=%d rail=%d)", name, "EXACT" if exact else "MISMATCH",
+                      stats["raw_mav_counts"], stats["spec_ac_mean_q4"], stats["adc_rail_count"])
 
     assert not failures, "byte-exact STFT parity FAILED:\n" + "\n".join(failures)

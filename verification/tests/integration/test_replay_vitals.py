@@ -6,7 +6,7 @@ wall-time, physical input, or sustained whole-top throughput measurement.
 """
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge, RisingEdge, Timer
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
 from tests.integration.test_top_health import deposit_checked
 
 @cocotb.test()
@@ -16,14 +16,16 @@ async def replay_vitals_refresh_once_per_second_and_return_to_live(dut):
     dut.spi_sck.value=0; dut.spi_mosi.value=0; dut.i2c_scl.value=1
     cocotb.start_soon(Clock(dut.clk,20,unit="ns").start())
     await Timer(400,unit="ns"); dut.rst_n.value=1
-    await Timer(300_000,unit="ns")
+    if not int(dut.boot_run_enable.value):
+        await First(RisingEdge(dut.boot_run_enable), RisingEdge(dut.weight_load_error), Timer(15, unit="ms"))
     assert int(dut.sys_rst_n.value)==1
     assert int(dut.boot_run_enable.value)==1
     # Explicit producer-state injection; buttons are separately wire-tested.
     await FallingEdge(dut.clk)
     await deposit_checked(dut.timestamp_ms,dut.timestamp_ms,50_000)
-    await deposit_checked(dut.replay_case,dut.mode_replay,1)
-    await RisingEdge(dut.clk); await Timer(1,unit="ns")
+    dut.hw_replay_case.value = 1
+    await RisingEdge(dut.clk); await RisingEdge(dut.clk); await Timer(1,unit="ns")
+    assert int(dut.mode_replay.value) == 1
     assert int(dut.vitals_updated_rep.value)==1
     assert int(dut.replay_vitals_timestamp.value)==int(dut.timestamp_ms.value), "replay pulse exposes an old timestamp"
     assert int(dut.u_shared_ai.spo2_timestamp.value)==int(dut.timestamp_ms.value)
@@ -56,9 +58,9 @@ async def replay_vitals_refresh_once_per_second_and_return_to_live(dut):
         assert int(dut.source_stale.value)&3==0
     assert pulses==[1000,2000,3000,4000]
     await FallingEdge(dut.clk)
-    await deposit_checked(dut.replay_case,dut.replay_case,0)
+    dut.hw_replay_case.value = 0
+    await RisingEdge(dut.clk); await RisingEdge(dut.clk); await Timer(1,unit="ns")
     assert int(dut.mode_replay.value)==0
-    await RisingEdge(dut.clk); await Timer(1,unit="ns")
     assert int(dut.vitals_updated_rep.value)==0
     assert int(dut.replay_vital_ms.value)==0
     assert int(dut.u_shared_ai.spo2_valid.value)==0

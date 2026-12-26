@@ -136,7 +136,9 @@ def check_contracts(sources):
         'descriptor_epoch_match=epoch_pix==display_epoch', 'refresh_count==0 || !capture_ready'])
     contains('wave_write_gate_counts', WAVE, ['flush || acquisition_epoch != wave_epoch',
         'eeg_valid && capture_ready', 'ecg_valid && capture_ready', 'emg_valid && capture_ready',
-        'eeg_read_age=eeg_wr_ptr_pixel-11\'d1-eeg_rd_idx',
+        'eeg_read_age=11\'d2046-hcount[10:0]',
+        'ecg_read_age=11\'d2046-hcount[10:0]',
+        'emg_read_age=11\'d2046-hcount[10:0]',
         'eeg_read_initialized=descriptor_epoch_match && {1\'b0,eeg_read_age}<eeg_descriptor_count',
         'initialized_s1<=initialized_s0;initialized_s2<=initialized_s1',
         "waveform_drop_count<=32'hffffffff"])
@@ -172,6 +174,18 @@ def check_contracts(sources):
         'pipe_run_cnn <= pipe_active_next',
         '.rst_n(pipe_run_stft)',
         '.rst_n(pipe_run_cnn)'])
+    contains('core_biotfm_single_clock_contract', CORE, [
+        'EEG_CRITICAL_CLASS=8\'hFF',
+        'ECG_CRITICAL_CLASS=8\'d1',
+        'EMG_CRITICAL_CLASS=8\'hFF',
+        'apb_is_wgt_win=apb_off[15]',
+        'ddr3_weight_prefetcher#(.BEATS(1024),.ADDR_W(15))u_weight_prefetch',
+        '16\'h0224:csr_rd_mux={last_raw_mav_r,last_spec_ac_q4_r}',
+        '16\'h0228:csr_rd_mux={12\'d0,last_margin_r,last_rail_cnt_r}'])
+    contains('top_boot_v4_contract', TOP, [
+        'WEIGHT_IMAGE_BYTES=114688',
+        '.EXPECTED_VERSION(4)',
+        '.CNN_TILE_BYTES(32768)'])
     binding('core_global_reset_alias', TOP, 'u_shared_ai', {'sys_clk': 'sys_clk', 'rst_n': 'shared_ai_rst_n_r'})
     contains('core_reset_alias', TOP, ['wire shared_ai_rst_n_r = sys_rst_n'])
     # Enforce zero blanket clock-group/clock-level waivers in SDC; every
@@ -209,7 +223,7 @@ def catalog():
         add(id, 'single-bit', 'external pin', 'sys_clk', [src, (path+'/' if path else '')+first], 1,
             'sys_rst_n async assertion, sys local release',
             'Two sampling FFs; extra edge-history FF is not a third metastability stage claim. Protocol timing/pin input delays and synchronizer placement pending.')
-    for id, inst, src, dst, width in [('DISPLAY', 'u_cdc_decision', 'sys_clk', 'pixel_clk', 156),
+    for id, inst, src, dst, width in [('DISPLAY', 'u_cdc_decision', 'sys_clk', 'pixel_clk', 285),
         ('WAVE_DESC', 'u_wave/g_metadata/u_descriptor', 'sys_clk', 'pixel_clk', 133),
         ('WAVE_GENERATION', 'u_wave/g_metadata/u_generation_ack', 'pixel_clk', 'sys_clk', 32)]:
         reset = 'Either reset cancels both halves asynchronously; two local-edge release; producer refresh required.'
@@ -263,7 +277,7 @@ def catalog():
         'DDR PLL reset = ~rst_n | ddr_pll_stop; controller rst_n=sys_rst_n.',
         'Encrypted/profile-dependent PLL-stop, calibration, PHY and memory reset CDC/RDC. Must inspect generated IP and resolved timing; no source-level internals claim.')
     add('CORE_PIPE_RESET', 'same-clock functional reset (RDC)', 'sys_clk FSM', 'sys_clk CNN/STFT',
-        ['u_shared_ai/pipe_rst_n'], 1, 'rst_n AND FSM decode CNN_LOAD/COLLECT/WAIT.',
+        ['u_shared_ai/pipe_run_stft', 'u_shared_ai/pipe_run_cnn'], 2, 'rst_n AND registered pipe_active_next for ST_COLLECT/ST_WAIT.',
         'Functional cancellation, not independent clock CDC. Decode/glitch/reset release fanout requires synthesis/reset-tree review.')
     add('CORE_RESET_ALIAS', 'globalreset alias (same clock)', 'sys_rst_n', 'sys_clk core',
         ['shared_ai_rst_n_r', 'u_shared_ai/rst_n'], 1, 'shared_ai_rst_n_r is a wire alias of sys_rst_n, despite historical suffix.',

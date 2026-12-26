@@ -69,7 +69,7 @@ SVA_ALIAS_serial_i2c := i2c_slave
 SVA_ALIAS_serial_uart := uart_top
 SVA_ALIAS_uvm_apb_ral := biomed_ai_subsystem
 SVA_ALIAS_uvm_biomed_soc := biomed_ai_subsystem
-SVA_ALIAS_unbiased_real_parity := cnn_top
+SVA_ALIAS_unbiased_real_parity := biomed_ai_subsystem
 SVA_ALIAS_weight_boot_loader_crc := weight_boot_loader
 SVA_FILE := $(SVA_DIR)/$(or $(SVA_ALIAS_$(DUT)),$(DUT))_sva.sv
 ifeq ($(ASSERT),1)
@@ -114,7 +114,7 @@ SIM_CMD_PREFIX := $(PYTHON) $(VERIF_ROOT)/scripts/sim_cwd.py $(RUN_CWD)
 
 # Synthesizable owned-RTL DUTs that elaborate cleanly under Verilator for code
 # line coverage.
-COV_DUTS ?= threshold_proc decision_layer fft_radix2_64 severity_mapper stft_top cnn_engine cnn_top weight_boot_loader ddr3_weight_prefetcher weight_cache biomed_ai_subsystem biomed_ai_full_pipeline ae350_cosim osd_overlay text_renderer waveform_display vga_timing spi_slave uart_top i2c_slave cdc_bus_handshake acq_queue acq_core ddr_burst_writer ddr_prefetch_contract ddr_cdc_adapter weight_boot_contract cdc_protocol decision_contract video_pipeline video_timing healthcare_soc_smoke
+COV_DUTS ?= threshold_proc decision_layer fft_radix2_64 severity_mapper stft_top cnn_engine cnn_top weight_boot_loader weight_boot_loader_crc ddr3_weight_prefetcher weight_cache biomed_ai_subsystem biomed_ai_timeout biomed_ai_full_pipeline ae350_cosim uvm_apb_ral uvm_biomed_soc uvm_serial_protocols osd_overlay text_renderer waveform_display vga_timing spi_slave uart_top i2c_slave serial_i2c serial_uart serial_uart_corners cdc_bus_handshake acq_queue acq_queue_corners acq_core acq_faults ddr_burst_writer ddr_prefetch_contract ddr_cdc_adapter weight_boot_contract cdc_protocol decision_contract video_pipeline video_timing replay_source top_health healthcare_soc_smoke
 COV_CODE_DIR ?= $(RUN_ROOT)/coverage/code_coverage
 
 # DUTs carrying SVA bind checkers (sva/<dut>_sva.sv). Verilator-only.

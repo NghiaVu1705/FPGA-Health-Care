@@ -12,7 +12,7 @@ async def test_weight_boot_loader_raises_crc_error_on_corrupt_payload(dut):
     clean, records, length = _image_and_records()
     image = bytearray(clean)
     first = records[0]
-    assert first["kind"] == 1 and first["size"] == 2048
+    assert first["kind"] == 1 and first["size"] == 32768
     image[first["offset"]] ^= 0x80
     result = await _run_image(dut, image, records, length)
     status = result["status"]
@@ -20,9 +20,9 @@ async def test_weight_boot_loader_raises_crc_error_on_corrupt_payload(dut):
     assert not status["model_crc_valid"] and status["entries_loaded"] == 0
     assert result["header_seen"] and len(result["entry_events"]) == len(records)
     assert result["pointer"] == first["offset"] + first["size"]
-    assert result["writes"] == list(range(first["address"], first["address"] + 2048, 32))
-    assert result["data_accepts"] == 64 and not result["reads"]
-    expected = {first["address"] + i: image[first["offset"] + i] for i in range(2048)}
+    assert result["writes"] == list(range(first["address"], first["address"] + 32768, 32))
+    assert result["data_accepts"] == 1024 and not result["reads"]
+    expected = {first["address"] + i: image[first["offset"] + i] for i in range(32768)}
     assert result["memory"] == expected, "CRC must check the bytes actually accepted for storage"
     for _ in range(8):
         held = await _cycle(dut, start=1, flash_valid=1, ddr_cmd_ready=1,

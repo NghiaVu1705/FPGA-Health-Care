@@ -1,11 +1,10 @@
 /*
- * fusion.h - Clinical 5-source fusion, severity escalation, 5-event tie-high
- * temporal majority voting, freshness/fault fail-closed gating, and logit
- * margin confidence calculation.
+ * fusion.h - Honest clinical 5-source fusion, severity escalation, 5-event
+ * tie-high temporal majority voting, live OOD abstention guard, freshness /
+ * fault fail-closed gating, and logit margin confidence calculation.
  *
- * Mirrors rtl/healthcare_core/decision/decision_layer.v,
- * rtl/healthcare_core/threshold/threshold_proc.v, and
- * rtl/system/biomed_shared_ai_system.v bit-for-bit.
+ * Mirrors rtl/decision/decision_layer.v, rtl/decision/threshold_proc.v, and
+ * rtl/soc/biomed_ai_subsystem.v bit-for-bit.
  */
 
 #ifndef FUSION_H
@@ -23,6 +22,7 @@
 #define CONF_HIGH               2u
 
 #define FUSION_WINDOW           5u
+#define OOD_PERSIST_DROP_FRAMES 3u
 
 /* Source mask bits: {bit4 EEG, bit3 ECG, bit2 EMG, bit1 SpO2, bit0 Temp} */
 #define SRC_BIT_TEMP            (1u << 0)
@@ -32,7 +32,7 @@
 #define SRC_BIT_EEG             (1u << 4)
 #define SRC_MASK_ALL            0x1Fu
 
-/* Fault mask bits (matches telemetry_schema.v1.json byte 127) */
+/* Fault mask bits (matches telemetry_schema.json byte 127) */
 #define FAULT_DDR_BRIDGE        (1u << 0)
 #define FAULT_CNN_TIMEOUT       (1u << 1)
 #define FAULT_SENSOR_OVERFLOW   (1u << 2)
@@ -41,7 +41,7 @@
 #define FAULT_CNN_INVALID_CLASS (1u << 5)
 #define FAULT_MODEL_INTEGRITY   (1u << 6)
 
-/* Freshness thresholds (milliseconds, matching biomed_shared_ai_system.v) */
+/* Freshness thresholds (milliseconds, matching biomed_ai_subsystem.v) */
 #define STALE_MS_EEG            16020u
 #define STALE_MS_ECG            8212u
 #define STALE_MS_EMG            4116u
@@ -58,7 +58,7 @@
 #define TEMP_MIN_VALID          40u   /* 20.0 C */
 #define TEMP_MAX_VALID          100u  /* 50.0 C */
 
-/* Health states (matching top_shared_ai.v:938-941) */
+/* Health states (matching healthcare_soc_top.v + osd_overlay.v::health_char) */
 #define HEALTH_BOOTING          0u
 #define HEALTH_WARMUP           1u
 #define HEALTH_READY            2u
@@ -67,6 +67,20 @@
 #define HEALTH_STALE            5u
 #define HEALTH_FAULT            6u
 #define HEALTH_REPLAY           7u
+#define HEALTH_ABSTAIN          8u
+
+/* Per-modality CRC-protected 16-byte validation OOD calibration envelope */
+typedef struct {
+    uint8_t  enabled;
+    uint8_t  margin_min;
+    uint8_t  margin_max;
+    uint8_t  active_classes;
+    uint16_t ac_q4_min;
+    uint16_t ac_q4_max;
+    uint16_t mav_min;
+    uint16_t mav_max;
+    uint16_t max_rail_cnt;
+} ood_envelope_t;
 
 typedef struct {
     uint8_t  win[FUSION_WINDOW];
@@ -97,10 +111,24 @@ typedef struct {
 
     int8_t   logits[3][6];         /* Latest 6 signed logits per AI channel */
     uint8_t  ch_margin_pct[3];     /* Per-channel logit margin % */
+
+    /* Live On-Chip OOD Abstention Guard state & signal-quality telemetry */
+    uint8_t        ood_abstain;           /* 1 if any AI channel is currently abstaining */
+    uint8_t        last_frame_abstain;    /* 1 if most recent recorded frame abstained (holds vote window) */
+    uint8_t        source_abstain;        /* 5-bit mask of channels currently abstaining */
+    uint8_t        ch_abstain_streak[3];  /* Consecutive OOD frames per AI channel */
+    uint32_t       abstain_count;         /* Total OOD abstained frames in current epoch */
+    uint16_t       ch_raw_mav[3];         /* Latest RAW_MAV_COUNTS per channel */
+    uint16_t       ch_spec_ac_q4[3];      /* Latest SPEC_AC_MEAN_Q4 per channel */
+    uint16_t       ch_rail_cnt[3];        /* Latest ADC_RAIL_COUNT per channel */
+    uint8_t        ch_raw_margin[3];      /* Latest TOP1_TOP2_MARGIN counts (0..254) per channel */
+    ood_envelope_t ood_env[3];            /* Per-channel validation OOD calibration envelope */
 } fusion_state_t;
 
 void    fusion_init(fusion_state_t *st);
 void    fusion_epoch_clear(fusion_state_t *st);
+
+const char *fusion_class_label(uint8_t ch, uint8_t cls);
 
 uint8_t fusion_map_eeg_severity(uint8_t cls);
 uint8_t fusion_map_ecg_severity(uint8_t cls);
@@ -108,7 +136,11 @@ uint8_t fusion_map_emg_severity(uint8_t cls);
 uint8_t fusion_map_spo2_severity(uint8_t spo2_raw, uint8_t *out_invalid);
 uint8_t fusion_map_temp_severity(uint8_t temp_raw, uint8_t *out_invalid);
 
+uint8_t fusion_compute_raw_logit_margin(const int8_t logits[6], uint8_t active_classes);
 uint8_t fusion_compute_logit_margin_pct(const int8_t logits[6]);
+
+int     fusion_decode_ood_words(const uint32_t words[4], ood_envelope_t *out_env);
+void    fusion_set_ood_envelope(fusion_state_t *st, uint8_t ch, const ood_envelope_t *env);
 
 void    fusion_update_vitals(fusion_state_t *st, uint8_t spo2_raw, uint8_t temp_raw,
                              uint8_t spo2_valid, uint8_t temp_valid,
@@ -116,6 +148,12 @@ void    fusion_update_vitals(fusion_state_t *st, uint8_t spo2_raw, uint8_t temp_
 
 void    fusion_record_channel(fusion_state_t *st, uint8_t ch, uint8_t cls,
                               const int8_t logits[6], uint32_t now_ms);
+
+uint8_t fusion_record_channel_ex(fusion_state_t *st, uint8_t ch, uint8_t cls,
+                                 const int8_t logits[6], uint16_t raw_mav,
+                                 uint16_t spec_ac_q4, uint16_t rail_cnt,
+                                 uint8_t hw_margin, uint8_t has_hw_stats,
+                                 uint32_t now_ms);
 
 void    fusion_refresh_freshness(fusion_state_t *st, uint32_t now_ms);
 

@@ -1,4 +1,4 @@
-# tang_mega_138k_pro.sdc - healthcare_soc_top (AE350 Hard-Core + STFT + TinyCNN + DDR3 + DVI),
+# tang_mega_138k_pro.sdc - healthcare_soc_top (AE350 Hard-Core + STFT + BioTF-MinGRU + DDR3 + DVI),
 # Tang Mega 138K Pro Dock GW5AST-138B FPG676A profile.
 # Commands remain on single physical lines for the Gowin SDC parser.
 #

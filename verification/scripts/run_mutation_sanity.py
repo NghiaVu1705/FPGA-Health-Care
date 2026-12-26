@@ -62,8 +62,8 @@ MUTANTS: tuple[MutantSpec, ...] = (
         rel_rtl="rtl/ai/cnn_engine.v",
         replacements=(
             (
-                "wire signed [31:0] shifted_w   = p4_acc_r >>> cur_shift_w;",
-                "wire signed [31:0] shifted_w   = p4_acc_r >>> (cur_shift_w + 4'd1); // MUTANT: shift+1",
+                "function signed [7:0] clip_i8;\n    input signed [31:0] acc;\n    input [4:0]         sh;\n    reg signed [31:0]   s;\n    begin\n        s = acc >>> sh;",
+                "function signed [7:0] clip_i8;\n    input signed [31:0] acc;\n    input [4:0]         sh;\n    reg signed [31:0]   s;\n    begin\n        s = acc >>> (sh + 5'd1); // MUTANT: shift+1",
             ),
         ),
         dut="cnn_top",
@@ -77,10 +77,6 @@ MUTANTS: tuple[MutantSpec, ...] = (
             (
                 "if ($signed(logits_r[arg_cnt]) > $signed(best_val_r)) begin",
                 "if ($signed(logits_r[arg_cnt]) >= $signed(best_val_r)) begin // MUTANT: tie invert",
-            ),
-            (
-                "if ($signed(logits_r[3'd5]) > $signed(best_val_r)) begin",
-                "if ($signed(logits_r[3'd5]) >= $signed(best_val_r)) begin // MUTANT: tie invert",
             ),
         ),
         dut="cnn_top",

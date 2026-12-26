@@ -49,7 +49,7 @@ TILE_HEX = {
 
 def _read_tile(path: Path) -> bytes:
     raw = [int(line.strip(), 16) & 0xFF for line in path.read_text().splitlines() if line.strip()]
-    assert len(raw) == 2048, f"{path}: expected 2048 bytes, got {len(raw)}"
+    assert len(raw) == 32768, f"{path}: expected 32768 bytes, got {len(raw)}"
     return bytes(raw)
 
 
@@ -149,9 +149,9 @@ class ApbRalEnv(uvm_env):
         self.apb_agent.ap.connect(self.coverage.apb_sub.analysis_export)
 
 
-@pyuvm.test(timeout_time=30, timeout_unit="ms")
+@pyuvm.test(timeout_time=200, timeout_unit="ms")
 class UvmApbRalTest(uvm_test):
-    """Full APB3 RAL verification (reset, RW walk, W1P/W1C, RO protect, 2KB weight window + CRC32)."""
+    """Full APB3 RAL verification (reset, RW walk, W1P/W1C, RO protect, 32KB weight window + CRC32 + OOD CSRs)."""
 
     def build_phase(self) -> None:
         super().build_phase()
@@ -198,9 +198,9 @@ class UvmApbRalTest(uvm_test):
         rw_seq = RwWalkBitSeq("rw_walk_seq", self.env.reg_model, dut=self.dut)
         await rw_seq.start(self.env.apb_agent.sequencer)
 
-        # 4. 2,048 B weight-window PSTRB + real EEG/ECG/EMG + random tile streaming CRC-32 verification
+        # 4. 32,768 B weight-window PSTRB + real EEG/ECG/EMG + random tile streaming CRC-32 & OOD envelope verification
         rng = random.Random(self.seed ^ 0xA9B3_2026)
-        rand_tile = bytes(rng.getrandbits(8) for _ in range(2048))
+        rand_tile = bytes(rng.getrandbits(8) for _ in range(32768))
         wgt_seq = WeightWindowCrcSeq(
             "weight_window_crc_seq",
             self.env.reg_model,

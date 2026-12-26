@@ -4,14 +4,21 @@ Verifies:
   1. Clean RV32IMAC ELF + flat binary + Gowin itcm0..3 build (<32 KB ITCM/DTCM,
      reset entry at 0x80000000, byte-exact itcm0..3 round-trip).
   2. Host co-sim shared library (libae350_fw.dylib) builds with 0 warnings.
-  3. Clinical fusion engine: 6->3 severity map, SpO2/Temp boundary thresholds,
+  3. Honest PhysioNet clinical fusion engine: PTB-XL ECG / HMC Sleep EEG /
+     GRABMyo EMG class labels & severity maps, SpO2/Temp boundary thresholds,
      5-event tie-high voting, warmup & stale/fault fail-closed gating, logit margin %.
-  4. Byte-exact 133-byte healthcare.telemetry.v1 frames decoded with
-     software/hil/telemetry.py (load_schema, decode_packet, StreamDecoder).
-  5. Interactive UART1 CLI commands (help, status, logits, crc, mode, reset,
+  4. Live On-Chip OOD Abstention Guard: 16-byte <HBBHHHHHBB validation OOD
+     envelope decoding from 0xF800_FFF0..0xFFFC, two-sided margin + AC spectral
+     energy + raw MAV + ADC rail saturation checks, temporal vote-window hold
+     (zero false CRIT escalation on OOD MI spikes), persistent >=3-frame
+     source_valid drop, HEALTH_ABSTAIN (8) + CLS_DISPLAY_ABSTAIN (7) OSD/telemetry,
+     and clean in-distribution recovery.
+  5. Byte-exact 133-byte healthcare.telemetry.v1 frames decoded with
+     verification/hil/telemetry.py (load_schema, decode_packet, StreamDecoder).
+  6. Interactive UART1 CLI commands (help, status, logits, crc, mode, reset,
      backspace, unknown command).
-  6. Full mock-APB3 SoC scheduler loop: AUTO_SCHED_EN handoff, round-robin
-     EEG/ECG/EMG dispatch, DDR3 weight prefetch + CRC32 fail-closed check,
+  7. Full mock-APB3 SoC scheduler loop: AUTO_SCHED_EN handoff, round-robin
+     EEG/ECG/EMG dispatch, 32 KB DDR3 weight prefetch + CRC32 fail-closed check,
      OSD atomic mailbox commit, 10 Hz telemetry stream, WDT kicks, and LEDs.
 """
 
@@ -64,6 +71,8 @@ REG_ACCEL_WGT_CRC32 = APB_BASE + 0x0214
 REG_BOOT_MODEL_CRC_EEG = APB_BASE + 0x0218
 REG_BOOT_MODEL_CRC_ECG = APB_BASE + 0x021C
 REG_BOOT_MODEL_CRC_EMG = APB_BASE + 0x0220
+REG_ACCEL_SIG_ENERGY = APB_BASE + 0x0224
+REG_ACCEL_CLIP_STAT = APB_BASE + 0x0228
 
 REG_OSD_CTRL = APB_BASE + 0x2000
 REG_OSD_SUMMARY = APB_BASE + 0x2004
@@ -73,10 +82,16 @@ REG_OSD_BANNER_1 = APB_BASE + 0x2010
 REG_OSD_BANNER_2 = APB_BASE + 0x2014
 REG_OSD_BANNER_3 = APB_BASE + 0x2018
 
+REG_CNN_WGT_BASE = APB_BASE + 0x8000
+REG_CNN_WGT_OOD_ENV_BASE = APB_BASE + 0xFFF0
+
 AE350_UART1_BASE = 0xF0200000
 AE350_UART2_BASE = 0xF0300000
 AE350_WDT_BASE = 0xF0500000
 AE350_GPIO_BASE = 0xF0700000
+
+OOD_STRUCT = struct.Struct("<HBBHHHHHBB")
+OOD_MAGIC = 0x4F44
 
 
 class TelemetrySnapshotC(ctypes.Structure):
@@ -129,6 +144,20 @@ class TelemetrySnapshotC(ctypes.Structure):
     ]
 
 
+class OodEnvelopeC(ctypes.Structure):
+    _fields_ = [
+        ("enabled", ctypes.c_uint8),
+        ("margin_min", ctypes.c_uint8),
+        ("margin_max", ctypes.c_uint8),
+        ("active_classes", ctypes.c_uint8),
+        ("ac_q4_min", ctypes.c_uint16),
+        ("ac_q4_max", ctypes.c_uint16),
+        ("mav_min", ctypes.c_uint16),
+        ("mav_max", ctypes.c_uint16),
+        ("max_rail_cnt", ctypes.c_uint16),
+    ]
+
+
 class FusionStateC(ctypes.Structure):
     _fields_ = [
         ("win", ctypes.c_uint8 * 5),
@@ -155,6 +184,16 @@ class FusionStateC(ctypes.Structure):
         ("ts_temp_ms", ctypes.c_uint32),
         ("logits", (ctypes.c_int8 * 6) * 3),
         ("ch_margin_pct", ctypes.c_uint8 * 3),
+        ("ood_abstain", ctypes.c_uint8),
+        ("last_frame_abstain", ctypes.c_uint8),
+        ("source_abstain", ctypes.c_uint8),
+        ("ch_abstain_streak", ctypes.c_uint8 * 3),
+        ("abstain_count", ctypes.c_uint32),
+        ("ch_raw_mav", ctypes.c_uint16 * 3),
+        ("ch_spec_ac_q4", ctypes.c_uint16 * 3),
+        ("ch_rail_cnt", ctypes.c_uint16 * 3),
+        ("ch_raw_margin", ctypes.c_uint8 * 3),
+        ("ood_env", OodEnvelopeC * 3),
     ]
 
 
@@ -189,6 +228,8 @@ def built_lib():
     lib.hal_set_mmio_hooks.argtypes = [RD_CB_TYPE, WR_CB_TYPE, ctypes.c_void_p]
     lib.fusion_init.argtypes = [ctypes.POINTER(FusionStateC)]
     lib.fusion_epoch_clear.argtypes = [ctypes.POINTER(FusionStateC)]
+    lib.fusion_class_label.argtypes = [ctypes.c_uint8, ctypes.c_uint8]
+    lib.fusion_class_label.restype = ctypes.c_char_p
     lib.fusion_map_eeg_severity.argtypes = [ctypes.c_uint8]
     lib.fusion_map_eeg_severity.restype = ctypes.c_uint8
     lib.fusion_map_ecg_severity.argtypes = [ctypes.c_uint8]
@@ -199,8 +240,17 @@ def built_lib():
     lib.fusion_map_spo2_severity.restype = ctypes.c_uint8
     lib.fusion_map_temp_severity.argtypes = [ctypes.c_uint8, ctypes.POINTER(ctypes.c_uint8)]
     lib.fusion_map_temp_severity.restype = ctypes.c_uint8
+    lib.fusion_compute_raw_logit_margin.argtypes = [ctypes.POINTER(ctypes.c_int8), ctypes.c_uint8]
+    lib.fusion_compute_raw_logit_margin.restype = ctypes.c_uint8
     lib.fusion_compute_logit_margin_pct.argtypes = [ctypes.POINTER(ctypes.c_int8)]
     lib.fusion_compute_logit_margin_pct.restype = ctypes.c_uint8
+    lib.fusion_decode_ood_words.argtypes = [ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(OodEnvelopeC)]
+    lib.fusion_decode_ood_words.restype = ctypes.c_int
+    lib.fusion_set_ood_envelope.argtypes = [
+        ctypes.POINTER(FusionStateC),
+        ctypes.c_uint8,
+        ctypes.POINTER(OodEnvelopeC),
+    ]
     lib.fusion_update_vitals.argtypes = [
         ctypes.POINTER(FusionStateC),
         ctypes.c_uint8,
@@ -217,6 +267,19 @@ def built_lib():
         ctypes.POINTER(ctypes.c_int8),
         ctypes.c_uint32,
     ]
+    lib.fusion_record_channel_ex.argtypes = [
+        ctypes.POINTER(FusionStateC),
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.POINTER(ctypes.c_int8),
+        ctypes.c_uint16,
+        ctypes.c_uint16,
+        ctypes.c_uint16,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint32,
+    ]
+    lib.fusion_record_channel_ex.restype = ctypes.c_uint8
     lib.fusion_refresh_freshness.argtypes = [ctypes.POINTER(FusionStateC), ctypes.c_uint32]
     lib.fusion_commit_event.argtypes = [ctypes.POINTER(FusionStateC), ctypes.c_uint32]
     lib.fusion_commit_event.restype = ctypes.c_int
@@ -238,6 +301,32 @@ def built_lib():
     return lib
 
 
+def _pack_ood_words(
+    *,
+    margin_min: int = 8,
+    margin_max: int = 120,
+    ac_q4_min: int = 20,
+    ac_q4_max: int = 1800,
+    mav_min: int = 15,
+    mav_max: int = 2000,
+    max_rail_cnt: int = 32,
+    active_classes: int = 5,
+) -> tuple[int, int, int, int]:
+    raw = OOD_STRUCT.pack(
+        OOD_MAGIC,
+        margin_min,
+        margin_max,
+        ac_q4_min,
+        ac_q4_max,
+        mav_min,
+        mav_max,
+        max_rail_cnt,
+        active_classes,
+        0,
+    )
+    return struct.unpack("<4I", raw)
+
+
 class MockSocBus:
     """In-memory mock of AE350 peripherals (UART1, UART2, WDT, GPIO) + APB3 fabric."""
 
@@ -253,7 +342,9 @@ class MockSocBus:
             REG_BOOT_MODEL_CRC_ECG: 0x2222BBBB,
             REG_BOOT_MODEL_CRC_EMG: 0x3333CCCC,
             REG_ACCEL_STATUS: 0,
-            REG_ACCEL_CYCLES: 42000,
+            REG_ACCEL_CYCLES: 255936,
+            REG_ACCEL_SIG_ENERGY: (250 << 16) | 300,
+            REG_ACCEL_CLIP_STAT: (70 << 12) | 0,
         }
         for ch in range(3):
             self.regs[REG_EEG_QUEUE_STAT + ch * 4] = (2048 & 0xFFF) | (2048 << 12) | (1 << 24)
@@ -273,6 +364,17 @@ class MockSocBus:
             0: (0, [80, 10, -20, 5, -10, 0]),
             1: (0, [90, 20, -10, 0, -30, 5]),
             2: (0, [85, 15, 0, -25, 10, 5]),
+        }
+        # Optional per-channel (raw_mav, spec_ac_q4, rail_cnt, top1_top2_margin) & OOD envelopes
+        self.channel_stats: dict[int, tuple[int, int, int, int]] = {
+            0: (180, 280, 0, 70),
+            1: (320, 240, 0, 70),
+            2: (210, 260, 0, 70),
+        }
+        self.channel_ood_words: dict[int, tuple[int, int, int, int]] = {
+            0: (0, 0, 0, 0),
+            1: (0, 0, 0, 0),
+            2: (0, 0, 0, 0),
         }
         self.pending_wgt_ch: int | None = None
         self.pending_infer_ch: int | None = None
@@ -346,7 +448,11 @@ class MockSocBus:
                 if self.corrupt_crc_ch == ch:
                     crc ^= 0xDEADBEEF
                 self.regs[REG_ACCEL_WGT_CRC32] = crc
-                # Complete immediately on next status poll
+                w0, w1, w2, w3 = self.channel_ood_words.get(ch, (0, 0, 0, 0))
+                self.regs[REG_CNN_WGT_OOD_ENV_BASE + 0] = w0
+                self.regs[REG_CNN_WGT_OOD_ENV_BASE + 4] = w1
+                self.regs[REG_CNN_WGT_OOD_ENV_BASE + 8] = w2
+                self.regs[REG_CNN_WGT_OOD_ENV_BASE + 12] = w3
                 self.regs[REG_ACCEL_STATUS] = (1 << 2) | (ch << 19)  # WGT_READY
             elif val & (1 << 0):  # START
                 self.pending_infer_ch = ch
@@ -354,6 +460,9 @@ class MockSocBus:
                 l03, l45 = self._pack_logits(logits)
                 self.regs[REG_ACCEL_LOGITS_0_3] = l03
                 self.regs[REG_ACCEL_LOGITS_4_5] = l45
+                mav, ac_q4, rail, mrg = self.channel_stats[ch]
+                self.regs[REG_ACCEL_SIG_ENERGY] = ((mav & 0xFFFF) << 16) | (ac_q4 & 0xFFFF)
+                self.regs[REG_ACCEL_CLIP_STAT] = ((mrg & 0xFF) << 12) | (rail & 0xFFF)
                 max_s = max(logits) & 0xFF
                 self.regs[REG_ACCEL_STATUS] = (
                     (1 << 1) | (1 << 2) | ((cls & 0x7) << 8) | (max_s << 11) | (ch << 19)
@@ -395,11 +504,9 @@ def test_rv32_build_and_itcm_roundtrip(built_lib):
     raw = bin_path.read_bytes()
     assert 64 < len(raw) < 32768, f"Unexpected RV32 binary size: {len(raw)} bytes"
 
-    # Verify reset vector at 0x80000000
     dis_text = dis_path.read_text(encoding="ascii", errors="ignore")
     assert "80000000 <_start>:" in dis_text
 
-    # Reconstruct binary from Gowin itcm0..itcm3 byte lanes and verify exact match
     padded = raw + b"\x00" * ((4 - (len(raw) % 4)) % 4)
     lanes = []
     for k in range(4):
@@ -416,15 +523,27 @@ def test_rv32_build_and_itcm_roundtrip(built_lib):
 
 
 # ---------------------------------------------------------------------------
-# 2. Clinical fusion, severity mapping, voting & fail-closed tests
+# 2. Honest PhysioNet clinical labels, severity mapping, voting & fail-closed tests
 # ---------------------------------------------------------------------------
-def test_severity_mappings_and_vitals_thresholds(built_lib):
-    # EEG: 0=Normal, 2=Critical, {1,3,4,5}=Abnormal, >=6=Invalid(3)
-    assert [built_lib.fusion_map_eeg_severity(c) for c in range(8)] == [0, 1, 2, 1, 1, 1, 3, 3]
-    # ECG: 0=Normal, 4=Critical, {1,2,3,5}=Abnormal, >=6=Invalid(3)
-    assert [built_lib.fusion_map_ecg_severity(c) for c in range(8)] == [0, 1, 1, 1, 2, 1, 3, 3]
-    # EMG: 0=Normal, 3=Critical, {1,2,4,5}=Abnormal, >=6=Invalid(3)
-    assert [built_lib.fusion_map_emg_severity(c) for c in range(8)] == [0, 1, 1, 2, 1, 1, 3, 3]
+def test_severity_mappings_honest_labels_and_vitals_thresholds(built_lib):
+    # Honest PhysioNet severity mappings:
+    # EEG (HMC Sleep Staging: WAKE, STAGE N1..N3, REM, RESERVED) -> all physiological Normal (0); >=6 Invalid (3)
+    assert [built_lib.fusion_map_eeg_severity(c) for c in range(8)] == [0, 0, 0, 0, 0, 0, 3, 3]
+    # ECG (PTB-XL: 0:NORM=0, 1:MI=2(Critical!), 2:STTC=1, 3:CD=1, 4:HYP=1, 5:RESERVED=1); >=6 Invalid (3)
+    assert [built_lib.fusion_map_ecg_severity(c) for c in range(8)] == [0, 2, 1, 1, 1, 1, 3, 3]
+    # EMG (GRABMyo gestures: REST..HND CLOS) -> all motor Normal (0); >=6 Invalid (3)
+    assert [built_lib.fusion_map_emg_severity(c) for c in range(8)] == [0, 0, 0, 0, 0, 0, 3, 3]
+
+    # Honest class label table parity with OSD class_name8
+    assert [built_lib.fusion_class_label(0, c).decode() for c in range(8)] == [
+        "WAKE", "STAGE N1", "STAGE N2", "STAGE N3", "REM", "RESERVED", "UNAVAIL", "ABSTAIN"
+    ]
+    assert [built_lib.fusion_class_label(1, c).decode() for c in range(8)] == [
+        "NORM", "MI", "STTC", "CD", "HYP", "RESERVED", "UNAVAIL", "ABSTAIN"
+    ]
+    assert [built_lib.fusion_class_label(2, c).decode() for c in range(8)] == [
+        "REST", "WRST EXT", "WRST FLX", "SUPINAT", "HND OPEN", "HND CLOS", "UNAVAIL", "ABSTAIN"
+    ]
 
     inv = ctypes.c_uint8(0)
     # SpO2 boundaries: <90 crit, <95 abn, 95..100 norm, >100 invalid
@@ -458,12 +577,14 @@ def test_fusion_tie_high_voting_warmup_stale_and_logit_margin(built_lib):
     assert built_lib.fusion_compute_logit_margin_pct(logits_half) == 50
     assert built_lib.fusion_compute_logit_margin_pct(logits_tie) == 0
 
-    # Feed all 5 sources and check warmup gating (<5 commits -> decision_valid == 0)
+    # Feed all 5 sources (including non-zero EEG sleep stage N2 and EMG gesture WRST FLX
+    # to verify physiological sleep/motor states stay Normal!)
     t = 1000
     for step in range(4):
         built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
-        for ch in range(3):
-            built_lib.fusion_record_channel(ctypes.byref(st), ch, 0, logits_strong, t)
+        built_lib.fusion_record_channel(ctypes.byref(st), 0, 2, logits_strong, t)  # EEG STAGE N2 -> Normal
+        built_lib.fusion_record_channel(ctypes.byref(st), 1, 0, logits_strong, t)  # ECG NORM -> Normal
+        built_lib.fusion_record_channel(ctypes.byref(st), 2, 2, logits_strong, t)  # EMG WRST FLX -> Normal
         assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
         assert st.warmup_count == step + 1
         assert st.decision_valid == 0
@@ -471,8 +592,9 @@ def test_fusion_tie_high_voting_warmup_stale_and_logit_margin(built_lib):
 
     # 5th commit completes warmup -> decision_valid == 1, Normal, High confidence, 100% margin
     built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
-    for ch in range(3):
-        built_lib.fusion_record_channel(ctypes.byref(st), ch, 0, logits_strong, t)
+    built_lib.fusion_record_channel(ctypes.byref(st), 0, 4, logits_strong, t)  # EEG REM -> Normal
+    built_lib.fusion_record_channel(ctypes.byref(st), 1, 0, logits_strong, t)  # ECG NORM -> Normal
+    built_lib.fusion_record_channel(ctypes.byref(st), 2, 5, logits_strong, t)  # EMG HND CLOS -> Normal
     assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
     assert st.warmup_count == 5
     assert st.decision_valid == 1
@@ -480,12 +602,12 @@ def test_fusion_tie_high_voting_warmup_stale_and_logit_margin(built_lib):
     assert st.confidence == 2
     assert st.logit_margin_pct == 100
 
-    # Tie-high test: push 2 Abnormal (ECG c1) + 2 Critical (EEG c2) + 1 Normal -> [2,2,1,1,0]
-    # Counts: cnt2=2, cnt1=2, cnt0=1 -> tie between 2 and 1 MUST favor Critical (2), conf=LOW(0)
+    # Tie-high test: push 2 Abnormal (ECG class 2 = STTC) + 2 Critical (ECG class 1 = MI) + 1 Normal
+    # Window becomes [2, 2, 1, 1, 0] -> tie between Critical(2) and Abnormal(1) MUST favor Critical(2), conf=LOW(0)
     t += 100
-    for cls_eeg, cls_ecg in [(0, 1), (0, 1), (2, 0), (2, 0)]:
+    for cls_ecg in (2, 2, 1, 1):
         built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
-        built_lib.fusion_record_channel(ctypes.byref(st), 0, cls_eeg, logits_half, t)
+        built_lib.fusion_record_channel(ctypes.byref(st), 0, 0, logits_half, t)
         built_lib.fusion_record_channel(ctypes.byref(st), 1, cls_ecg, logits_half, t)
         built_lib.fusion_record_channel(ctypes.byref(st), 2, 0, logits_half, t)
         assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
@@ -493,7 +615,7 @@ def test_fusion_tie_high_voting_warmup_stale_and_logit_margin(built_lib):
 
     assert st.final_class == 2
     assert st.confidence == 0  # best_cnt == 2 -> LOW
-    assert st.triggered_sensors == 0x10  # only EEG triggered on last commit
+    assert st.triggered_sensors == 0x08  # bit3 = ECG triggered
     assert st.decision_valid == 1
     assert st.logit_margin_pct == 50
 
@@ -512,7 +634,158 @@ def test_fusion_tie_high_voting_warmup_stale_and_logit_margin(built_lib):
 
 
 # ---------------------------------------------------------------------------
-# 3. Telemetry 133-byte schema interoperability with software/hil/telemetry.py
+# 3. Live On-Chip OOD Abstention Guard unit + end-to-end APB3 scheduler tests
+# ---------------------------------------------------------------------------
+def test_live_ood_abstention_guard_unit_and_envelope_axes(built_lib):
+    st = FusionStateC()
+    built_lib.fusion_init(ctypes.byref(st))
+
+    words = (ctypes.c_uint32 * 4)(*_pack_ood_words(
+        margin_min=10,
+        margin_max=110,
+        ac_q4_min=24,
+        ac_q4_max=1500,
+        mav_min=20,
+        mav_max=1800,
+        max_rail_cnt=16,
+        active_classes=5,
+    ))
+    env = OodEnvelopeC()
+    assert built_lib.fusion_decode_ood_words(words, ctypes.byref(env)) == 1
+    assert env.enabled == 1 and env.active_classes == 5
+    assert env.margin_min == 10 and env.margin_max == 110
+    assert env.ac_q4_min == 24 and env.ac_q4_max == 1500
+    assert env.mav_min == 20 and env.mav_max == 1800 and env.max_rail_cnt == 16
+
+    # Malformed magic or all-zero envelope disables OOD guard safely
+    bad_words = (ctypes.c_uint32 * 4)(0x1234, 0, 0, 0)
+    bad_env = OodEnvelopeC()
+    assert built_lib.fusion_decode_ood_words(bad_words, ctypes.byref(bad_env)) == 0
+    assert bad_env.enabled == 0
+
+    built_lib.fusion_set_ood_envelope(ctypes.byref(st), 1, ctypes.byref(env))  # Arm ECG OOD guard
+
+    # Warm up 5 clean in-distribution Normal frames
+    logits_norm = (ctypes.c_int8 * 6)(60, 10, -5, -10, -15, -40)
+    logits_mi = (ctypes.c_int8 * 6)(-20, 95, -10, -15, -25, -50)
+    t = 500
+    for _ in range(5):
+        built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
+        built_lib.fusion_record_channel(ctypes.byref(st), 0, 0, logits_norm, t)
+        assert built_lib.fusion_record_channel_ex(ctypes.byref(st), 1, 0, logits_norm, 250, 300, 0, 50, 1, t) == 0
+        built_lib.fusion_record_channel(ctypes.byref(st), 2, 0, logits_norm, t)
+        assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
+        t += 100
+
+    assert st.decision_valid == 1 and st.final_class == 0 and st.ood_abstain == 0
+
+    # Test EVERY OOD rejection axis with an adversarial ECG class=1 (MI Critical!) prediction:
+    # none of them may enter the 5-event vote window or escalate final_class to Critical!
+    ood_vectors = [
+        (250, 300, 0, 4),     # 1. Ambiguous low margin (< 10)
+        (250, 300, 0, 125),   # 2. Unnatural rail-saturated margin (> 110)
+        (250, 8, 0, 50),      # 3. Flatline / pure DC low AC spectral energy (< 24)
+        (250, 2200, 0, 50),   # 4. Broadband 50/60 Hz EMI burst (> 1500)
+        (5, 300, 0, 50),      # 5. Dead/disconnected lead low MAV (< 20)
+        (2600, 300, 0, 50),   # 6. Massive motion artifact high MAV (> 1800)
+        (250, 300, 48, 50),   # 7. ADC rail clipping saturation (> 16)
+    ]
+    for idx, (mav, ac_q4, rail, mrg) in enumerate(ood_vectors):
+        built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
+        abst = built_lib.fusion_record_channel_ex(ctypes.byref(st), 1, 1, logits_mi, mav, ac_q4, rail, mrg, 1, t)
+        assert abst == 1, f"OOD vector {idx} failed to abstain!"
+        assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 0  # vote window held!
+        assert st.ood_abstain == 1
+        assert st.ecg_class == 0  # held at prior valid NORM class, NOT polluted by MI(1)!
+        assert st.final_class == 0  # ZERO false CRIT escalation!
+        assert built_lib.fusion_compute_health_state(ctypes.byref(st), 1, 0, 0) == 8  # HEALTH_ABSTAIN
+        if idx >= 2:
+            # Persistent >=3 consecutive OOD frames must clear ECG source_valid & drop decision_valid
+            assert (st.source_valid & (1 << 3)) == 0
+            assert st.decision_valid == 0
+        t += 100
+
+    assert st.abstain_count == len(ood_vectors)
+
+    # Clean in-distribution return immediately clears abstain streak and restores HEALTH_READY + NORM
+    built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
+    assert built_lib.fusion_record_channel_ex(ctypes.byref(st), 1, 0, logits_norm, 260, 310, 0, 50, 1, t) == 0
+    assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
+    assert st.ood_abstain == 0 and st.source_abstain == 0
+    assert st.decision_valid == 1 and st.final_class == 0
+    assert built_lib.fusion_compute_health_state(ctypes.byref(st), 1, 0, 0) == 2  # HEALTH_READY
+
+
+def test_full_apb_ood_abstention_osd_telemetry_and_cli(built_lib):
+    bus = MockSocBus()
+    # Configure calibrated OOD envelope on ECG (channel 1) at 0xF800_FFF0..0xFFFC
+    bus.channel_ood_words[1] = _pack_ood_words(
+        margin_min=12,
+        margin_max=115,
+        ac_q4_min=20,
+        ac_q4_max=1600,
+        mav_min=18,
+        mav_max=1900,
+        max_rail_cnt=24,
+        active_classes=5,
+    )
+    _cbs = _install_bus(built_lib, bus)
+    built_lib.fw_host_init()
+
+    # Warm up >=5 post-all-valid clean in-distribution frames across EEG/ECG/EMG
+    for tick in range(1, 25):
+        bus.regs[REG_TICK_MS] = tick * 25
+        built_lib.fw_host_step()
+
+    metrics = (ctypes.c_uint32 * 22)()
+    banner = (ctypes.c_char * 17)()
+    built_lib.fw_host_get_metrics(metrics)
+    built_lib.fw_host_get_banner(banner)
+    assert metrics[1] == 2  # HEALTH_READY
+    assert metrics[2] == 0  # Normal
+    assert metrics[5] == 1  # decision_valid
+    assert banner.value.decode("ascii").startswith("AE350 NORM")
+
+    # Inject lead-off / rail-clipped OOD artifact on ECG predicting Critical MI (class 1)!
+    bus.channel_results[1] = (1, [-30, 105, -20, -15, -25, -40])
+    bus.channel_stats[1] = (3200, 5, 420, 125)  # violates MAV, AC_Q4, RAIL, and MARGIN_MAX!
+    bus.uart2_tx.clear()
+    bus.uart1_tx.clear()
+
+    for _ in range(12):
+        bus.regs[REG_TICK_MS] += 25
+        built_lib.fw_host_step()
+
+    built_lib.fw_host_get_metrics(metrics)
+    built_lib.fw_host_get_banner(banner)
+    assert metrics[1] == 8  # HEALTH_ABSTAIN
+    assert metrics[2] == 0  # final_class stayed Normal (0) — ZERO false Critical escalation!
+    assert banner.value.decode("ascii") == "AE350 ABSTAIN   "
+    last_osd = bus.osd_commits[-1]
+    assert last_osd["banner"] == "AE350 ABSTAIN   "
+    assert (int(last_osd["summary"]) & 0xF) == 8  # OSD health_state == 8 (ABSTAIN)
+    assert ((int(last_osd["summary"]) >> 22) & 0x7) == 7  # OSD ECG card == 7 (ABSTAIN)
+
+    # Verify 133-byte UART2 telemetry packet decodes cleanly with StreamDecoder & exposes ABSTAIN
+    schema = load_schema(SCHEMA_PATH)
+    pkts = StreamDecoder(schema).feed(bytes(bus.uart2_tx))
+    assert len(pkts) >= 2
+    assert pkts[-1]["fields"]["health_state"] == 8
+    assert pkts[-1]["fields"]["ecg_class_core"] == 7
+    assert pkts[-1]["fields"]["final_class"] == 0
+
+    # Verify UART1 CLI status & logits report ABSTAIN
+    bus.uart1_rx.extend(b"status\r\nlogits\r\n")
+    for _ in range(4):
+        bus.regs[REG_TICK_MS] += 10
+        built_lib.fw_host_step()
+    cli_out = bytes(bus.uart1_tx).decode("ascii")
+    assert "ABSTAIN=1(0x08," in cli_out
+    assert "ECG[ABSTAIN]:" in cli_out
+
+
+# ---------------------------------------------------------------------------
+# 4. Telemetry 133-byte schema interoperability with verification/hil/telemetry.py
 # ---------------------------------------------------------------------------
 def test_telemetry_packet_decodes_with_hil_schema(built_lib):
     schema = load_schema(SCHEMA_PATH)
@@ -588,7 +861,7 @@ def test_telemetry_packet_decodes_with_hil_schema(built_lib):
 
 
 # ---------------------------------------------------------------------------
-# 4. Full mock-APB3 SoC scheduler loop + OSD + 10 Hz telemetry + CLI + CRC fail-closed
+# 5. Full mock-APB3 SoC scheduler loop + OSD + 10 Hz telemetry + CLI + CRC fail-closed
 # ---------------------------------------------------------------------------
 def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
     bus = MockSocBus()
@@ -596,14 +869,12 @@ def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
 
     built_lib.fw_host_init()
 
-    # Verify AUTO_SCHED_EN cleared and startup banner printed on UART1
     assert (bus.regs[REG_SYS_CTRL] & 0x1) == 0
     assert b"AE350 HealthCare SoC HCV2 ready" in bytes(bus.uart1_tx)
     assert bus.wdt_kicks >= 1
 
-    # Run enough steps to complete 6 round-robin inferences (>=5 warmup) + multiple 100 ms ticks
     for tick in range(1, 25):
-        bus.regs[REG_TICK_MS] = tick * 25  # 25 ms..600 ms
+        bus.regs[REG_TICK_MS] = tick * 25
         built_lib.fw_host_step()
 
     metrics = (ctypes.c_uint32 * 22)()
@@ -618,13 +889,12 @@ def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
     assert metrics[3] == 2  # confidence High
     assert metrics[4] == 100  # logit_margin_pct
     assert metrics[11] == 0  # fault_mask == 0
-    assert metrics[19] >= 2 and metrics[20] >= 2 and metrics[21] >= 2  # round-robin EEG/ECG/EMG
+    assert metrics[19] >= 2 and metrics[20] >= 2 and metrics[21] >= 2
     assert banner.value.decode("ascii").startswith("AE350 NORM 100%")
     assert len(bus.osd_commits) >= 6
     assert bus.osd_commits[-1]["banner"].startswith("AE350 NORM 100%")
     assert bus.wdt_kicks >= 10
 
-    # Decode entire UART2 stream with software/hil/telemetry.py StreamDecoder
     schema = load_schema(SCHEMA_PATH)
     decoder = StreamDecoder(schema)
     packets = decoder.feed(bytes(bus.uart2_tx))
@@ -637,7 +907,6 @@ def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
     assert seqs == list(range(len(packets)))
     assert all(ticks[i] < ticks[i + 1] for i in range(len(ticks) - 1))
 
-    # Exercise CLI commands over UART1 (including backspace, all replay modes & unknown command)
     bus.uart1_tx.clear()
     bus.writes.clear()
     bus.uart1_rx.extend(
@@ -651,7 +920,9 @@ def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
     out = bytes(bus.uart1_tx).decode("ascii")
     assert "Commands:" in out
     assert "BUILD=0x48435632" in out
-    assert "EEG: 80 10 -20 5 -10 0" in out
+    assert "EEG[WAKE]: 80 10 -20 5 -10 0" in out
+    assert "ECG[NORM]: 90 20 -10 0 -30 5" in out
+    assert "EMG[REST]: 85 15 0 -25 10 5" in out
     assert "BOOT_CRC EEG=0x1111AAAA" in out
     assert "OK mode=norm" in out
     assert "OK mode=abn" in out
@@ -660,14 +931,12 @@ def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
     assert "ERR unknown cmd: badcmd" in out
     assert "OK reset" in out
 
-    # Verify CLI mode norm/abn/crit wrote exact RTL replay_case encodings 1, 2, 3 (with SW_MODE_OVERRIDE=1)
     sys_ctrl_cases = [
         ((val >> 2) & 0x3)
         for addr, val in bus.writes
         if addr == REG_SYS_CTRL and (val & 0x2) != 0 and ((val >> 2) & 0x3) != 0
     ]
     assert sys_ctrl_cases == [1, 2, 3], f"Expected replay_case [1, 2, 3], got {sys_ctrl_cases}"
-    # Verify last_result_model_id carries 32-bit model CRC32 and flush counters incremented
     assert packets[-1]["fields"]["last_result_model_id"] in (0x1111AAAA, 0x2222BBBB, 0x3333CCCC)
 
     # Fail-closed CRC mismatch test: corrupt ECG tile CRC -> FAULT_MODEL_INTEGRITY (bit 6)
@@ -678,7 +947,7 @@ def test_full_mock_apb_scheduler_telemetry_osd_and_cli(built_lib):
 
     built_lib.fw_host_get_metrics(metrics)
     built_lib.fw_host_get_banner(banner)
-    assert (metrics[11] & (1 << 6)) != 0  # FAULT_MODEL_INTEGRITY set
+    assert (metrics[11] & (1 << 6)) != 0
     assert metrics[1] == 6  # HEALTH_FAULT
     assert metrics[5] == 0  # decision_valid dropped fail-closed!
     assert banner.value.decode("ascii").startswith("AE350 FAULT ERR")
@@ -692,14 +961,13 @@ def test_firmware_abort_recovery_epoch_wrap_and_live_override(built_lib):
     built_lib.fw_host_init()
     metrics = (ctypes.c_uint32 * 22)()
 
-    # 1. Simulate hardware abort during SCHED_WAIT_WGT (returns to IDLE without WGT_READY)
-    bus.regs[REG_ACCEL_STATUS] = 1 << 3  # WGT_LOADING temporarily
+    bus.regs[REG_ACCEL_STATUS] = 1 << 3
     orig_write = bus.write32
 
     def intercept_wgt_abort(addr: int, val: int) -> None:
         orig_write(addr, val)
         if addr == REG_ACCEL_CTRL and (val & (1 << 3)):
-            bus.regs[REG_ACCEL_STATUS] = 1 << 3  # stay loading on dispatch
+            bus.regs[REG_ACCEL_STATUS] = 1 << 3
 
     wr_cb1 = WR_CB_TYPE(lambda addr, val, _ctx: intercept_wgt_abort(addr, val))
     rd_cb1 = RD_CB_TYPE(lambda addr, _ctx: bus.read32(addr))
@@ -710,48 +978,42 @@ def test_firmware_abort_recovery_epoch_wrap_and_live_override(built_lib):
     built_lib.fw_host_get_metrics(metrics)
     assert metrics[17] == 1  # SCHED_WAIT_WGT
 
-    # Hardware cancels prefetch back to IDLE (0) -> firmware must recover to SCHED_IDLE (0)
     bus.regs[REG_ACCEL_STATUS] = 0
     bus.regs[REG_TICK_MS] = 20
     built_lib.fw_host_step()
     built_lib.fw_host_get_metrics(metrics)
-    assert metrics[17] == 0  # SCHED_IDLE (no deadlock!)
+    assert metrics[17] == 0  # SCHED_IDLE
 
-    # 2. Simulate hardware abort during SCHED_WAIT_INFER (queue discontinuity/flush)
     def intercept_infer_abort(addr: int, val: int) -> None:
         orig_write(addr, val)
         if addr == REG_ACCEL_CTRL and (val & 1):
-            bus.regs[REG_ACCEL_STATUS] = 1  # BUSY=1, DONE=0
+            bus.regs[REG_ACCEL_STATUS] = 1
 
     wr_cb2 = WR_CB_TYPE(lambda addr, val, _ctx: intercept_infer_abort(addr, val))
     built_lib.hal_set_mmio_hooks(rd_cb1, wr_cb2, None)
 
     bus.regs[REG_TICK_MS] = 30
-    built_lib.fw_host_step()  # loads weight
+    built_lib.fw_host_step()
     bus.regs[REG_TICK_MS] = 40
-    built_lib.fw_host_step()  # checks CRC and launches START -> BUSY=1
+    built_lib.fw_host_step()
     built_lib.fw_host_get_metrics(metrics)
     assert metrics[17] == 2  # SCHED_WAIT_INFER
 
-    # Hardware aborts transaction -> BUSY=0, DONE=0 -> firmware recovers to SCHED_IDLE (0)
     bus.regs[REG_ACCEL_STATUS] = 0
     bus.regs[REG_TICK_MS] = 50
     built_lib.fw_host_step()
     built_lib.fw_host_get_metrics(metrics)
-    assert metrics[17] == 0  # SCHED_IDLE (no deadlock!)
+    assert metrics[17] == 0  # SCHED_IDLE
 
-    # 3. Verify 16-bit hardware MODE_EPOCH wrap from 0xFFFF -> 0x0000 is detected!
     _cbs2 = _install_bus(built_lib, bus)
     bus.regs[REG_SYS_STATUS] = 0xFFFF0007
     bus.regs[REG_TICK_MS] = 60
     built_lib.fw_host_step()
     built_lib.fw_host_get_metrics(metrics)
-    ep_before = metrics[18]
-    assert ep_before == 0xFFFF
+    assert metrics[18] == 0xFFFF
 
-    # Wrap hardware epoch to 0x0000 -> must advance mode_epoch by +1 (to 0x10000)
     bus.regs[REG_SYS_STATUS] = 0x00000007
-    bus.regs[REG_TICK_MS] = 170  # also triggers telemetry frame
+    bus.regs[REG_TICK_MS] = 170
     bus.uart2_tx.clear()
     built_lib.fw_host_step()
     built_lib.fw_host_get_metrics(metrics)

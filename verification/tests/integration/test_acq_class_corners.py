@@ -15,7 +15,7 @@ async def invalid_class_all_modalities_6_7(d):
             for i in range(2048):await step(d,sample_valid=1<<ch,samples=((i+100)&65535)<<(16*ch))
             await step(d,sample_valid=0,ddr_calib_ok=1)
             accepted=[]
-            for _ in range(10000):
+            for _ in range(60000):
                 await step(d)
                 if int(d.sample_fire_seen.value):accepted.append(int(d.sample_seen.value))
                 if int(d.u_core.state.value)==4:break
@@ -24,15 +24,15 @@ async def invalid_class_all_modalities_6_7(d):
             assert int(d.u_core.sample_count.value)==2048 and accepted==list(range(100,2148))
             assert int(d.weights_ready.value) and not int(d.result_valid.value)
             await FallingEdge(d.sys_clk)
-            d.u_core.cnn_class_valid.value=Force(1);d.u_core.cnn_class.value=Force(invalid)
+            d.u_core.cnn_done.value=Force(1);d.u_core.cnn_class.value=Force(invalid)
             await RisingEdge(d.sys_clk);await Timer(1,unit='ns')
             assert int(d.u_core.cnn_invalid_class_error.value)
             assert not int(d.result_valid.value) and not int(d.weights_ready.value)
             assert int(d.source_error_out.value)&28==28 and not int(d.source_valid_out.value)&28
             assert not int(d.cnn_timeout_error.value) and not int(d.model_integrity_error.value)
             await FallingEdge(d.sys_clk)
-            d.u_core.cnn_class_valid.value=Release();d.u_core.cnn_class.value=Release()
+            d.u_core.cnn_done.value=Release();d.u_core.cnn_class.value=Release()
             for _ in range(10):await step(d)
             assert int(d.u_core.state.value)==8 and int(d.u_core.cnn_invalid_class_error.value)
-            assert not int(d.result_valid.value) and int(d.read_commands.value)==16
+            assert not int(d.result_valid.value) and int(d.read_commands.value)==1024
             cover(f'completion.acq_class_corners.invalid.{ch}.{invalid}',accepted_samples=2048)

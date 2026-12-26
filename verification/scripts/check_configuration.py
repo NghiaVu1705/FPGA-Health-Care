@@ -75,6 +75,9 @@ def configuration(root=ROOT):
         nonempty(path)
     if not {x["path"] for x in owned["owned_sources"]} <= tcl_rtl:
         raise EvidenceError("deployment filelist omits a reachable owned source")
+    reachable_ip = {x["path"] for x in owned["vendor_boundaries"] if x["path"].startswith("rtl/ip/")}
+    if not reachable_ip <= tcl_rtl:
+        raise EvidenceError("deployment filelist omits a reachable Gowin vendor IP source")
     smoke = nonempty(root / "verification/filelists/healthcare_soc_smoke.mk").read_text()
     smoke_rtl = {"rtl/" + x for x in re.findall(r"\$\(RTL_ROOT\)/([^\s]+\.v)", smoke)}
     required_sim = {x["path"] for x in owned["owned_sources"] if not x["path"].startswith("rtl/ip/")}
@@ -82,10 +85,46 @@ def configuration(root=ROOT):
         raise EvidenceError("simulation filelist omits owned top source")
     core = code(nonempty(root / "rtl/soc/biomed_ai_subsystem.v").read_text())
     top = code(nonempty(root / "rtl/top/healthcare_soc_top.v").read_text())
+    wgt_cache = code(nonempty(root / "rtl/memory/weight_cache.v").read_text())
+    prefetcher = code(nonempty(root / "rtl/memory/ddr3_weight_prefetcher.v").read_text())
     native_profiles = native_model_profiles(top, smoke)
     if (not re.search(r"parameter integer NUM_CLASSES\s*=\s*6\s*,", core) or
             not re.search(r"biomed_ai_subsystem\s*#\(\s*\.EXTENDED_CONTRACT\s*\(\s*1(?:'b1)?\s*\)", top)):
         raise EvidenceError("unreviewed target six-class/default parameter binding")
+    # BioTF-MinGRU architectural contract checks:
+    #   - BMEDWGT1 v4 (112 KB = 114,688 B boot ROM, 32,768 B CNN tiles)
+    #   - 32 KB dual-access weight cache & 1024-beat DDR3 prefetcher
+    #   - 0x8000..0xFFFF APB3 weight window & OOD CSRs 0x0224/0x0228
+    #   - Honest clinical severity parameters (EEG/EMG=8'hFF, ECG=8'd1)
+    if (not re.search(r"WEIGHT_IMAGE_BYTES\s*=\s*114688\b", top) or
+            not re.search(r"\.EXPECTED_VERSION\s*\(\s*4\s*\)", top) or
+            not re.search(r"\.CNN_TILE_BYTES\s*\(\s*32768\s*\)", top)):
+        raise EvidenceError("BMEDWGT1 v4 / 112 KB boot ROM parameter mismatch in healthcare_soc_top.v")
+    if (not re.search(r"ddr3_weight_prefetcher\s*#\(\s*\.BEATS\s*\(\s*1024\s*\)\s*,\s*\.ADDR_W\s*\(\s*15\s*\)", core) or
+            not re.search(r"parameter integer BEATS\s*=\s*1024\b", prefetcher) or
+            not re.search(r"parameter integer ADDR_W\s*=\s*15\b", prefetcher)):
+        raise EvidenceError("32 KB / 1024-beat DDR3 prefetcher parameter mismatch")
+    if (not re.search(r"input\s+wire\s+\[14:0\]\s+wr_addr\b", wgt_cache) or
+            not re.search(r"input\s+wire\s+\[12:0\]\s+apb_addr\b", wgt_cache) or
+            not re.search(r"\.DEPTH\s*\(\s*4096\s*\)", wgt_cache)):
+        raise EvidenceError("32 KB weight_cache geometry mismatch")
+    if (not re.search(r"apb_is_wgt_win\s*=\s*apb_off\[15\]", core) or
+            not re.search(r"16'h0224\s*:\s*csr_rd_mux\s*=\s*\{last_raw_mav_r\s*,\s*last_spec_ac_q4_r\}", core) or
+            not re.search(r"16'h0228\s*:\s*csr_rd_mux\s*=\s*\{12'd0\s*,\s*last_margin_r\s*,\s*last_rail_cnt_r\}", core)):
+        raise EvidenceError("APB3 0x8000..0xFFFF weight window or OOD CSR (0x0224/0x0228) mismatch")
+    if (not re.search(r"parameter\s+\[7:0\]\s+EEG_CRITICAL_CLASS\s*=\s*8'hFF\b", core) or
+            not re.search(r"parameter\s+\[7:0\]\s+ECG_CRITICAL_CLASS\s*=\s*8'd1\b", core) or
+            not re.search(r"parameter\s+\[7:0\]\s+EMG_CRITICAL_CLASS\s*=\s*8'hFF\b", core)):
+        raise EvidenceError("honest clinical severity parameter mismatch (EEG=8'hFF, ECG=8'd1, EMG=8'hFF)")
+    proc_cfg_path = root / "fpga/impl/healthcare_soc_process_config.json"
+    proc_cfg = json.loads(nonempty(proc_cfg_path).read_text(encoding="utf-8"))
+    if (proc_cfg.get("TopModule") != "healthcare_soc_top" or
+            proc_cfg.get("Verilog_Standard") != "Vlg_Std_2001" or
+            "../rtl/ip/ae350" not in (proc_cfg.get("IncludePath") or []) or
+            not proc_cfg.get("Convert_SDP32_36_to_SDP16_18") or
+            not proc_cfg.get("Run_Timing_Driven") or
+            not proc_cfg.get("Correct_Hold_Violation")):
+        raise EvidenceError("Gowin healthcare_soc_process_config.json drifted from deployment build profile")
     # Bind every owned readmemh call to the reviewed target instances. New calls
     # or a changed parameterization fail until width/depth/path is reviewed.
     calls = {}
@@ -101,7 +140,7 @@ def configuration(root=ROOT):
     if not re.search(r"REPLAY_ROM_DEPTH\s*=\s*N_REPLAY_CASES\s*\*\s*FRAME_SAMPLES", top) or not re.search(r"N_REPLAY_CASES\s*=\s*3", top) or not re.search(r"FRAME_SAMPLES\s*=\s*2048", top):
         raise EvidenceError("unreviewed replay ROM dimensions")
     roms = []
-    definitions = [("biomed_weights.hex", "rtl/roms", 8, 8192), ("font8x16.hex", "rtl/roms", 8, 1520)]
+    definitions = [("biomed_weights.hex", "rtl/roms", 8, 114688), ("font8x16.hex", "rtl/roms", 8, 1520)]
     definitions += [(f"replay_{name}.hex", "rtl/roms", 16, 6144) for name in ("eeg", "ecg", "emg")]
     for name, folder, width, depth in definitions:
         source = root / folder / name
@@ -115,11 +154,11 @@ def configuration(root=ROOT):
         raise EvidenceError("unreviewed model readmemh inventory")
     for rel in model_paths:
         path = (root / "verification" / rel).resolve()
-        width, depth = (32, 32) if "twiddle" in rel else ((8, 64) if "hamming" in rel else (8, 2048))
+        width, depth = (32, 32) if "twiddle" in rel else ((8, 64) if "hamming" in rel else (8, 32768))
         strict_words(path, width, depth)
         roms.append({"file": str(path.relative_to(root)), "width": width, "depth": depth, "sha256": sha256(path),
                      "resolution": "simulation RUN_DIR/rtl snapshot from original ../rtl/roms path"})
-    inputs = [root / "fpga/scripts/build_gowin.tcl", root / "fpga/scripts/build_gowin.sh", root / "fpga/healthcare_soc.gprj", root / "verification/filelists/healthcare_soc_smoke.mk"] + enabled
+    inputs = [root / "fpga/scripts/build_gowin.tcl", root / "fpga/scripts/build_gowin.sh", root / "fpga/healthcare_soc.gprj", proc_cfg_path, root / "verification/filelists/healthcare_soc_smoke.mk"] + enabled
     return {"status": "PASS", "scope": "L1 source/prebuild consistency only; package/IP/PLL/STA and memory inference remain unverified", "top": "healthcare_soc_top", "classes": 6,
             "declared_device": project.find("Device").attrib, "device_status": "UNVERIFIED", "native_profiles": native_profiles,
             "readmemh_calls": calls, "roms": roms, "owned_inventory": owned,

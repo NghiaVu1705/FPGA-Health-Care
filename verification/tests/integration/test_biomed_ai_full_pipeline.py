@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, FallingEdge, Timer
+from cocotb.triggers import RisingEdge, FallingEdge, First, Timer
 
 from coverage.functional_coverage import cover
 
@@ -17,19 +17,19 @@ WEIGHT_HEX = {
     1: PROJECT_ROOT / "rtl/roms/ecg/cnn_weights.hex",
     2: PROJECT_ROOT / "rtl/roms/emg/cnn_weights.hex",
 }
-WEIGHT_BASE = {0: 0, 1: 4096, 2: 8192}
+WEIGHT_BASE = {0: 0, 1: 0x10000, 2: 0x20000}
 REPLAY_HEX = {
     0: PROJECT_ROOT / "rtl/roms/replay_eeg.hex",
     1: PROJECT_ROOT / "rtl/roms/replay_ecg.hex",
     2: PROJECT_ROOT / "rtl/roms/replay_emg.hex",
 }
-# The replay hex now concatenates N case windows (extract_sample.py CASES).
-# Drive the CRITICAL case (window index 2) so every channel + vitals escalate.
+# The replay hex concatenates 3 case windows (0=Normal, 1=Abnormal, 2=Critical).
+# Window 2: EEG c3=STAGE N3 (Normal), ECG c1=MI (Critical), EMG c5=HND CLOS (Normal).
 REPLAY_WINDOW = 2
 EXPECTED_CLASS = {
-    0: 2,  # EEG: Tonic-Clonic Seizure -> Critical
-    1: 4,  # ECG: Myocardial Ischemia  -> Critical
-    2: 3,  # EMG: ALS                  -> Critical
+    0: 3,  # EEG: Stage N3 (Sleep staging -> honest Normal)
+    1: 1,  # ECG: Myocardial Infarction (PTB-XL MI -> Critical)
+    2: 5,  # EMG: Hand Close (GRABMyo gesture -> honest Normal)
 }
 
 
@@ -49,7 +49,7 @@ def _read_i16_hex(path: Path, window: int = 0) -> list[int]:
 
 def _read_weight_hex(path: Path) -> list[int]:
     values = [int(line.strip(), 16) & 0xFF for line in path.read_text().splitlines() if line.strip()]
-    assert len(values) == 2048, f"{path} has {len(values)} bytes (expected 2048)"
+    assert len(values) == 32768, f"{path} has {len(values)} bytes (expected 32768)"
     return values
 
 
@@ -92,7 +92,7 @@ async def _boot_weights(dut):
     idx = 0
     # Set before rising, count acceptance at rising before NBA, then advance
     # only on the next falling edge. No valid/data races with the loader.
-    for cycles in range(150000):
+    for cycles in range(300000):
         dut.flash_data.value = image[idx] if idx < len(image) else 0
         dut.flash_valid.value = int(idx < len(image))
         await RisingEdge(dut.sys_clk)
@@ -103,33 +103,33 @@ async def _boot_weights(dut):
     dut.flash_valid.value = 0
     assert idx == len(image), f"flash stalled at byte{idx}, error={dut.weight_load_error.value}"
 
-    for _ in range(40000):
-        await RisingEdge(dut.sys_clk)
-        if int(dut.weight_load_done.value) or int(dut.weight_load_error.value):
-            break
+    if not int(dut.weight_load_done.value) and not int(dut.weight_load_error.value):
+        await First(RisingEdge(dut.weight_load_done), RisingEdge(dut.weight_load_error), Timer(6, unit="ms"))
     assert int(dut.weight_load_error.value) == 0, "weight boot loader reported CRC/load error"
     assert int(dut.weight_load_done.value) == 1, "weight boot loader did not finish"
     assert int(dut.ddr_write_seen.value) == 1, "weight boot did not write DDR"
-    assert int(dut.boot_write_count.value) >= 198, "weight boot emitted too few DDR write beats"
+    assert int(dut.boot_write_count.value) >= 3079, "weight boot emitted too few DDR write beats"
     for channel, path in WEIGHT_HEX.items():
         expected = _read_weight_hex(path)
         base = WEIGHT_BASE[channel]
-        observed = [int(dut.ddr_mem[base + idx].value) for idx in range(2048)]
+        observed = [int(dut.ddr_mem[base + idx].value) for idx in range(32768)]
         assert observed == expected, f"DDR payload mismatch at channel {channel} base {base}"
-    assert int(dut.boot_read_count.value) == 192, "boot must read back all 3 2048B model tiles"
+    assert int(dut.boot_read_count.value) == 3072, "boot must read back all 3 32768B model tiles"
     cover("system.weight_boot_to_ddr")
 
 
 async def _wait_for_channel_ready(dut, channel: int):
-    for _ in range(5000):
-        await RisingEdge(dut.sys_clk)
-        if (
-            dut.active_channel.value.is_resolvable
-            and int(dut.active_channel.value) == channel
-            and int(dut.weights_ready.value) == 1
-        ):
-            return
-    raise AssertionError(f"channel {channel} did not finish DDR weight prefetch")
+    if not (
+        dut.active_channel.value.is_resolvable
+        and int(dut.active_channel.value) == channel
+        and int(dut.weights_ready.value) == 1
+    ):
+        await First(RisingEdge(dut.weights_ready), Timer(2, unit="ms"))
+    assert (
+        dut.active_channel.value.is_resolvable
+        and int(dut.active_channel.value) == channel
+        and int(dut.weights_ready.value) == 1
+    ), f"channel {channel} did not finish DDR weight prefetch"
 
 
 async def _feed_channel_samples(dut, channel: int, samples: list[int]):
@@ -157,13 +157,14 @@ async def _feed_channel_samples(dut, channel: int, samples: list[int]):
 
 
 async def _wait_for_cnn_class(dut, channel: int) -> int:
-    for _ in range(260000):
-        await RisingEdge(dut.sys_clk)
-        cnn_done = dut.u_shared_ai.u_shared_cnn.done.value
-        if cnn_done.is_resolvable and int(cnn_done):
-            assert int(dut.active_channel.value) == channel
-            return int(dut.u_shared_ai.u_shared_cnn.class_out.value)
-    raise AssertionError(f"channel {channel} did not produce a CNN class")
+    cnn_done = dut.u_shared_ai.u_shared_cnn.done
+    if not (cnn_done.value.is_resolvable and int(cnn_done.value)):
+        await First(RisingEdge(cnn_done), Timer(8, unit="ms"))
+    assert cnn_done.value.is_resolvable and int(cnn_done.value), (
+        f"channel {channel} did not produce a CNN class"
+    )
+    assert int(dut.active_channel.value) == channel
+    return int(dut.u_shared_ai.u_shared_cnn.class_out.value)
 
 
 @cocotb.test()
@@ -204,7 +205,10 @@ async def test_weight_boot_to_ddr_then_replay_stft_cnn_decision_osd(dut):
         await RisingEdge(dut.sys_clk)
 
     assert int(dut.final_class.value) == 2, "decision layer did not escalate to critical"
-    assert (int(dut.triggered_sensors.value) & 0b11100) == 0b11100
+    # Honest clinical severity: only ECG MI (bit 3) escalates AI severity; EEG sleep & EMG gesture stay Normal.
+    assert (int(dut.triggered_sensors.value) & 0b11100) == 0b01000, (
+        f"Unexpected AI triggered_sensors mask: 0b{int(dut.triggered_sensors.value):05b}"
+    )
     assert dut.osd_r.value.is_resolvable
     assert dut.osd_g.value.is_resolvable
     assert dut.osd_b.value.is_resolvable

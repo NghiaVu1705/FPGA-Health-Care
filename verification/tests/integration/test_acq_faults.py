@@ -15,7 +15,7 @@ async def fresh_frame(d):
     for i in range(2048):await step(d,sample_valid=1,samples=(i*71+7)&65535)
     await step(d,sample_valid=0,ddr_calib_ok=1)
 
-async def state(d,n,limit=12000):
+async def state(d,n,limit=60000):
     for _ in range(limit):
         if int(d.u_core.state.value)==n:return
         await step(d)
@@ -64,7 +64,11 @@ async def cancellation_all_phases_and_result_same_edge(d):
         assert not int(d.result_valid.value) and not int(d.queue_valid.value)
         assert not int(d.weights_ready.value)
         await step(d,flush=0)
-        for _ in range(5000):await step(d)
+        for _ in range(60000):
+            await step(d)
+            if int(d.u_core.state.value)==6:
+                for _ in range(8): await step(d)
+                break
         assert int(d.u_core.state.value)==6 and not int(d.result_valid.value)
         assert int(d.occupancies.value)==0 and int(d.queues[0].q.epoch.value)==1
         # Late output after cancellation is never adopted as a new result.
@@ -123,18 +127,18 @@ async def prefetch_crc_corruption_missing_expected_and_revocation(d):
         d.inject_prefetch_corruption.value=int(kind=='one_byte_corrupt')
         await fresh_frame(d)
         pipe_seen=False
-        for _ in range(5000):
+        for _ in range(60000):
             await step(d)
             pipe_seen |= bool(int(d.u_core.pipe_run_cnn.value))
             if int(d.model_integrity_error.value):break
         assert int(d.model_integrity_error.value),kind
         assert not pipe_seen,'bad tile was allowed to release CNN'
         assert not int(d.weights_ready.value) and not int(d.result_valid.value)
-        assert int(d.u_core.state.value)==8 and int(d.read_commands.value)==64
+        assert int(d.u_core.state.value)==8 and int(d.read_commands.value)==1024
         assert not int(d.cnn_timeout_error.value) and not int(d.u_core.cnn_invalid_class_error.value)
         d.expected_eeg_crc.value=expected;d.expected_model_crc_valid.value=1;d.inject_prefetch_corruption.value=0
         for _ in range(10):await step(d)
-        assert int(d.model_integrity_error.value) and int(d.read_commands.value)==64
+        assert int(d.model_integrity_error.value) and int(d.read_commands.value)==1024
         cover(f"completion.acq_faults.integrity_reject.{kind}", before_cnn_load=True, sticky=True)
     # Revoking expected metadata after validated prefetch cancels before/within collect.
     for phase in (1,3):
@@ -156,7 +160,11 @@ async def prefetch_crc_corruption_missing_expected_and_revocation(d):
     await step(d,expected_model_crc_valid=0)
     assert int(d.model_integrity_error.value) and int(d.u_core.state.value)==7
     await step(d,response_hold=0)
-    for _ in range(5000):await step(d)
-    assert int(d.read_commands.value)==64 and int(d.u_core.state.value)==8
+    for _ in range(60000):
+        await step(d)
+        if int(d.u_core.state.value)==8 and int(d.read_commands.value)==1024:
+            for _ in range(8): await step(d)
+            break
+    assert int(d.read_commands.value)==1024 and int(d.u_core.state.value)==8
     assert not int(d.weight_prefetch_error.value) and not int(d.result_valid.value)
-    cover("completion.acq_faults.integrity_outstanding_drain", read_commands=64)
+    cover("completion.acq_faults.integrity_outstanding_drain", read_commands=1024)

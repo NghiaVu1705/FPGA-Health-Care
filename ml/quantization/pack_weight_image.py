@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Pack biomedical AI weights (TinyCNN, BMEDWGT1 v3) into an 8 KB ROM image.
+"""Pack biomedical AI weights (BioTF-MinGRU, BMEDWGT1) into a 112 KB ROM image.
 
-Binary container layout (BMEDWGT1 v3):
-  - 64-byte image header (magic="BMEDWGT1", version=3, entry_count, ...)
-  - N * 64-byte entry table (N=6: eeg/ecg/emg 2048B tiles + hamming 64B + twiddle 128B LE32 + image_meta)
+Binary container layout (BMEDWGT1 container version 4):
+  - 64-byte image header (magic="BMEDWGT1", version=4, entry_count=6, ...)
+  - 6 * 64-byte entry table:
+      eeg_cnn    @ DDR 0x0000_0000 (32,768 B, flash_offset=512)
+      ecg_cnn    @ DDR 0x0001_0000 (32,768 B, flash_offset=33,280)
+      emg_cnn    @ DDR 0x0002_0000 (32,768 B, flash_offset=66,048)
+      hamming    @ DDR 0x0003_0000 (64 B,     flash_offset=98,816)
+      twiddle    @ DDR 0x0003_1000 (128 B,    flash_offset=99,072, LE32)
+      image_meta @ DDR 0x0003_2000 (1..256 B, flash_offset=99,328)
   - 256-byte aligned payload blobs
-  - Zero-padded to 8,192 bytes (8 KB) for on-chip boot ROM mirrors.
+  - Zero-padded to 114,688 bytes (112 KB = 56 BSRAMs) for on-chip boot ROM mirrors.
 """
 
 from __future__ import annotations
@@ -26,13 +32,13 @@ if str(SOFTWARE) not in sys.path:
 
 
 MAGIC = b"BMEDWGT1"
-VERSION = 3
-PAYLOAD_REPRESENTATION_VERSION = 3
+VERSION = 4
+PAYLOAD_REPRESENTATION_VERSION = 4
 ENTRY_SIZE = 64
 IMAGE_HEADER_SIZE = 64
 PAYLOAD_ALIGN = 256
-BOOT_ROM_DEPTH = 8192
-CNN_TILE_BYTES = 2048
+BOOT_ROM_DEPTH = 114688
+CNN_TILE_BYTES = 32768
 
 KIND_ID = {
     "cnn": 1,
@@ -119,9 +125,9 @@ def provenance(project_root: Path) -> dict:
     ]
     if dataset_source == "real_physionet":
         dataset_status = (
-            "real open-access PhysioNet patient-disjoint datasets "
-            "(PTB-XL v1.0.3 ECG, EEGMMIDB v1.0.0 EEG, GRABMyo v1.1.0 EMG); "
-            "research/prototype benchmark, not a cleared clinical medical device"
+            "real open-access PhysioNet patient-disjoint clinical datasets "
+            "(PTB-XL v1.0.3 + NSTDB + CinC17 ECG, HMC Sleep Staging v1.1 256 Hz EEG, "
+            "GRABMyo v1.1.0 Full 3-Session EMG); research/prototype benchmark, not a cleared clinical medical device"
         )
     else:
         dataset_status = (
@@ -132,12 +138,12 @@ def provenance(project_root: Path) -> dict:
     result = {
         "representation_version": PAYLOAD_REPRESENTATION_VERSION,
         "container_version": VERSION,
-        "model_architecture": "TinyCNN-v2",
+        "model_architecture": "BioTF-MinGRU",
         "cnn_tile_bytes": CNN_TILE_BYTES,
-        "preprocessing_version": "stft64-corrected-v2",
+        "preprocessing_version": "stft64-aclog",
         "arithmetic": (
-            "Exact signed INT8xUINT8->INT32 MAC + INT32 bias (no imul16 wrap); "
-            "dynamic per-layer 4-bit shifts (0..15); dual time-only freq-preserving pool (max + sum>>4)"
+            "Dual-branch Tap-1 raw INT16 TCN + Q0.7 shift-convex Bi-MinGRU + Tap-2 AC-Sqrt/Log2-Gain 2D CNN; "
+            "exact signed INT32 MAC + INT32 bias; 20 dynamic 5-bit shifts (0..23); 16 B hardware OOD envelope"
         ),
         "dataset_source": dataset_source,
         "patient_disjoint_verified": patient_disjoint_verified,
@@ -155,7 +161,6 @@ def provenance(project_root: Path) -> dict:
             project_root / f"rtl/roms/{modality}/cnn_weights.hex", 8, CNN_TILE_BYTES
         )
         raw_split_sha = dict(mod_meta.get("raw_split_sha256", {}))
-        # Fail closed when local raw .npy splits exist on disk and disagree with recorded hashes.
         if split_dir is not None and raw_split_sha:
             for split_key, expected_digest in raw_split_sha.items():
                 npy_path = split_dir / f"{modality}_{split_key}.npy"
@@ -197,10 +202,10 @@ def provenance(project_root: Path) -> dict:
 def default_entries(project_root: Path) -> list[Entry]:
     items = [
         ("eeg_cnn", "cnn", 0x0000_0000, "rtl/roms/eeg/cnn_weights.hex"),
-        ("ecg_cnn", "cnn", 0x0000_1000, "rtl/roms/ecg/cnn_weights.hex"),
-        ("emg_cnn", "cnn", 0x0000_2000, "rtl/roms/emg/cnn_weights.hex"),
-        ("hamming", "stft", 0x0001_0000, "rtl/roms/hamming_coeff_rom.hex"),
-        ("twiddle", "stft", 0x0001_1000, "rtl/roms/fft_twiddle_rom.hex"),
+        ("ecg_cnn", "cnn", 0x0001_0000, "rtl/roms/ecg/cnn_weights.hex"),
+        ("emg_cnn", "cnn", 0x0002_0000, "rtl/roms/emg/cnn_weights.hex"),
+        ("hamming", "stft", 0x0003_0000, "rtl/roms/hamming_coeff_rom.hex"),
+        ("twiddle", "stft", 0x0003_1000, "rtl/roms/fft_twiddle_rom.hex"),
     ]
     entries = [
         Entry(
@@ -219,8 +224,8 @@ def default_entries(project_root: Path) -> list[Entry]:
         Entry(
             name="image_meta",
             kind="descriptor",
-            ddr_addr=0x0001_2000,
-            payload=b"biomed-weight-payload-v3-tinycnn2\n",
+            ddr_addr=0x0003_2000,
+            payload=b"biomed-weight-payload-biotfm\n",
         )
     )
     from common.weight_image import decode_weight_image
@@ -259,12 +264,12 @@ def build_image(entries: list[Entry]) -> tuple[bytes, dict]:
     if not 1 <= len(entries) <= 16:
         raise ValueError("entry count must be 1..16")
     allowlist = {
-        "eeg_cnn": ("cnn", 0x0000, CNN_TILE_BYTES),
-        "ecg_cnn": ("cnn", 0x1000, CNN_TILE_BYTES),
-        "emg_cnn": ("cnn", 0x2000, CNN_TILE_BYTES),
-        "hamming": ("stft", 0x10000, 64),
-        "twiddle": ("stft", 0x11000, 128),
-        "image_meta": ("descriptor", 0x12000, None),
+        "eeg_cnn": ("cnn", 0x0000_0000, CNN_TILE_BYTES),
+        "ecg_cnn": ("cnn", 0x0001_0000, CNN_TILE_BYTES),
+        "emg_cnn": ("cnn", 0x0002_0000, CNN_TILE_BYTES),
+        "hamming": ("stft", 0x0003_0000, 64),
+        "twiddle": ("stft", 0x0003_1000, 128),
+        "image_meta": ("descriptor", 0x0003_2000, None),
     }
     if not {"eeg_cnn", "ecg_cnn", "emg_cnn"} <= {entry.name for entry in entries}:
         raise ValueError("system image requires EEG/ECG/EMG CNN entries")

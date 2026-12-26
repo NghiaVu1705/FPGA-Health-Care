@@ -1,29 +1,29 @@
 `default_nettype none
 // =============================================================================
-// weight_boot_loader.v — Strict BMEDWGT1 v3 Parser, DDR3 Loader & Readback CRC
+// weight_boot_loader.v — Strict BMEDWGT1 Container Parser, DDR3 Loader & CRC
 // =============================================================================
 //
-// Validates BMEDWGT1 v3 container (Header64 + EntryTable 6x64, payload align
-// 256, ROM depth 8,192 B):
-//   - eeg_cnn    (kind=1, ddr=0x0000_0000, size=2048 B)
-//   - ecg_cnn    (kind=1, ddr=0x0000_1000, size=2048 B)
-//   - emg_cnn    (kind=1, ddr=0x0000_2000, size=2048 B)
-//   - hamming    (kind=2, ddr=0x0001_0000, size=64 B)
-//   - twiddle    (kind=2, ddr=0x0001_1000, size=128 B)
-//   - image_meta (kind=4, ddr=0x0001_2000, size=1..256 B)
+// Validates BMEDWGT1 container (Header64 + EntryTable 6x64, payload align 256,
+// ROM depth 114,688 B = 112 KB for BioTF-MinGRU 32 KB tiles):
+//   - eeg_cnn    (kind=1, ddr=0x0000_0000, size=32768 B)
+//   - ecg_cnn    (kind=1, ddr=0x0001_0000, size=32768 B)
+//   - emg_cnn    (kind=1, ddr=0x0002_0000, size=32768 B)
+//   - hamming    (kind=2, ddr=0x0003_0000, size=64 B)
+//   - twiddle    (kind=2, ddr=0x0003_1000, size=128 B)
+//   - image_meta (kind=4, ddr=0x0003_2000, size=1..256 B)
 //
 // Validates the ENTIRE entry table before any DDR3 write, checks streaming
-// IEEE CRC-32 on every written entry, then reads back all 3 CNN tiles (64 x 32 B
-// beats each) through DDR3 and verifies each readback IEEE CRC-32 before raising
-// `done` and `model_crc_valid`. Errors are sticky until rst_n.
+// IEEE CRC-32 on every written entry, then reads back all 3 CNN tiles
+// (1024 x 32 B beats each) through DDR3 and verifies each readback IEEE CRC-32
+// before raising `done` and `model_crc_valid`. Errors are sticky until rst_n.
 // =============================================================================
 module weight_boot_loader #(
     parameter integer MAX_ENTRIES          = 8,
     parameter [2:0]   CMD_WRITE            = 3'b000,
     parameter integer ENFORCE_CRC32        = 1,
-    parameter integer EXPECTED_VERSION     = 3,
-    parameter integer CNN_TILE_BYTES       = 2048,
-    parameter integer ROM_DEPTH            = 8192,
+    parameter integer EXPECTED_VERSION     = 4,
+    parameter integer CNN_TILE_BYTES       = 32768,
+    parameter integer ROM_DEPTH            = 114688,
     parameter integer REQUIRE_THREE_MODELS = 1,
     parameter integer TIMEOUT_CYCLES       = 65536
 )(
@@ -97,7 +97,14 @@ localparam [4:0]
 localparam integer IW             = (MAX_ENTRIES <= 1) ? 1 : $clog2(MAX_ENTRIES);
 localparam integer CNN_RB_BEATS   = CNN_TILE_BYTES / 32;
 localparam integer RB_BEAT_LAST_I = CNN_RB_BEATS - 1;
-localparam [5:0]   RB_BEAT_LAST   = RB_BEAT_LAST_I[5:0];
+localparam [11:0]  RB_BEAT_LAST   = RB_BEAT_LAST_I[11:0];
+
+localparam [31:0] EEG_DDR_ADDR  = 32'h0000_0000;
+localparam [31:0] ECG_DDR_ADDR  = (EXPECTED_VERSION >= 4) ? 32'h0001_0000 : 32'h0000_1000;
+localparam [31:0] EMG_DDR_ADDR  = (EXPECTED_VERSION >= 4) ? 32'h0002_0000 : 32'h0000_2000;
+localparam [31:0] HAM_DDR_ADDR  = (EXPECTED_VERSION >= 4) ? 32'h0003_0000 : 32'h0001_0000;
+localparam [31:0] TWI_DDR_ADDR  = (EXPECTED_VERSION >= 4) ? 32'h0003_1000 : 32'h0001_1000;
+localparam [31:0] META_DDR_ADDR = (EXPECTED_VERSION >= 4) ? 32'h0003_2000 : 32'h0001_2000;
 
 reg [4:0]    state;
 reg [32:0]   previous_flash_end;
@@ -141,27 +148,27 @@ always @(*) begin
     allowed    = 1'b0;
     allowed_id = 3'd0;
     if ((t_name == 128'h0000000000000000006e6e635f676565) && (t_kind == 16'd1) &&
-        (t_addr == 32'h00000000) && (t_size == CNN_TILE_BYTES[31:0])) begin
+        (t_addr == EEG_DDR_ADDR) && (t_size == CNN_TILE_BYTES[31:0])) begin
         allowed = 1'b1; allowed_id = 3'd0; // eeg_cnn
     end
     if ((t_name == 128'h0000000000000000006e6e635f676365) && (t_kind == 16'd1) &&
-        (t_addr == 32'h00001000) && (t_size == CNN_TILE_BYTES[31:0])) begin
+        (t_addr == ECG_DDR_ADDR) && (t_size == CNN_TILE_BYTES[31:0])) begin
         allowed = 1'b1; allowed_id = 3'd1; // ecg_cnn
     end
     if ((t_name == 128'h0000000000000000006e6e635f676d65) && (t_kind == 16'd1) &&
-        (t_addr == 32'h00002000) && (t_size == CNN_TILE_BYTES[31:0])) begin
+        (t_addr == EMG_DDR_ADDR) && (t_size == CNN_TILE_BYTES[31:0])) begin
         allowed = 1'b1; allowed_id = 3'd2; // emg_cnn
     end
     if ((t_name == 128'h000000000000000000676e696d6d6168) && (t_kind == 16'd2) &&
-        (t_addr == 32'h00010000) && (t_size == 32'd64)) begin
+        (t_addr == HAM_DDR_ADDR) && (t_size == 32'd64)) begin
         allowed = 1'b1; allowed_id = 3'd3; // hamming
     end
     if ((t_name == 128'h000000000000000000656c6464697774) && (t_kind == 16'd2) &&
-        (t_addr == 32'h00011000) && (t_size == 32'd128)) begin
+        (t_addr == TWI_DDR_ADDR) && (t_size == 32'd128)) begin
         allowed = 1'b1; allowed_id = 3'd4; // twiddle
     end
     if ((t_name == 128'h0000000000006174656d5f6567616d69) && (t_kind == 16'd4) &&
-        (t_addr == 32'h00012000) && (t_size >= 32'd1) && (t_size <= 32'd256)) begin
+        (t_addr == META_DDR_ADDR) && (t_size >= 32'd1) && (t_size <= 32'd256)) begin
         allowed = 1'b1; allowed_id = 3'd5; // image_meta
     end
 
@@ -183,7 +190,9 @@ reg          writer_start;
 wire         writer_done;
 wire         writer_error;
 wire         writer_ready;
+/* verilator lint_off UNUSEDSIGNAL */
 wire         writer_busy_unused;
+/* verilator lint_on UNUSEDSIGNAL */
 wire [2:0]   w_cmd;
 wire         w_en;
 wire [28:0]  w_addr;
@@ -193,12 +202,12 @@ wire         w_data_end;
 wire [31:0]  w_mask;
 
 wire         rb_owner = (state == RB_CMD) || (state == RB_WAIT) || (state == RB_BYTES) || (state == RB_CHECK);
-reg  [5:0]   rb_beat;
+reg  [11:0]  rb_beat;
 reg  [4:0]   rb_byte;
 reg  [255:0] rb_data;
 reg  [31:0]  crc_acc;
 
-wire [28:0] rb_addr = entry_addr[current_entry] + {18'd0, rb_beat, 5'd0};
+wire [28:0] rb_addr = entry_addr[current_entry] + {12'd0, rb_beat, 5'd0};
 
 assign ddr_cmd          = rb_owner ? 3'b001 : w_cmd;
 assign ddr_addr         = rb_owner ? rb_addr : w_addr;
@@ -259,8 +268,6 @@ ddr3_burst_writer #(
     .ddr_wr_data_mask (w_mask)
 );
 
-// Private shift-register capture banks: `byte_idx` always advances 0..63 in order,
-// eliminating 542 reserved-padding FFs and >1,000 byte-demux/comparator LUTs.
 always @(posedge sys_clk or negedge rst_n) begin
     if (!rst_n) begin
         header_r      <= 160'd0;
@@ -322,13 +329,17 @@ always @(posedge sys_clk or negedge rst_n) begin
         if (allowed_id == 3'd2) emg_model_crc <= t_crc;
         entry_kind_out          <= t_kind;
         entry_flash_offset_out  <= t_offset;
-        entry_ddr_addr_out      <= t_addr[28:0];
-        entry_size_out          <= t_size;
-        entry_crc32_out         <= t_crc;
+        entry_ddr_addr_out     <= t_addr[28:0];
+        entry_size_out         <= t_size;
+        entry_crc32_out        <= t_crc;
     end
 end
 
-// Private readback data bank (no reset — shifts right 1 byte/cycle during RB_BYTES)
+reg  timer_limit_hit;
+wire progress_evt = take_flash || writer_done || rb_accept || ddr_rd_data_valid ||
+                    (w_en && ddr_cmd_ready) || (w_data_en && ddr_wr_data_rdy) ||
+                    (state == RB_BYTES) || (state == COMMIT);
+
 wire rb_capture_en = !error && ddr_rd_data_valid &&
                      ((state == RB_WAIT) || ((state == RB_CMD) && ddr_cmd_ready));
 wire rb_shift_en   = !error && (state == RB_BYTES) &&
@@ -340,11 +351,6 @@ always @(posedge sys_clk) begin
         rb_data <= {8'd0, rb_data[255:8]};
     end
 end
-
-reg  timer_limit_hit;
-wire progress_evt = take_flash || writer_done || rb_accept || ddr_rd_data_valid ||
-                    (w_en && ddr_cmd_ready) || (w_data_en && ddr_wr_data_rdy) ||
-                    (state == RB_BYTES) || (state == COMMIT);
 
 wire [2:0] seen_model_next = seen[2:0] |
                              ((allowed_id < 3'd3) ? (3'b001 << allowed_id[1:0]) : 3'b000);
@@ -375,7 +381,7 @@ always @(posedge sys_clk or negedge rst_n) begin
         active_entry_offset <= 32'd0;
         seen                <= 6'd0;
         writer_start        <= 1'b0;
-        rb_beat             <= 6'd0;
+        rb_beat             <= 12'd0;
         rb_byte             <= 5'd0;
         crc_acc             <= 32'hffffffff;
     end else begin
@@ -549,7 +555,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                 SELECT_RB: begin
                     if (entry_kind[current_entry] == 16'd1) begin
                         crc_acc <= 32'hffffffff;
-                        rb_beat <= 6'd0;
+                        rb_beat <= 12'd0;
                         state   <= RB_CMD;
                     end else if ({{(16-IW){1'b0}}, current_entry} == (count_r - 16'd1)) begin
                         state <= DONE;
@@ -582,7 +588,7 @@ always @(posedge sys_clk or negedge rst_n) begin
                         if (rb_beat == RB_BEAT_LAST) begin
                             state <= RB_CHECK;
                         end else begin
-                            rb_beat <= rb_beat + 6'd1;
+                            rb_beat <= rb_beat + 12'd1;
                             state   <= RB_CMD;
                         end
                     end else begin

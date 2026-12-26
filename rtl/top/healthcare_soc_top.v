@@ -437,21 +437,29 @@ reg        mode_replay;
 // (`mode_case_changed_r`) on the exact same clock edge as `replay_case <= replay_case_next`,
 // eliminating the post-FF 2-bit comparator + cross-SoC routing bottleneck on `apb_pclk`
 // while remaining 100% cycle-for-cycle identical to `(replay_case != replay_case_prev)`.
-(* syn_maxfan = 12 *) reg mode_case_changed_r;
+(* syn_preserve = 1 *) reg mode_case_changed_r;
+(* syn_preserve = 1 *) reg mode_case_changed_fifo_r;
+(* syn_preserve = 1 *) reg mode_case_changed_ai_r;
 always @(posedge sys_clk or negedge sys_rst_n) begin
     if (!sys_rst_n) begin
-        replay_case         <= 2'd0;
-        mode_replay         <= 1'b0;
-        mode_case_changed_r <= 1'b0;
+        replay_case              <= 2'd0;
+        mode_replay              <= 1'b0;
+        mode_case_changed_r      <= 1'b0;
+        mode_case_changed_fifo_r <= 1'b0;
+        mode_case_changed_ai_r   <= 1'b0;
     end else begin
-        replay_case         <= replay_case_next;
-        mode_replay         <= (replay_case_next != 2'd0);
-        mode_case_changed_r <= (replay_case_next != replay_case);
+        replay_case              <= replay_case_next;
+        mode_replay              <= (replay_case_next != 2'd0);
+        mode_case_changed_r      <= (replay_case_next != replay_case);
+        mode_case_changed_fifo_r <= (replay_case_next != replay_case);
+        mode_case_changed_ai_r   <= (replay_case_next != replay_case);
     end
 end
 
-assign mode_flush_pulse = mode_case_changed_r || sw_soft_reset_pulse;
-wire [1:0] rep_win      = mode_replay ? (replay_case - 2'd1) : 2'd0;
+assign mode_flush_pulse     = mode_case_changed_r      || sw_soft_reset_pulse;
+wire   mode_flush_fifo_w    = mode_case_changed_fifo_r || sw_soft_reset_pulse;
+wire   mode_flush_ai_w      = mode_case_changed_ai_r   || sw_soft_reset_pulse;
+wire [1:0] rep_win          = mode_replay ? (replay_case - 2'd1) : 2'd0;
 
 // ── Per-Channel Frame Sample Queues & Replay ROMs ─────────────────────────────
 wire [15:0] eeg_sample, ecg_sample, emg_sample;
@@ -631,8 +639,8 @@ wire [7:0] temp_disp      = mode_replay ? rep_temp : temp_raw;
 wire       vitals_upd_mux = mode_replay ? vitals_updated_rep : vitals_updated;
 
 frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_eeg (
-    .clk(sys_clk), .rst_n(sys_rst_n), .flush(mode_flush_pulse),
-    .sample_in(eeg_wr_data), .sample_valid(eeg_wr_req && !mode_flush_pulse),
+    .clk(sys_clk), .rst_n(sys_rst_n), .flush(mode_flush_fifo_w),
+    .sample_in(eeg_wr_data), .sample_valid(eeg_wr_req),
     .acquisition_timestamp(timestamp_ms), .reserve(eeg_reserve), .ready(eeg_ready_core),
     .data(eeg_sample), .valid(eeg_data_valid), .frame_ready(eeg_frame_ready),
     .frame_id(eeg_frame_id), .epoch(eeg_epoch), .frame_timestamp(eeg_frame_timestamp),
@@ -644,8 +652,8 @@ frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_eeg 
 );
 
 frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_ecg (
-    .clk(sys_clk), .rst_n(sys_rst_n), .flush(mode_flush_pulse),
-    .sample_in(ecg_wr_data), .sample_valid(ecg_wr_req && !mode_flush_pulse),
+    .clk(sys_clk), .rst_n(sys_rst_n), .flush(mode_flush_fifo_w),
+    .sample_in(ecg_wr_data), .sample_valid(ecg_wr_req),
     .acquisition_timestamp(timestamp_ms), .reserve(ecg_reserve), .ready(ecg_ready_core),
     .data(ecg_sample), .valid(ecg_data_valid), .frame_ready(ecg_frame_ready),
     .frame_id(ecg_frame_id), .epoch(ecg_epoch), .frame_timestamp(ecg_frame_timestamp),
@@ -657,8 +665,8 @@ frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_ecg 
 );
 
 frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_emg (
-    .clk(sys_clk), .rst_n(sys_rst_n), .flush(mode_flush_pulse),
-    .sample_in(emg_wr_data), .sample_valid(emg_wr_req && !mode_flush_pulse),
+    .clk(sys_clk), .rst_n(sys_rst_n), .flush(mode_flush_fifo_w),
+    .sample_in(emg_wr_data), .sample_valid(emg_wr_req),
     .acquisition_timestamp(timestamp_ms), .reserve(emg_reserve), .ready(emg_ready_core),
     .data(emg_sample), .valid(emg_data_valid), .frame_ready(emg_frame_ready),
     .frame_id(emg_frame_id), .epoch(emg_epoch), .frame_timestamp(emg_frame_timestamp),
@@ -669,7 +677,7 @@ frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_emg 
     .high_water(emg_high_water), .flushed_samples(emg_flushed_samples)
 );
 
-// ── 8 KB BMEDWGT1 v3 Boot ROM -> DDR3 Loader & 32-Bit DDR3 Interface ─────────
+// ── 112 KB BMEDWGT1 v4 Boot ROM -> DDR3 Loader & 32-Bit DDR3 Interface ───────
 wire        ddr_clk_out;
 wire        ddr_rst_native;
 wire        ddr_ui_rst_n;
@@ -708,11 +716,11 @@ localparam [1:0]
     BOOT_WAIT_CALIB   = 2'd2,
     BOOT_RUN          = 2'd3;
 
-localparam integer WEIGHT_IMAGE_BYTES = 8192;
-localparam integer WEIGHT_IMAGE_AW    = 13;
-localparam [WEIGHT_IMAGE_AW-1:0] WEIGHT_IMAGE_LAST = 13'd8191;
+localparam integer WEIGHT_IMAGE_BYTES = 114688;
+localparam integer WEIGHT_IMAGE_AW    = 17;
+localparam [WEIGHT_IMAGE_AW-1:0] WEIGHT_IMAGE_LAST = 17'd114687;
 
-reg [1:0] boot_state;
+(* syn_maxfan = 16 *) reg [1:0] boot_state;
 reg       weight_boot_start_r;
 reg       weight_boot_started;
 reg       weight_flash_valid_r;
@@ -777,11 +785,17 @@ wire [31:0] weight_current_size_unused;
 
 wire [31:0] boot_eeg_model_crc, boot_ecg_model_crc, boot_emg_model_crc;
 wire        boot_model_crc_valid;
+(* syn_preserve = 1 *) (* syn_maxfan = 12 *) reg boot_model_crc_valid_r;
+
+always @(posedge sys_clk or negedge sys_rst_n) begin
+    if (!sys_rst_n) boot_model_crc_valid_r <= 1'b0;
+    else            boot_model_crc_valid_r <= boot_model_crc_valid;
+end
 
 weight_boot_loader #(
     .MAX_ENTRIES          (8),
-    .EXPECTED_VERSION     (3),
-    .CNN_TILE_BYTES       (2048),
+    .EXPECTED_VERSION     (4),
+    .CNN_TILE_BYTES       (32768),
     .ROM_DEPTH            (WEIGHT_IMAGE_BYTES),
     .REQUIRE_THREE_MODELS (1)
 ) u_weight_boot_loader (
@@ -1137,7 +1151,7 @@ biomed_ai_subsystem #(
     .ecg_class_out           (ecg_class_core),
     .emg_class_out           (emg_class_core),
     .decision_update         (decision_update),
-    .acquisition_flush       (mode_flush_pulse),
+    .acquisition_flush       (mode_flush_ai_w),
     .timestamp_now           (timestamp_ms),
     .spo2_valid              (mode_replay || spo2_valid_live),
     .temp_valid              (mode_replay || temp_valid_live),
@@ -1176,7 +1190,7 @@ biomed_ai_subsystem #(
     .expected_eeg_crc        (boot_eeg_model_crc),
     .expected_ecg_crc        (boot_ecg_model_crc),
     .expected_emg_crc        (boot_emg_model_crc),
-    .expected_model_crc_valid(boot_model_crc_valid),
+    .expected_model_crc_valid(boot_model_crc_valid_r),
     .model_integrity_error   (model_integrity_error),
     .cnn_logits_out          (cnn_logits_core),
     .cnn_max_score_out       (cnn_max_score_core),
@@ -1232,10 +1246,13 @@ wire [5:0] led_active_high = sw_led_override ? sw_led_out : hw_led_status;
 assign led_n = ~led_active_high;
 
 // ── Coherent Display CDC Mailbox (Hardware Fallback or AE350 OSD Override) ────
+(* syn_keep = 1 *) wire hw_any_stale = |source_stale;
+(* syn_keep = 1 *) wire hw_all_valid = &source_valid;
+(* syn_keep = 1 *) wire hw_any_valid = |source_valid;
 wire [3:0] hw_health_state = ai_error_any ? 4'd6 : mode_replay ? 4'd7 :
-    !boot_run_enable ? 4'd0 : (|source_stale) ? 4'd5 :
+    !boot_run_enable ? 4'd0 : hw_any_stale ? 4'd5 :
     decision_valid ? (ai_busy ? 4'd3 : 4'd2) :
-    (&source_valid) ? 4'd1 : (|source_valid) ? 4'd4 : 4'd1;
+    hw_all_valid ? 4'd1 : hw_any_valid ? 4'd4 : 4'd1;
 
 wire [3:0]   disp_health_state   = osd_sw_override ? osd_sw_summary[3:0]   : hw_health_state;
 wire         disp_decision_valid = osd_sw_override ? osd_sw_summary[16]    : decision_valid;

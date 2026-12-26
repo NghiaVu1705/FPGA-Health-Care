@@ -75,6 +75,11 @@ static void format_osd_banner(fw_context_t *ctx)
         b[12] = 'E'; b[13] = 'R'; b[14] = 'R';
         return;
     }
+    if ((ctx->health_state == HEALTH_ABSTAIN) || (ctx->fusion.ood_abstain != 0u)) {
+        b[6] = 'A'; b[7] = 'B'; b[8] = 'S'; b[9] = 'T';
+        b[10] = 'A'; b[11] = 'I'; b[12] = 'N';
+        return;
+    }
     if (ctx->health_state == HEALTH_STALE) {
         b[6] = 'S'; b[7] = 'T'; b[8] = 'A'; b[9] = 'L'; b[10] = 'E';
         return;
@@ -104,6 +109,9 @@ void fw_commit_osd(fw_context_t *ctx)
     const fusion_state_t *f = &ctx->fusion;
     uint8_t ai_err = (((f->fault_mask & 0x7Fu) != 0u) || (f->invalid_code_fault != 0u)) ? 1u : 0u;
     uint8_t ai_rdy = (ctx->boot_run_enable && ctx->ddr_calib_sys && (ai_err == 0u)) ? 1u : 0u;
+    uint8_t disp_eeg = ((f->source_abstain & SRC_BIT_EEG) != 0u) ? CLS_DISPLAY_ABSTAIN : f->eeg_class;
+    uint8_t disp_ecg = ((f->source_abstain & SRC_BIT_ECG) != 0u) ? CLS_DISPLAY_ABSTAIN : f->ecg_class;
+    uint8_t disp_emg = ((f->source_abstain & SRC_BIT_EMG) != 0u) ? CLS_DISPLAY_ABSTAIN : f->emg_class;
     uint32_t summary;
     uint32_t vitals;
 
@@ -117,9 +125,9 @@ void fw_commit_osd(fw_context_t *ctx)
               ((f->decision_valid != 0u) ? OSD_SUM_DECISION_VALID : 0u) |
               ((ai_rdy != 0u)            ? OSD_SUM_AI_READY       : 0u) |
               ((ai_err != 0u)            ? OSD_SUM_AI_ERROR       : 0u) |
-              (((uint32_t)(f->eeg_class & 0x07u))              << OSD_SUM_EEG_CLASS_SHIFT) |
-              (((uint32_t)(f->ecg_class & 0x07u))              << OSD_SUM_ECG_CLASS_SHIFT) |
-              (((uint32_t)(f->emg_class & 0x07u))              << OSD_SUM_EMG_CLASS_SHIFT);
+              (((uint32_t)(disp_eeg & 0x07u))                  << OSD_SUM_EEG_CLASS_SHIFT) |
+              (((uint32_t)(disp_ecg & 0x07u))                  << OSD_SUM_ECG_CLASS_SHIFT) |
+              (((uint32_t)(disp_emg & 0x07u))                  << OSD_SUM_EMG_CLASS_SHIFT);
 
     vitals  = (((uint32_t)f->spo2_raw)                         << OSD_VIT_SPO2_SHIFT) |
               (((uint32_t)f->temp_raw)                         << OSD_VIT_TEMP_SHIFT) |
@@ -178,9 +186,9 @@ void fw_emit_telemetry(fw_context_t *ctx)
     snap.last_result_model_id        = ctx->last_result_model_id;
     snap.last_result_timestamp       = ctx->last_result_ts;
     snap.last_result_channel         = ctx->last_result_ch;
-    snap.eeg_class_core              = f->eeg_class;
-    snap.ecg_class_core              = f->ecg_class;
-    snap.emg_class_core              = f->emg_class;
+    snap.eeg_class_core              = ((f->source_abstain & SRC_BIT_EEG) != 0u) ? CLS_DISPLAY_ABSTAIN : f->eeg_class;
+    snap.ecg_class_core              = ((f->source_abstain & SRC_BIT_ECG) != 0u) ? CLS_DISPLAY_ABSTAIN : f->ecg_class;
+    snap.emg_class_core              = ((f->source_abstain & SRC_BIT_EMG) != 0u) ? CLS_DISPLAY_ABSTAIN : f->emg_class;
 
     snap.spi_protocol_error_count    = ctx->spi_err_cnt;
     snap.uart_protocol_error_count   = ctx->uart_err_cnt;
@@ -512,8 +520,19 @@ void fw_step(fw_context_t *ctx)
                 ctx->sched_state        = SCHED_IDLE;
                 osd_dirty               = 1;
             } else {
+                uint32_t ood_words[4];
+                ood_envelope_t env;
                 ctx->fusion.fault_mask &= (uint8_t)(~FAULT_MODEL_INTEGRITY);
                 ctx->loaded_wgt_ch      = ctx->active_ch;
+
+                /* Read CRC-verified 16-byte validation OOD envelope from 0xF800_FFF0..0xFFFC */
+                ood_words[0] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 0u);
+                ood_words[1] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 4u);
+                ood_words[2] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 8u);
+                ood_words[3] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 12u);
+                (void)fusion_decode_ood_words(ood_words, &env);
+                fusion_set_ood_envelope(&ctx->fusion, ctx->active_ch, &env);
+
                 mmio_write32(
                     REG_ACCEL_CTRL,
                     ((((uint32_t)ctx->active_ch) & 0x3u) << ACCEL_CTRL_CH_SEL_SHIFT) |
@@ -546,14 +565,31 @@ void fw_step(fw_context_t *ctx)
             uint8_t  cls = (uint8_t)((accel_stat & ACCEL_STAT_CLASS_OUT_MASK) >> ACCEL_STAT_CLASS_OUT_SHIFT);
             uint32_t l03 = mmio_read32(REG_ACCEL_LOGITS_0_3);
             uint32_t l45 = mmio_read32(REG_ACCEL_LOGITS_4_5);
+            uint32_t sig_e = mmio_read32(REG_ACCEL_SIG_ENERGY);
+            uint32_t clip_s = mmio_read32(REG_ACCEL_CLIP_STAT);
             uint32_t finfo = mmio_read32(REG_CH_FRAME_INFO(ctx->active_ch));
+            uint16_t raw_mav = (uint16_t)((sig_e & ACCEL_ENERGY_RAW_MAV_MASK) >> ACCEL_ENERGY_RAW_MAV_SHIFT);
+            uint16_t ac_q4   = (uint16_t)(sig_e & ACCEL_ENERGY_SPEC_AC_Q4_MASK);
+            uint16_t rail_c  = (uint16_t)(clip_s & ACCEL_CLIP_RAIL_CNT_MASK);
+            uint8_t  hw_mrg  = (uint8_t)((clip_s & ACCEL_CLIP_MARGIN_MASK) >> ACCEL_CLIP_MARGIN_SHIFT);
             int8_t   logits[6];
 
             ctx->last_cycles = mmio_read32(REG_ACCEL_CYCLES);
             mmio_write32(REG_IRQ_STAT, IRQ_BIT_ACCEL_DONE);
 
             unpack_logits(l03, l45, logits);
-            fusion_record_channel(&ctx->fusion, ctx->active_ch, cls, logits, ctx->now_ms);
+            (void)fusion_record_channel_ex(
+                &ctx->fusion,
+                ctx->active_ch,
+                cls,
+                logits,
+                raw_mav,
+                ac_q4,
+                rail_c,
+                hw_mrg,
+                1u,
+                ctx->now_ms
+            );
             (void)fusion_commit_event(&ctx->fusion, ctx->now_ms);
 
             ctx->ch_accepted[ctx->active_ch] = sat_inc32(ctx->ch_accepted[ctx->active_ch]);

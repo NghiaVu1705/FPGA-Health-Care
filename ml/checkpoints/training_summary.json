@@ -1,95 +1,113 @@
 {
   "eeg": {
-    "model_version": "tinycnn_v2",
-    "dataset": "real",
-    "active_classes": 6,
-    "seed": 20260609,
-    "float_checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/eeg_best_float.pt",
-    "qat_checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/eeg_best_qat.pt",
-    "bn_fold_max_abs_diff": 9.5367431640625e-07,
-    "float": {
-      "best_epoch": 102,
-      "best_val_accuracy": 0.30952380952380953,
-      "best_val_balanced_accuracy": 0.3095238095238095,
-      "best_val_macro_f1": 0.27734320896673326,
-      "best_val_min_recall": 0.05714285714285714,
-      "test_accuracy": 0.23333333333333334,
-      "test_balanced_accuracy": 0.2333333333333333,
-      "test_macro_f1": 0.2278856772493101,
-      "test_min_recall": 0.02857142857142857
-    },
-    "qat": {
-      "best_epoch": 7,
-      "best_val_accuracy": 0.30952380952380953,
-      "best_val_balanced_accuracy": 0.3095238095238095,
-      "best_val_macro_f1": 0.2778123672288662,
-      "best_val_min_recall": 0.05714285714285714,
-      "test_accuracy": 0.22380952380952382,
-      "test_balanced_accuracy": 0.2238095238095238,
-      "test_macro_f1": 0.2213347501506613,
-      "test_min_recall": 0.02857142857142857
-    }
-  },
-  "ecg": {
-    "model_version": "tinycnn_v2",
+    "model_architecture": "BioTF-MinGRU",
     "dataset": "real",
     "active_classes": 5,
     "seed": 20260713,
-    "float_checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260713/checkpoints/ecg_best_float.pt",
-    "qat_checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260713/checkpoints/ecg_best_qat.pt",
-    "bn_fold_max_abs_diff": 1.1920928955078125e-06,
+    "teacher": {
+      "teacher_channels": 4,
+      "val_macro_f1": 0.68984,
+      "test_accuracy": 0.7628571428571429,
+      "test_macro_f1": 0.7262391681113802
+    },
+    "float_checkpoint": "ml/checkpoints/eeg_best_float.pt",
+    "qat_checkpoint": "ml/checkpoints/eeg_best_qat.pt",
+    "bn_fold_max_abs_diff": 4.0531158447265625e-06,
     "float": {
-      "best_epoch": 76,
-      "best_val_accuracy": 0.49209932279909707,
-      "best_val_balanced_accuracy": 0.46516279069767447,
-      "best_val_macro_f1": 0.46554386265503905,
-      "best_val_min_recall": 0.2558139534883721,
-      "test_accuracy": 0.45622119815668205,
-      "test_balanced_accuracy": 0.41347058823529415,
-      "test_macro_f1": 0.41276053369674826,
-      "test_min_recall": 0.1323529411764706
+      "best_epoch": 21,
+      "best_val_accuracy": 0.6428571428571429,
+      "best_val_balanced_accuracy": 0.6255809320870969,
+      "best_val_macro_f1": 0.6039738496593232,
+      "best_val_min_recall": 0.18933333333333333,
+      "test_accuracy": 0.6682142857142858,
+      "test_balanced_accuracy": 0.6328783167308363,
+      "test_macro_f1": 0.6119538168734586,
+      "test_min_recall": 0.16666666666666666
     },
     "qat": {
-      "best_epoch": 17,
-      "best_val_accuracy": 0.48306997742663654,
-      "best_val_balanced_accuracy": 0.46113953488372095,
-      "best_val_macro_f1": 0.45916694490549415,
-      "best_val_min_recall": 0.29069767441860467,
-      "test_accuracy": 0.4447004608294931,
-      "test_balanced_accuracy": 0.4054117647058823,
-      "test_macro_f1": 0.405093988815425,
-      "test_min_recall": 0.14705882352941177
+      "best_epoch": 2,
+      "best_val_accuracy": 0.6282142857142857,
+      "best_val_balanced_accuracy": 0.6230010963500843,
+      "best_val_macro_f1": 0.6061984031510523,
+      "best_val_min_recall": 0.272,
+      "test_accuracy": 0.6567857142857143,
+      "test_balanced_accuracy": 0.6363198490429831,
+      "test_macro_f1": 0.6162669451829498,
+      "test_min_recall": 0.24836601307189543
     }
   },
-  "emg": {
-    "model_version": "tinycnn_v2",
+  "ecg": {
+    "model_architecture": "BioTF-MinGRU",
     "dataset": "real",
-    "active_classes": 6,
+    "active_classes": 5,
     "seed": 20260609,
-    "float_checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/emg_best_float.pt",
-    "qat_checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/emg_best_qat.pt",
-    "bn_fold_max_abs_diff": 8.344650268554688e-07,
+    "teacher": {
+      "teacher_channels": 12,
+      "val_macro_f1": 0.686591,
+      "test_accuracy": 0.7890909090909091,
+      "test_macro_f1": 0.6972151619006571
+    },
+    "float_checkpoint": "ml/checkpoints/ecg_best_float.pt",
+    "qat_checkpoint": "ml/checkpoints/ecg_best_qat.pt",
+    "bn_fold_max_abs_diff": 1.430511474609375e-06,
     "float": {
-      "best_epoch": 23,
-      "best_val_accuracy": 0.3819444444444444,
-      "best_val_balanced_accuracy": 0.3819444444444444,
-      "best_val_macro_f1": 0.3837245951287796,
-      "best_val_min_recall": 0.16666666666666666,
-      "test_accuracy": 0.2857142857142857,
-      "test_balanced_accuracy": 0.28571428571428564,
-      "test_macro_f1": 0.27785092341531736,
+      "best_epoch": 18,
+      "best_val_accuracy": 0.7147220525351252,
+      "best_val_balanced_accuracy": 0.5491317898583369,
+      "best_val_macro_f1": 0.5615673426763073,
+      "best_val_min_recall": 0.1640625,
+      "test_accuracy": 0.6975757575757576,
+      "test_balanced_accuracy": 0.5126028832946317,
+      "test_macro_f1": 0.5295456943152528,
       "test_min_recall": 0.10714285714285714
     },
     "qat": {
-      "best_epoch": 4,
-      "best_val_accuracy": 0.4027777777777778,
-      "best_val_balanced_accuracy": 0.40277777777777773,
-      "best_val_macro_f1": 0.39135536519305164,
-      "best_val_min_recall": 0.16666666666666666,
-      "test_accuracy": 0.2916666666666667,
-      "test_balanced_accuracy": 0.29166666666666663,
-      "test_macro_f1": 0.2745098333230428,
-      "test_min_recall": 0.07142857142857142
+      "best_epoch": 0,
+      "best_val_accuracy": 0.7147220525351252,
+      "best_val_balanced_accuracy": 0.5491317898583369,
+      "best_val_macro_f1": 0.5615673426763073,
+      "best_val_min_recall": 0.1640625,
+      "test_accuracy": 0.6975757575757576,
+      "test_balanced_accuracy": 0.5126028832946317,
+      "test_macro_f1": 0.5295456943152528,
+      "test_min_recall": 0.10714285714285714
+    }
+  },
+  "emg": {
+    "model_architecture": "BioTF-MinGRU",
+    "dataset": "real",
+    "active_classes": 6,
+    "seed": 20260609,
+    "teacher": {
+      "teacher_channels": 14,
+      "val_macro_f1": 0.909214,
+      "test_accuracy": 0.9319727891156463,
+      "test_macro_f1": 0.931588478361201
+    },
+    "float_checkpoint": "ml/checkpoints/emg_best_float.pt",
+    "qat_checkpoint": "ml/checkpoints/emg_best_qat.pt",
+    "bn_fold_max_abs_diff": 1.2814998626708984e-06,
+    "float": {
+      "best_epoch": 17,
+      "best_val_accuracy": 0.6203703703703703,
+      "best_val_balanced_accuracy": 0.6203703703703705,
+      "best_val_macro_f1": 0.6032422837436038,
+      "best_val_min_recall": 0.3253968253968254,
+      "test_accuracy": 0.655328798185941,
+      "test_balanced_accuracy": 0.6553287981859411,
+      "test_macro_f1": 0.6302736160255192,
+      "test_min_recall": 0.20748299319727892
+    },
+    "qat": {
+      "best_epoch": 0,
+      "best_val_accuracy": 0.6203703703703703,
+      "best_val_balanced_accuracy": 0.6203703703703705,
+      "best_val_macro_f1": 0.6032422837436038,
+      "best_val_min_recall": 0.3253968253968254,
+      "test_accuracy": 0.655328798185941,
+      "test_balanced_accuracy": 0.6553287981859411,
+      "test_macro_f1": 0.6302736160255192,
+      "test_min_recall": 0.20748299319727892
     }
   }
 }

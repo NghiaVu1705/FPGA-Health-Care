@@ -1,5 +1,5 @@
-// P-DDR-02: real prefetch RTL with legal BEATS=1 / ADDR_W=11 / TIMEOUT=4 abstraction.
-// Single sys-clock64-edge bounded control/data proof; simulation covers64 beats (2048 B).
+// P-DDR-02: real prefetch RTL with legal BEATS=1 / ADDR_W=15 / TIMEOUT=4 abstraction.
+// Single sys-clock 64-edge bounded control/data proof; simulation covers 1024 beats (32,768 B).
 // One start after initial reset. Ready, response valid/end/data are arbitrary;
 // no assumption requires a response to belong to a request (faults permitted).
 module ddr_prefetch_formal(input clk);
@@ -15,8 +15,8 @@ wire start=offer_start&&!started;
 wire [28:0] base_addr={address_words,5'd0};
 wire busy,done,error,ddr_cmd_en,cache_wr_en;
 wire [2:0] ddr_cmd;wire [28:0] ddr_addr;
-wire [10:0] cache_wr_addr;wire [7:0] cache_wr_data;
-ddr3_weight_prefetcher #(.BEATS(1),.ADDR_W(11),.TIMEOUT_CYCLES(4)) dut(
+wire [14:0] cache_wr_addr;wire [7:0] cache_wr_data;
+ddr3_weight_prefetcher #(.BEATS(1),.ADDR_W(15),.TIMEOUT_CYCLES(4)) dut(
  .sys_clk(clk),.rst_n(rst_n),.start(start),.base_addr(base_addr),.busy(busy),.done(done),.error(error),
  .ddr_cmd_ready(ddr_cmd_ready),.ddr_cmd(ddr_cmd),.ddr_cmd_en(ddr_cmd_en),.ddr_addr(ddr_addr),
  .ddr_rd_data(response_payload),.ddr_rd_data_valid(ddr_rd_data_valid),.ddr_rd_data_end(ddr_rd_data_end),
@@ -42,7 +42,7 @@ always @(posedge clk)begin
   if(cache_wr_en)begin
    assert(command_seen&&response_seen); // P04 cache writes have accepted command+framed response
    assert(count<32); // P05 no duplicate/wrapped writes
-   assert(cache_wr_addr=={5'd0,count}); // P06 byte order, including first/last
+   assert(cache_wr_addr=={9'd0,count}); // P06 byte order, including first/last
    assert(cache_wr_data==accepted_response[count[4:0]*8+:8]); // P07 independent complete byte oracle
    count<=count+1'b1;
   end

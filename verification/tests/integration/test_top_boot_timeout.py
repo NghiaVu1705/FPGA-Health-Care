@@ -82,7 +82,13 @@ async def digital_pll_lock_loss_resets_both_domains(dut):
         await FallingEdge(dut.clk)
     assert int(dut.boot_watchdog.value) > 0
     assert int(dut.pixel_rst_n.value)
+    # HDMI PLL lock loss resets pixel domain without disturbing system domain;
+    # system PLL lock loss resets system domain (boot_watchdog, mode_epoch).
     dut.pll_hdmi_lock.value = Force(0)
+    await Timer(1, unit="ns")
+    assert not int(dut.pixel_rst_n.value)
+    assert int(dut.sys_rst_n.value)
+    dut.pll_sys_lock.value = Force(0)
     await Timer(1, unit="ns")
     assert not int(dut.sys_rst_n.value)
     assert not int(dut.pixel_rst_n.value)
@@ -94,6 +100,7 @@ async def digital_pll_lock_loss_resets_both_domains(dut):
         assert not int(dut.sys_rst_n.value)
         assert not int(dut.pixel_rst_n.value)
     dut.pll_hdmi_lock.value = Release()
+    dut.pll_sys_lock.value = Release()
     await Timer(1, unit="ns")
     assert not int(dut.sys_rst_n.value), "reset release must wait local edges"
     for _ in range(4):

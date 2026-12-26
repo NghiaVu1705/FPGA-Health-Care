@@ -45,30 +45,30 @@ endmodule
 
 module gowin_bsram_cnn_eeg (
     input         clk,
-    input  [10:0] addr,
+    input  [14:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:2047];
+reg [7:0] mem [0:32767];
 initial $readmemh("../rtl/roms/eeg/cnn_weights.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
 module gowin_bsram_cnn_ecg (
     input         clk,
-    input  [10:0] addr,
+    input  [14:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:2047];
+reg [7:0] mem [0:32767];
 initial $readmemh("../rtl/roms/ecg/cnn_weights.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
 module gowin_bsram_cnn_emg (
     input         clk,
-    input  [10:0] addr,
+    input  [14:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:2047];
+reg [7:0] mem [0:32767];
 initial $readmemh("../rtl/roms/emg/cnn_weights.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
@@ -135,7 +135,7 @@ module DDR3MI (
 );
 localparam [2:0] CMD_WRITE = 3'b000;
 localparam [2:0] CMD_READ  = 3'b001;
-localparam integer MEM_BYTES = 131072;
+localparam integer MEM_BYTES = 262144;
 
 reg [7:0] mem [0:MEM_BYTES-1];
 integer init_i;

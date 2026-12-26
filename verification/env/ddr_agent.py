@@ -44,12 +44,12 @@ def unpack_256(word: int) -> bytes:
 
 
 def addr_to_modality(addr: int) -> str:
-    """Map canonical DDR3 weight tile address region to modality name."""
-    if 0 <= addr < 0x1000:
+    """Map canonical DDR3 32 KB weight tile address region (BMEDWGT1 v4) to modality name."""
+    if 0 <= addr < 0x10000:
         return "eeg"
-    if 0x1000 <= addr < 0x2000:
+    if 0x10000 <= addr < 0x20000:
         return "ecg"
-    if 0x2000 <= addr < 0x3000:
+    if 0x20000 <= addr < 0x30000:
         return "emg"
     return "other"
 
@@ -359,7 +359,7 @@ class DdrMonitor(uvm_monitor):
                     txn.cmd = active_cmd
                     txn.addr = active_addr
                     txn.modality = addr_to_modality(active_addr)
-                    txn.beat_idx = (active_addr & 0x7FF) >> 5
+                    txn.beat_idx = (active_addr & 0x7FFF) >> 5
                     txn.cmd_stall_cycles = active_stalls
                     txn.rd_latency_cycles = 0
                     txn.data_bytes = unpack_256(rd_data)
@@ -384,7 +384,7 @@ class DdrMonitor(uvm_monitor):
                     txn.cmd = active_cmd
                     txn.addr = active_addr
                     txn.modality = addr_to_modality(active_addr)
-                    txn.beat_idx = (active_addr & 0x7FF) >> 5
+                    txn.beat_idx = (active_addr & 0x7FFF) >> 5
                     txn.cmd_stall_cycles = active_stalls
                     txn.rd_latency_cycles = rd_lat
                     txn.data_bytes = unpack_256(rd_data)

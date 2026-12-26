@@ -1,9 +1,9 @@
-"""weight_cache: 1-cycle BSRAM byte readback + 32-bit APB3 window R/W.
+"""weight_cache: 1-cycle BSRAM 64-bit SIMD + 8-bit scalar readback & 32-bit APB3 window R/W.
 
-Verifies the dual-access 4-lane BSRAM weight cache (2,048 B):
-  - 8-bit DDR3 prefetcher write port (`wr_en/wr_addr/wr_data`)
-  - 8-bit 1-cycle synchronous CNN read port (`rd_en/rd_addr/rd_data`)
-  - 32-bit APB3 window (`0x1000..0x17FF`, `apb_we/apb_re/apb_addr/apb_wstrb/apb_wdata/apb_rdata`)
+Verifies the dual-access 8-lane BSRAM weight cache (32,768 B = 32 KB):
+  - 8-bit DDR3 prefetcher write port (`wr_en/wr_addr[14:0]/wr_data[7:0]`)
+  - 64-bit SIMD + 8-bit scalar 1-cycle sync CNN read port (`rd_en/rd_addr[14:0]/rd_data64/rd_data`)
+  - 32-bit APB3 window (`0x8000..0xFFFF`, `apb_we/apb_re/apb_addr[12:0]/apb_wstrb/apb_wdata/apb_rdata`)
 """
 
 import random
@@ -13,6 +13,8 @@ from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge
 
 from coverage.functional_coverage import cover
+
+CACHE_BYTES = 32768
 
 
 async def _clk(dut):
@@ -51,6 +53,16 @@ async def _read(dut, addr):
     return int(dut.rd_data.value)
 
 
+async def _read64(dut, addr):
+    await FallingEdge(dut.clk)
+    dut.rd_en.value = 1
+    dut.rd_addr.value = addr
+    await RisingEdge(dut.clk)
+    await FallingEdge(dut.clk)
+    dut.rd_en.value = 0
+    return int(dut.rd_data64.value)
+
+
 async def _apb_write(dut, word_addr, wdata, wstrb=0xF):
     await FallingEdge(dut.clk)
     dut.apb_we.value = 1
@@ -76,15 +88,20 @@ async def _apb_read(dut, word_addr):
 async def test_registered_readback(dut):
     await _clk(dut)
 
-    # Write boundary + random 2,048-byte addresses via DDR3 prefetcher port.
+    # Write boundary + OOD envelope + random 32,768-byte addresses via DDR3 prefetcher port.
     ref = {}
-    for addr in (0, 1, 2, 3, 255, 256, 511, 1024, 1535, 2044, 2045, 2046, 2047):
+    boundary_addrs = (
+        0, 1, 2, 3, 4, 5, 6, 7,
+        255, 256, 511, 2047, 2048, 16383, 16384,
+        32752, 32753, 32754, 32755, 32764, 32765, 32766, 32767,
+    )
+    for addr in boundary_addrs:
         data = (addr * 7 + 3) & 0xFF
         await _write(dut, addr, data)
         ref[addr] = data
     rng = random.Random(1234)
-    for _ in range(64):
-        addr = rng.randrange(2048)
+    for _ in range(96):
+        addr = rng.randrange(CACHE_BYTES)
         data = rng.randrange(256)
         await _write(dut, addr, data)
         ref[addr] = data
@@ -94,21 +111,31 @@ async def test_registered_readback(dut):
         assert got == data, f"addr {addr}: read {got} != {data}"
     cover("weight_cache.readback")
 
-    # Verify 32-bit APB3 read sees the 4 little-endian byte lanes written via wr_en.
-    exp_word0 = ref[0] | (ref[1] << 8) | (ref[2] << 16) | (ref[3] << 24)
-    got_word0 = await _apb_read(dut, 0)
-    assert got_word0 == exp_word0, f"APB word 0: 0x{got_word0:08x} != 0x{exp_word0:08x}"
+    # Verify 64-bit SIMD read port sees all 8 little-endian lanes of qword 0.
+    exp_qword0 = sum((ref[i] & 0xFF) << (8 * i) for i in range(8))
+    got_qword0 = await _read64(dut, 0)
+    assert got_qword0 == exp_qword0, f"qword0: 0x{got_qword0:016x} != 0x{exp_qword0:016x}"
 
-    # Verify APB3 byte-strobed write updates only selected lanes, visible to CNN read.
-    await _apb_write(dut, 25, 0x11223344, wstrb=0xF)
-    await _apb_write(dut, 25, 0xAABBCCDD, wstrb=0x5)  # lanes 0 and 2 only -> 0x11BB33DD
-    assert await _apb_read(dut, 25) == 0x11BB33DD
-    assert await _read(dut, 100) == 0xDD
-    assert await _read(dut, 101) == 0x33
-    assert await _read(dut, 102) == 0xBB
-    assert await _read(dut, 103) == 0x11
+    # Verify 32-bit APB3 reads see both low (word 0) and high (word 1) halves of qword 0,
+    # and the final OOD envelope word (word 8191 @ bytes 32764..32767).
+    exp_word0 = ref[0] | (ref[1] << 8) | (ref[2] << 16) | (ref[3] << 24)
+    exp_word1 = ref[4] | (ref[5] << 8) | (ref[6] << 16) | (ref[7] << 24)
+    exp_last = ref[32764] | (ref[32765] << 8) | (ref[32766] << 16) | (ref[32767] << 24)
+    assert await _apb_read(dut, 0) == exp_word0
+    assert await _apb_read(dut, 1) == exp_word1
+    assert await _apb_read(dut, 8191) == exp_last
+
+    # Verify APB3 byte-strobed write updates only selected lanes on upper half (odd word) too.
+    await _apb_write(dut, 8189, 0x11223344, wstrb=0xF)
+    await _apb_write(dut, 8189, 0xAABBCCDD, wstrb=0x5)  # lanes 0 and 2 only -> 0x11BB33DD
+    assert await _apb_read(dut, 8189) == 0x11BB33DD
+    base_b = 8189 * 4
+    assert await _read(dut, base_b + 0) == 0xDD
+    assert await _read(dut, base_b + 1) == 0x33
+    assert await _read(dut, base_b + 2) == 0xBB
+    assert await _read(dut, base_b + 3) == 0x11
 
     # Write-then-immediate-read of a fresh address still returns the new byte.
-    await _write(dut, 100, 0xA5)
-    assert await _read(dut, 100) == 0xA5
+    await _write(dut, base_b, 0xA5)
+    assert await _read(dut, base_b) == 0xA5
     cover("weight_cache.write_read")

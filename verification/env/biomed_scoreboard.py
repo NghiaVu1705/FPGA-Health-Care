@@ -101,7 +101,7 @@ class BiomedScoreboard(uvm_scoreboard):
                         f"APB BUILD_ID mismatch: observed=0x{txn.rdata:08X}, expected=0x48435632"
                     )
 
-        # 2. Check all DDR3 prefetch beats & reassemble 64-beat (2,048 B) tiles for CRC-32 check
+        # 2. Check all DDR3 prefetch beats & reassemble 1024-beat (32,768 B) tiles for CRC-32 check
         tile_accum: dict[str, bytearray] = {}
         tile_beats_seen: dict[str, int] = {}
         for beat in _drain(self.ddr_fifo):
@@ -110,13 +110,13 @@ class BiomedScoreboard(uvm_scoreboard):
             if mod not in self.tile_bytes:
                 continue
             if beat.beat_idx == 0:
-                tile_accum[mod] = bytearray(2048)
+                tile_accum[mod] = bytearray(32768)
                 tile_beats_seen[mod] = 0
             if mod in tile_accum:
                 off = beat.beat_idx * 32
                 tile_accum[mod][off : off + 32] = beat.data_bytes[:32]
                 tile_beats_seen[mod] += 1
-                if tile_beats_seen[mod] == 64:
+                if tile_beats_seen[mod] == 1024:
                     got_crc = zlib.crc32(bytes(tile_accum[mod])) & 0xFFFFFFFF
                     exp_crc = self.tile_crc32[mod]
                     if got_crc != exp_crc:
@@ -163,9 +163,28 @@ class BiomedScoreboard(uvm_scoreboard):
                 self.errors.append(
                     f"Inference {obs.get_name()} ({mod}) MODEL_CRC mismatch: rtl=0x{obs.model_crc32:08X} ref=0x{exp_crc:08X}"
                 )
-            if not (100_000 <= obs.cycle_count <= 150_000):
+            if obs.has_ood_stats:
+                stats = spec.signal_stats
+                exp_margin = int(ref["top1_top2_margin"])
+                if obs.raw_mav_counts != stats["raw_mav_counts"]:
+                    self.errors.append(
+                        f"Inference {obs.get_name()} ({mod}) RAW_MAV mismatch: rtl={obs.raw_mav_counts} ref={stats['raw_mav_counts']}"
+                    )
+                if obs.spec_ac_mean_q4 != stats["spec_ac_mean_q4"]:
+                    self.errors.append(
+                        f"Inference {obs.get_name()} ({mod}) SPEC_AC_Q4 mismatch: rtl={obs.spec_ac_mean_q4} ref={stats['spec_ac_mean_q4']}"
+                    )
+                if obs.adc_rail_count != stats["adc_rail_count"]:
+                    self.errors.append(
+                        f"Inference {obs.get_name()} ({mod}) ADC_RAIL_CNT mismatch: rtl={obs.adc_rail_count} ref={stats['adc_rail_count']}"
+                    )
+                if obs.top1_top2_margin != exp_margin:
+                    self.errors.append(
+                        f"Inference {obs.get_name()} ({mod}) MARGIN mismatch: rtl={obs.top1_top2_margin} ref={exp_margin}"
+                    )
+            if not (200_000 <= obs.cycle_count <= 300_000):
                 self.errors.append(
-                    f"Inference {obs.get_name()} ({mod}) cycle_count out of contract: {obs.cycle_count}"
+                    f"Inference {obs.get_name()} ({mod}) cycle_count out of BioTF-MinGRU contract: {obs.cycle_count}"
                 )
 
     def check_phase(self) -> None:

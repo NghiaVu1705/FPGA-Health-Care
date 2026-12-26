@@ -1,4 +1,4 @@
-# Reduced 1-beat control abstraction (ADDR_W=11); actual 2048-byte (64-beat) default separately simulated.
+# Reduced 1-beat control abstraction (ADDR_W=15); actual 32,768-byte (1024-beat) default separately simulated.
 [options]
 mode bmc
 depth 64

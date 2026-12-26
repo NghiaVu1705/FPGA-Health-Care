@@ -132,7 +132,8 @@ always @(posedge sys_clk) begin
             if (f_past_valid && $past(rst_n && !f_any_reserve)) begin
                 assert($past(selected_expected_crc) == f_exp_crc);
             end
-            assert(selected_epoch == f_epoch);
+            assert(((channel == CH_EEG) ? eeg_epoch : (channel == CH_ECG) ? ecg_epoch : emg_epoch) == f_epoch);
+            assert(!tx_ep_mismatch);
             assert(!flush_w && !selected_discontinuity && ddr_calib_ok && !calib_lost && !core_fault_local && !integrity_revoked);
             assert(cnn_done && ({{(32-CLASS_BITS){1'b0}}, cnn_class} < NUM_CLASSES));
             assert(!f_tx_committed);

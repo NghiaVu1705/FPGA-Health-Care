@@ -25,7 +25,7 @@ def artifacts(source_root=ROOT):
             raise ValueError(f"{relative}: expected exactly 6144 four-digit INT16 words")
         values = [int(t, 16) for t in tokens]
         values = [v - 65536 if v >= 32768 else v for v in values]
-        invalid = sum(v < -2048 or v > 2047 for v in values) if name != "emg" else 0
+        invalid = sum(v < -2048 or v > 2047 for v in values)
         if invalid:
             raise ValueError(f"{relative}: {invalid} SPI clip candidates; strict mode refuses all output")
         packed = struct.pack("<6144h", *values)

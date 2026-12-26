@@ -1,6 +1,6 @@
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import Timer,RisingEdge,ReadOnly
+from cocotb.triggers import First, Timer, RisingEdge, ReadOnly
 
 @cocotb.test()
 async def incomplete_live_frame_is_retained(dut):
@@ -8,9 +8,8 @@ async def incomplete_live_frame_is_retained(dut):
     dut.rst_n.value=0;dut.case_next_n.value=1;dut.uart_rx_emg.value=1
     dut.spi_sck.value=0;dut.spi_mosi.value=0;dut.spi_cs_n.value=1;dut.i2c_scl.value=1
     await Timer(400,unit='ns');dut.rst_n.value=1
-    for _ in range(80000):
-        await RisingEdge(dut.clk)
-        if int(dut.weight_load_done.value):break
+    if not int(dut.weight_load_done.value):
+        await First(RisingEdge(dut.weight_load_done), RisingEdge(dut.weight_load_error), Timer(15, unit='ms'))
     assert int(dut.weight_load_done.value)==1 and int(dut.weight_load_error.value)==0
     await Timer(400,unit='ns');dut.spi_cs_n.value=0
     for bit in range(15,-1,-1):

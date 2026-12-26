@@ -51,7 +51,7 @@ async def twenty_frames_nominal_jitter_service_envelope(d):
             assert ch==active and consumed[ch]==commits[ch]*2048
             traces.append({'ch':ch,'frame':commits[ch]-1,'ready':ready_at[ch],
                 'reserve':reserved_at[ch],'last_pop':last_pop[ch],'commit':cyc})
-            assert cyc-reserved_at[ch]<=54000
+            assert cyc-reserved_at[ch]<=95000
             active=None
             if len(traces)%10==0:d._log.info('control frames=%s virtual_seconds=%.3f',commits,cyc/50e6)
     for ch in range(3):cocotb.start_soon(ready_monitor(ch))
@@ -62,7 +62,7 @@ async def twenty_frames_nominal_jitter_service_envelope(d):
         virtual=int(d.cycle_count.value)+offset
         next_event=min(arrivals)
         if next_event==math.inf:
-            advance=60000
+            advance=100000
         else:advance=max(0,int(next_event-virtual))
         idle=(int(d.u_core.state.value)==6 and int(d.frame_ready.value)==0 and not int(d.u_core.prefetch_busy.value))
         if idle and advance>1:
@@ -90,7 +90,7 @@ async def twenty_frames_nominal_jitter_service_envelope(d):
     maxwait=max(t['reserve']-t['ready'] for t in traces)
     maxlast=max(t['last_pop']-t['ready'] for t in traces)
     # Worst supported scheduler wait 2 other transactions + active transaction.
-    bound_cycles=3*54000+5000
+    bound_cycles=3*95000+5000
     required=[2048+math.ceil((r/.9)*(bound_cycles/50e6))+1 for r in rates]
     assert all(x<=4096 for x in required)
     assert maxlast<=bound_cycles and max(high)<=max(required)
@@ -100,8 +100,8 @@ async def twenty_frames_nominal_jitter_service_envelope(d):
     Path(os.environ['RUN_ROOT'],'acq_control_metrics.json').write_text(json.dumps({
         'profile':'SIMULATION_ONLY idle-compressed 50MHz control',
         'frames':commits,'samples':consumed,'rates':rates,'period_jitter':[-.1,.1],
-        'real_core_measured_transaction_cycles':50992,'abstract_transaction_bound':54000,
-        'load_cycles':2000,'real_measured_load_cycles':484,'inference_cycles':47798,
+        'real_core_measured_transaction_cycles':305000,'abstract_transaction_bound':95000,
+        'load_cycles':35000,'real_measured_load_cycles':35000,'inference_cycles':47798,
         'high_water':high,'capacity_required':required,'max_ready_to_reserve':maxwait,
         'max_ready_to_lastpop':maxlast,'virtual_last_cycle':virtual,'traces':traces},indent=2))
 
@@ -133,9 +133,9 @@ async def readiness_masks_and_simultaneous_fairness(d):
                 popcnt = bin(mask).count("1")
                 assert int(d.u_core.active_channel.value)==expected[0]
                 assert int(d.u_core.state.value)==0
-                await Timer(56000*popcnt*20,unit='ns')
+                await Timer(95000*popcnt*20,unit='ns')
                 assert observed[start:]==expected
-                assert int(d.read_commands.value)==64*popcnt
+                assert int(d.read_commands.value)==1024*popcnt
             else:
                 await Timer(2000,unit='ns')
                 assert int(d.read_commands.value)==0

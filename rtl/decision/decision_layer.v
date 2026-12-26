@@ -38,8 +38,9 @@ module decision_layer #(parameter REQUIRE_METADATA = 0) (
 );
 
 localparam WINDOW = 5;
-wire metadata_ok = !REQUIRE_METADATA ||
-                   ((&source_valid) && !(|source_stale) && !(|source_error));
+(* syn_keep = 1 *) wire valid_and_fresh = (&source_valid) && !(|source_stale);
+(* syn_keep = 1 *) wire no_src_err      = !(|source_error);
+wire metadata_ok = !REQUIRE_METADATA || (valid_and_fresh && no_src_err);
 wire invalid_code = (eeg_class == 2'd3) || (ecg_class == 2'd3) ||
                     (emg_class == 2'd3) || (spo2_class == 2'd3) ||
                     (temp_class == 2'd3);

@@ -49,10 +49,11 @@ def test_model_ids_bind_actual_layout_labels_and_preprocessing():
         assert model["ordered_classes"] == metadata["modalities"][modality]["classes"]
         assert model["class_count"] == len(model["ordered_classes"]) == 6
         tile = bytes(int(token, 16) for token in (ROOT / f"rtl/roms/{modality}/cnn_weights.hex").read_text().split())
-        assert len(tile) == 2048 and digest(tile) == model["tile_sha256"]
-        assert tile[1196:] == bytes(852)
-        assert len(struct.unpack("<38i", tile[1040:1192])) == 38
-        assert all(0 <= s <= 15 for s in tile[1192:1196])
+        assert len(tile) == 32768 and digest(tile) == model["tile_sha256"]
+        assert tile[26524:32752] == bytes(6228)
+        assert len(struct.unpack("<486i", tile[24560:26504])) == 486
+        assert all(0 <= s <= 23 for s in tile[26504:26524])
+        assert struct.unpack_from("<H", tile, 32752)[0] == 0x4F44
         assert model["preprocessing_sha256"] == digest((ROOT / "ml/preprocess/stft_transform.py").read_bytes())
         assert model["cnn_arithmetic_sha256"] == digest((ROOT / "ml/common/cnn_reference.py").read_bytes())
     assert info["auxiliary_stft_ddr_is_runtime_source"] is False

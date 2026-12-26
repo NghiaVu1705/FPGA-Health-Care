@@ -66,7 +66,7 @@ def _read_hex_ints(path: Path) -> list[int]:
 
 def _read_tile(path: Path) -> bytes:
     raw = [v & 0xFF for v in _read_hex_ints(path)]
-    assert len(raw) == 2048
+    assert len(raw) == 32768
     return bytes(raw)
 
 
@@ -217,7 +217,7 @@ class BiomedSocEnv(uvm_env):
         self.soc_monitor.state_ap.connect(self.coverage.soc_state_sub.analysis_export)
 
 
-@pyuvm.test(timeout_time=120, timeout_unit="ms")
+@pyuvm.test(timeout_time=600, timeout_unit="ms")
 class UvmBiomedSocTest(uvm_test):
     """Multi-seed constrained-random pyuvm SoC test with variable DDR stalls & passive coverage."""
 
@@ -233,9 +233,9 @@ class UvmBiomedSocTest(uvm_test):
         self.replays = {ch: _read_replay_windows(path) for ch, path in REPLAY_HEX.items()}
 
         ddr_memories = {
-            0x0000: self.tiles["eeg"],
-            0x1000: self.tiles["ecg"],
-            0x2000: self.tiles["emg"],
+            0x00000: self.tiles["eeg"],
+            0x10000: self.tiles["ecg"],
+            0x20000: self.tiles["emg"],
         }
 
         ConfigDB().set(None, "*", "dut", self.dut)
@@ -304,9 +304,9 @@ class UvmBiomedSocTest(uvm_test):
         if clear_mask_on_reserve:
             await self._set_frame_ready_mask(0)
 
-        # Wait for ST_COLLECT (`*_ready` rising edge) cleanly without polling during DDR prefetch
+        # Wait for ST_COLLECT (`*_ready` rising edge) cleanly without polling during 1024-beat DDR prefetch
         if int(ready_sig.value) == 0:
-            await First(RisingEdge(ready_sig), Timer(2, unit="ms"))
+            await First(RisingEdge(ready_sig), Timer(5, unit="ms"))
             assert int(ready_sig.value) == 1, f"Timed out waiting for {name}_ready"
 
         sent = 0
@@ -328,9 +328,9 @@ class UvmBiomedSocTest(uvm_test):
         valid_sig.value = 0
         assert sent == 2048, f"Channel {name} only accepted {sent}/2048 samples"
 
-        # Event-driven wait for result_valid pulse (~127k cycles for TinyCNN-v2)
+        # Event-driven wait for result_valid pulse (~257k cycles for BioTF-MinGRU)
         if int(self.dut.result_valid.value) == 0:
-            await First(RisingEdge(self.dut.result_valid), Timer(5, unit="ms"))
+            await First(RisingEdge(self.dut.result_valid), Timer(10, unit="ms"))
         assert int(self.dut.result_valid.value) == 1, f"Timed out waiting for result_valid on channel {name}"
         await RisingEdge(self.dut.sys_clk)
 
@@ -365,8 +365,7 @@ class UvmBiomedSocTest(uvm_test):
 
         wgt_done = False
         for _ in range(600):
-            for _ in range(20):
-                await RisingEdge(self.dut.sys_clk)
+            await Timer(4, unit="us")  # 200 cycles @ 50 MHz per poll (1024-beat tile takes ~1 ms)
             _, st = await rm.read_reg(rm.ACCEL_STATUS)
             if st & 0x4:  # SW_WGT_READY
                 wgt_done = True
@@ -379,9 +378,13 @@ class UvmBiomedSocTest(uvm_test):
         await rm.write_reg(rm.ACCEL_CTRL, (ch << 1) | 0x01)  # START
         await self._stream_samples_and_wait_result(ch, samples, clear_mask_on_reserve=True)
 
-        # Read back SW completion status & logits over APB3
+        # Read back SW completion status, logits, and OOD telemetry CSRs over APB3
         _, st_done = await rm.read_reg(rm.ACCEL_STATUS)
         assert (st_done & 0x2) != 0, "SW_ACCEL_DONE not set after SW-mode inference"
+        _, sig_energy = await rm.read_reg(rm.ACCEL_SIG_ENERGY)
+        _, clip_stat = await rm.read_reg(rm.ACCEL_CLIP_STAT)
+        assert sig_energy != 0, "Expected non-zero ACCEL_SIG_ENERGY (0x0224) on replay waveform"
+        assert (clip_stat >> 20) == 0, f"Reserved upper bits of ACCEL_CLIP_STAT non-zero: 0x{clip_stat:08x}"
 
         # Wait until ST_NEXT -> ST_IDLE
         for _ in range(16):
@@ -502,7 +505,7 @@ class UvmBiomedSocTest(uvm_test):
             self.seed,
             self.env.soc_monitor.observed_inferences,
             self.env.ddr_agent.monitor.observed_beats,
-            self.env.ddr_agent.monitor.observed_beats // 64,
+            self.env.ddr_agent.monitor.observed_beats // 1024,
             cov["cross"]["modality_x_ddr_latency"]["hit"],
             cov["cross"]["modality_x_ddr_latency"]["total"],
             cov["cross"]["modality_x_queue_occupancy"]["hit"],

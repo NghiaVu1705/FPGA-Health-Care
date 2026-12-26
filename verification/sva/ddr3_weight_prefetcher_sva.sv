@@ -5,7 +5,7 @@
 //   - busy drops once done or error is reached.
 //   - every cache write address matches the active beat and byte counters.
 module ddr3_weight_prefetcher_sva #(
-    parameter integer ADDR_W = 11
+    parameter integer ADDR_W = 15
 )(
     input              sys_clk,
     input              rst_n,
@@ -15,10 +15,10 @@ module ddr3_weight_prefetcher_sva #(
     input              error,
     input              cache_wr_en,
     input [ADDR_W-1:0] cache_wr_addr,
-    input [5:0]        beat_idx,
+    input [9:0]        beat_idx,
     input [4:0]        byte_idx
 );
-    wire [10:0] expected_full_addr = {beat_idx, byte_idx};
+    wire [14:0] expected_full_addr = {beat_idx, byte_idx};
 
     a_state_legal: assert property (@(posedge sys_clk) disable iff (!rst_n)
         state <= 3'd5);

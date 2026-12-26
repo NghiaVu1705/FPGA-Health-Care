@@ -27,10 +27,7 @@ from quantization.pack_weight_image import provenance  # noqa: E402
 
 
 def _hash_dir_npy(directory: Path) -> dict[str, str]:
-    return {
-        p.name: file_sha256(p)
-        for p in sorted(directory.glob("*.npy"))
-    }
+    return {p.name: file_sha256(p) for p in sorted(directory.glob("*.npy"))}
 
 
 def test_synthetic_generator_is_seed_deterministic(tmp_path: Path) -> None:
@@ -52,7 +49,7 @@ def test_synthetic_generator_is_seed_deterministic(tmp_path: Path) -> None:
 
 
 def test_real_physionet_metadata_and_zero_patient_leakage() -> None:
-    """Verify real PhysioNet metadata schema, zero patient leakage, and raw split SHA-256 integrity."""
+    """Verify upgraded PhysioNet metadata schema, zero patient leakage, and raw split SHA-256 integrity."""
     real_dir = SOFTWARE / "data" / "real"
     meta_path = real_dir / "dataset_metadata.json"
     assert meta_path.exists(), f"missing real PhysioNet metadata: {meta_path}"
@@ -61,11 +58,13 @@ def test_real_physionet_metadata_and_zero_patient_leakage() -> None:
     assert meta["dataset_source"] == "real_physionet"
     assert meta["real_data"] is True
     assert meta["patient_disjoint_verified"] is True
+    assert meta["fixed_physical_gain"] is True
+    assert meta["per_window_amplitude_normalization"] is False
 
     expected_classes = {
         "ecg": ["NORM", "MI", "STTC", "CD", "HYP", "RESERVED"],
-        "eeg": ["EyesOpen", "EyesClosed", "FistExec", "FistImag", "FeetExec", "FeetImag"],
-        "emg": ["WristExt", "WristFlex", "Supination", "Pronation", "HandOpen", "HandClose"],
+        "eeg": ["W", "N1", "N2", "N3", "REM", "RESERVED"],
+        "emg": ["Rest", "WristExt", "WristFlex", "Supination", "HandOpen", "HandClose"],
     }
     required_hash_keys = {
         "train_x", "train_y", "train_pid",
@@ -82,8 +81,6 @@ def test_real_physionet_metadata_and_zero_patient_leakage() -> None:
         for digest in raw_hashes.values():
             assert isinstance(digest, str) and len(digest) == 64
 
-        # When local .npy splits are present, assert live zero patient leakage,
-        # 12-bit SPI envelope compliance, and exact SHA-256 parity with metadata.
         if (real_dir / f"{mod}_train_pid.npy").exists():
             subj_counts = verify_patient_disjoint(real_dir, mod)
             assert all(c > 0 for c in subj_counts.values())
@@ -103,6 +100,7 @@ def test_manifest_raw_split_sha256_and_model_id_provenance() -> None:
 
     assert prov["dataset_source"] == "real_physionet"
     assert prov["patient_disjoint_verified"] is True
+    assert prov["model_architecture"] == "BioTF-MinGRU"
     assert prov == provenance(ROOT)
 
     required_keys = {"train_x", "val_x", "test_x", "train_pid", "val_pid", "test_pid"}
@@ -137,7 +135,6 @@ def test_provenance_rejects_tampered_raw_split_file(tmp_path: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / rel, dst)
 
-    # Place a tampered ecg_test_x.npy in ml/data/real/
     bad_npy = project / "ml/data/real/ecg_test_x.npy"
     bad_npy.parent.mkdir(parents=True, exist_ok=True)
     bad_npy.write_bytes(b"corrupted-split-bytes")

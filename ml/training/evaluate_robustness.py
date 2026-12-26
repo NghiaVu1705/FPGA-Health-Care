@@ -1,24 +1,23 @@
-"""Robustness, fault-injection, and OOD logit-margin abstention evaluation (no PyTorch required).
+"""Robustness, real clinical artifact (MIT-BIH NSTDB + CinC 2017), and hardware OOD guard evaluation.
 
-Evaluates deployed bit-exact INT8 TinyCNN models across raw-waveform perturbations
-applied BEFORE the bit-exact hardware STFT (``ml/preprocess/stft_transform.py``):
+Evaluates deployed bit-exact INT8 BioTF-MinGRU models (no PyTorch required) across raw-waveform
+perturbations applied BEFORE the bit-exact hardware STFT (``ml/preprocess/stft_transform.py``):
   - Clean baseline on held-out patient-disjoint test set
+  - Real MIT-BIH NSTDB physiological noise sweep on ECG (bw, ma, em, combined at 24/18/12/6/0 dB)
+  - Real PhysioNet CinC 2017 noisy ('~') clinical OOD ECG recordings (284 recordings)
   - AWGN SNR sweep (20 dB, 10 dB, 5 dB, 0 dB)
   - Baseline wander (0.3 Hz sinusoidal drift)
   - 12-bit ADC hard clipping ([-2048, 2047] at 2x and 3x overdrive)
   - Gain mismatch (0.5x, 0.75x, 1.5x, 2.0x)
   - Sensor fault patterns (flatline zero-fill, constant +1000 / -1000 / +2047 DC)
-  - OOD / unknown-input rejection via INT8 (top1 - top2) logit-margin threshold
-    calibrated strictly on validation data (AUROC & false-accept rate against
-    pure Gaussian noise and cross-modality real signals).
+  - Hardware 4-Dimensional OOD & Signal-Quality Envelope Guard (0x7FF0..0x7FFF tile envelope
+    + REG_ACCEL_SIG_ENERGY + REG_ACCEL_CLIP_STAT).
 """
 
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -26,9 +25,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 SOFTWARE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SOFTWARE))
+if str(SOFTWARE) not in sys.path:
+    sys.path.insert(0, str(SOFTWARE))
 
-from common.cnn_reference import cnn_forward  # noqa: E402
+from common.cnn_reference import cnn_forward_batch  # noqa: E402
 from common.dataset_utils import (  # noqa: E402
     MODALITIES,
     NUM_CLASSES,
@@ -53,8 +53,30 @@ def _add_awgn_snr(raw: np.ndarray, snr_db: float, rng: np.random.Generator) -> n
     x = raw.astype(np.float64)
     sig_pow = np.mean(x * x, axis=1, keepdims=True)
     noise_std = np.sqrt(np.maximum(sig_pow, 1.0) / (10.0 ** (snr_db / 10.0)))
-    noisy = x + rng.normal(0.0, 1.0, size=x.shape) * noise_std
-    return _clip_adc(noisy)
+    return _clip_adc(x + rng.normal(0.0, 1.0, size=x.shape) * noise_std)
+
+
+def _add_nstdb_snr(
+    raw: np.ndarray,
+    noise_mv: np.ndarray,
+    snr_db: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Mix real MIT-BIH NSTDB recording segments at exact target SNR (dB) before 12-bit ADC clip."""
+    x = raw.astype(np.float64)
+    n, win_len = x.shape
+    total_len = noise_mv.shape[1]
+    ch_choices = rng.integers(0, noise_mv.shape[0], size=n)
+    starts = rng.integers(0, max(1, total_len - win_len), size=n)
+    segs = np.empty((n, win_len), dtype=np.float64)
+    for i in range(n):
+        seg = noise_mv[int(ch_choices[i]), int(starts[i]) : int(starts[i]) + win_len].astype(np.float64)
+        segs[i] = seg - np.mean(seg)
+    sig_pow = np.maximum(np.mean(x * x, axis=1, keepdims=True), 1.0)
+    noise_pow = np.maximum(np.mean(segs * segs, axis=1, keepdims=True), 1e-12)
+    target_noise_pow = sig_pow / (10.0 ** (snr_db / 10.0))
+    scaled_noise = segs * np.sqrt(target_noise_pow / noise_pow)
+    return _clip_adc(x + scaled_noise)
 
 
 def _add_baseline_wander(raw: np.ndarray, fs_hz: float, amp_ratio: float, rng: np.random.Generator) -> np.ndarray:
@@ -70,59 +92,36 @@ def _apply_gain(raw: np.ndarray, gain: float) -> np.ndarray:
     return _clip_adc(raw.astype(np.float64) * gain)
 
 
-def _stft_and_infer_chunk(args: tuple[np.ndarray, bytes, list[int], list[int]]) -> tuple[np.ndarray, np.ndarray]:
-    chunk, tile_bytes, hamming, twiddle = args
-    params = decode_weight_image(tile_bytes, n_classes=NUM_CLASSES)
-    n = len(chunk)
-    preds = np.empty(n, dtype=np.uint8)
-    logits = np.empty((n, NUM_CLASSES), dtype=np.int8)
-    for i in range(n):
-        spec = stft_transform.spectrogram(chunk[i], hamming, twiddle)
-        res = cnn_forward(spec, params)
-        preds[i] = int(res["class"])
-        logits[i] = np.asarray(res["logits"], dtype=np.int8)
-    return preds, logits
+def _hw_stats_batch(raw_x: np.ndarray, specs: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return exact hardware CSR vectors: (raw_mav_counts, adc_rail_count, spec_ac_mean_q4)."""
+    s32 = raw_x.astype(np.int32)
+    abs_s = np.where(s32 == -32768, 32767, np.abs(s32)).astype(np.int64)
+    mav = (abs_s.sum(axis=1) >> 11).astype(np.int64)
+    rail = np.sum((s32 <= -2047) | (s32 >= 2046), axis=1).astype(np.int64)
+    ac_q4 = (specs[:, :, 1:32].astype(np.int64).sum(axis=(1, 2)) >> 6).astype(np.int64)
+    return mav, rail, ac_q4
 
 
-def infer_raw_waveforms(
-    raw: np.ndarray,
-    tile_bytes: bytes,
-    hamming: list[int],
-    twiddle: list[int],
-    workers: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    n = len(raw)
-    if n == 0:
-        return np.empty(0, dtype=np.uint8), np.empty((0, NUM_CLASSES), dtype=np.int8)
-    if workers > 1 and n >= 64:
-        chunks = [c for c in np.array_split(raw, min(workers * 2, max(1, n // 16))) if len(c) > 0]
-        jobs = [(c, tile_bytes, hamming, twiddle) for c in chunks]
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            parts = list(pool.map(_stft_and_infer_chunk, jobs))
-        return np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
-    return _stft_and_infer_chunk((raw, tile_bytes, hamming, twiddle))
-
-
-def infer_specs(specs: np.ndarray, params: CnnParams) -> tuple[np.ndarray, np.ndarray]:
-    n = len(specs)
-    preds = np.empty(n, dtype=np.uint8)
-    logits = np.empty((n, NUM_CLASSES), dtype=np.int8)
-    for i in range(n):
-        res = cnn_forward(specs[i], params)
-        preds[i] = int(res["class"])
-        logits[i] = np.asarray(res["logits"], dtype=np.int8)
-    return preds, logits
-
-
-def top1_top2_margin(logits: np.ndarray, active_classes: int) -> np.ndarray:
-    """Compute INT8 top1 - top2 margin across active classes."""
-    act = logits[:, :active_classes].astype(np.int32)
-    sorted_vals = np.sort(act, axis=1)
-    return (sorted_vals[:, -1] - sorted_vals[:, -2]).astype(np.float64)
+def _in_hw_ood_envelope(
+    params: CnnParams,
+    margins: np.ndarray,
+    mav: np.ndarray,
+    rail: np.ndarray,
+    ac_q4: np.ndarray,
+) -> np.ndarray:
+    env = params.ood_envelope
+    return (
+        (margins >= env.margin_min)
+        & (margins <= env.margin_max)
+        & (ac_q4 >= env.ac_q4_min)
+        & (ac_q4 <= env.ac_q4_max)
+        & (mav >= env.mav_min)
+        & (mav <= env.mav_max)
+        & (rail <= env.max_rail_cnt)
+    )
 
 
 def compute_auroc(id_scores: np.ndarray, ood_scores: np.ndarray) -> float:
-    """Exact AUROC (probability that an ID score exceeds an OOD score, 0.5 on ties)."""
     id_s = np.asarray(id_scores, dtype=np.float64).reshape(-1)
     ood_s = np.asarray(ood_scores, dtype=np.float64).reshape(-1)
     if id_s.size == 0 or ood_s.size == 0:
@@ -133,32 +132,12 @@ def compute_auroc(id_scores: np.ndarray, ood_scores: np.ndarray) -> float:
     return (greater + 0.5 * ties) / float(id_s.size * ood_s.size)
 
 
-def calibrate_margin_threshold(
-    val_id_margins: np.ndarray,
-    val_ood_margins: np.ndarray,
-) -> tuple[float, float]:
-    """Return (youden_threshold, target90_id_threshold) calibrated strictly on val."""
-    candidates = np.unique(np.concatenate([val_id_margins, val_ood_margins]))
-    best_j = -2.0
-    best_thr = float(np.percentile(val_id_margins, 10.0))
-    for thr in candidates:
-        tpr = float(np.mean(val_id_margins >= thr))
-        fpr = float(np.mean(val_ood_margins >= thr))
-        j = tpr - fpr
-        if j > best_j:
-            best_j = j
-            best_thr = float(thr)
-    thr_90 = float(np.percentile(val_id_margins, 10.0))
-    return best_thr, thr_90
-
-
 def evaluate_modality(
     modality: str,
     data_dir: Path,
     weights_dir: Path,
     hamming: list[int],
     twiddle: list[int],
-    workers: int,
     seed: int,
 ) -> dict[str, object]:
     rng = np.random.default_rng(seed)
@@ -170,18 +149,19 @@ def evaluate_modality(
     tile_bytes = bytes(read_hex_image(weights_dir / f"{modality}_weights.hex"))
     params = decode_weight_image(tile_bytes, n_classes=NUM_CLASSES)
 
+    val_x = np.load(data_dir / f"{modality}_val_x.npy")
     val_specs = np.load(data_dir / f"{modality}_val_spec.npy")
-    val_y = np.load(data_dir / f"{modality}_val_y.npy").astype(np.int64)
     test_x = np.load(data_dir / f"{modality}_test_x.npy")
     test_y = np.load(data_dir / f"{modality}_test_y.npy").astype(np.int64)
     test_specs = np.load(data_dir / f"{modality}_test_spec.npy")
 
     # 1. Clean baseline
-    clean_preds, clean_logits = infer_specs(test_specs, params)
+    clean_res = cnn_forward_batch(test_specs, params, raw_samples=test_x)
+    clean_preds = clean_res["class"]
+    clean_margins = clean_res["top1_top2_margin"].astype(np.float64)
     clean_m = compute_classification_metrics(
         test_y, clean_preds, n_classes=NUM_CLASSES, active_classes=active_classes, class_names=class_names
     )
-    clean_margins = top1_top2_margin(clean_logits, active_classes)
 
     print(
         f"[{modality.upper()}] clean acc={clean_m['accuracy']:.4f} f1={clean_m['macro_f1']:.4f} "
@@ -190,11 +170,12 @@ def evaluate_modality(
     )
 
     def _run_perturbation(name: str, perturbed_x: np.ndarray) -> dict[str, object]:
-        p_preds, p_logits = infer_raw_waveforms(perturbed_x, tile_bytes, hamming, twiddle, workers)
+        p_specs = stft_transform.spectrogram_batch(perturbed_x, hamming, twiddle)
+        p_res = cnn_forward_batch(p_specs, params, raw_samples=perturbed_x)
         m = compute_classification_metrics(
-            test_y, p_preds, n_classes=NUM_CLASSES, active_classes=active_classes
+            test_y, p_res["class"], n_classes=NUM_CLASSES, active_classes=active_classes
         )
-        margins = top1_top2_margin(p_logits, active_classes)
+        margins = p_res["top1_top2_margin"].astype(np.float64)
         print(
             f"  [{modality.upper()}:{name}] acc={m['accuracy']:.4f} "
             f"(delta={m['accuracy'] - clean_m['accuracy']:+.4f}) "
@@ -211,35 +192,47 @@ def evaluate_modality(
             "median_margin": float(np.median(margins)),
         }
 
-    # 2. AWGN SNR sweep
-    snr_results = {}
-    for snr_db in (20, 10, 5, 0):
-        snr_results[f"{snr_db}dB"] = _run_perturbation(
-            f"snr_{snr_db}dB", _add_awgn_snr(test_x, float(snr_db), rng)
+    # 2. Real MIT-BIH NSTDB sweep on ECG (if present)
+    nstdb_results: dict[str, object] = {}
+    if modality == "ecg" and (data_dir / "nstdb_noise_bw.npy").exists():
+        nstdb_arrays = {
+            "bw_baseline_wander": np.load(data_dir / "nstdb_noise_bw.npy"),
+            "ma_muscle_artifact": np.load(data_dir / "nstdb_noise_ma.npy"),
+            "em_electrode_motion": np.load(data_dir / "nstdb_noise_em.npy"),
+        }
+        nstdb_arrays["combined_bw_ma_em"] = (
+            nstdb_arrays["bw_baseline_wander"]
+            + nstdb_arrays["ma_muscle_artifact"]
+            + nstdb_arrays["em_electrode_motion"]
         )
+        for ntag, narr in nstdb_arrays.items():
+            nstdb_results[ntag] = {
+                f"{snr}dB": _run_perturbation(f"nstdb_{ntag}_{snr}dB", _add_nstdb_snr(test_x, narr, float(snr), rng))
+                for snr in (24, 18, 12, 6, 0)
+            }
 
-    # 3. Baseline wander (0.3 Hz sinusoidal drift)
-    wander_results = {
-        "0.3Hz_amp_0.5std": _run_perturbation(
-            "wander_0.5std", _add_baseline_wander(test_x, fs_hz, 0.5, rng)
-        ),
-        "0.3Hz_amp_1.0std": _run_perturbation(
-            "wander_1.0std", _add_baseline_wander(test_x, fs_hz, 1.0, rng)
-        ),
+    # 3. AWGN SNR sweep
+    snr_results = {
+        f"{snr_db}dB": _run_perturbation(f"snr_{snr_db}dB", _add_awgn_snr(test_x, float(snr_db), rng))
+        for snr_db in (20, 10, 5, 0)
     }
 
-    # 4. 12-bit ADC hard clipping ([-2048, 2047] at 2x and 3x overdrive)
+    # 4. Baseline wander
+    wander_results = {
+        "0.3Hz_amp_0.5std": _run_perturbation("wander_0.5std", _add_baseline_wander(test_x, fs_hz, 0.5, rng)),
+        "0.3Hz_amp_1.0std": _run_perturbation("wander_1.0std", _add_baseline_wander(test_x, fs_hz, 1.0, rng)),
+    }
+
+    # 5. 12-bit ADC hard clipping
     clip_results = {
         "2x_overdrive": _run_perturbation("clip_2x", _apply_gain(test_x, 2.0)),
         "3x_overdrive": _run_perturbation("clip_3x", _apply_gain(test_x, 3.0)),
     }
 
-    # 5. Gain mismatch (0.5x, 0.75x, 1.5x, 2.0x)
-    gain_results = {}
-    for g in (0.5, 0.75, 1.5, 2.0):
-        gain_results[f"{g}x"] = _run_perturbation(f"gain_{g}x", _apply_gain(test_x, g))
+    # 6. Gain mismatch
+    gain_results = {f"{g}x": _run_perturbation(f"gain_{g}x", _apply_gain(test_x, g)) for g in (0.5, 0.75, 1.5, 2.0)}
 
-    # 6. Fault tests (flatline zero-fill & constant DC rails)
+    # 7. Sensor fault tests
     fault_waveforms = {
         "flatline_zero": np.zeros((1, 2048), dtype=np.int16),
         "dc_pos_1000": np.full((1, 2048), 1000, dtype=np.int16),
@@ -248,148 +241,142 @@ def evaluate_modality(
     }
     fault_results = {}
     for fname, fwav in fault_waveforms.items():
-        fp, fl = infer_raw_waveforms(fwav, tile_bytes, hamming, twiddle, workers=1)
-        fmargin = float(top1_top2_margin(fl, active_classes)[0])
-        spec = stft_transform.spectrogram(fwav[0], hamming, twiddle)
+        fspec = stft_transform.spectrogram_batch(fwav, hamming, twiddle)
+        fres = cnn_forward_batch(fspec, params, raw_samples=fwav)
+        fmav, frail, fac = _hw_stats_batch(fwav, fspec)
+        in_env = bool(_in_hw_ood_envelope(params, fres["top1_top2_margin"], fmav, frail, fac)[0])
+        p_cls = int(fres["class"][0])
         fault_results[fname] = {
-            "predicted_class": int(fp[0]),
-            "predicted_label": class_names[int(fp[0])] if class_names else str(int(fp[0])),
-            "logits": [int(v) for v in fl[0]],
-            "top1_top2_margin": fmargin,
-            "spec_max": int(spec.max()),
-            "spec_ac_mean": float(spec[:, 1:].mean()),
+            "predicted_class": p_cls,
+            "predicted_label": class_names[p_cls] if class_names else str(p_cls),
+            "logits": [int(v) for v in fres["logits"][0]],
+            "top1_top2_margin": int(fres["top1_top2_margin"][0]),
+            "raw_mav_counts": int(fmav[0]),
+            "adc_rail_count": int(frail[0]),
+            "spec_ac_mean_q4": int(fac[0]),
+            "rejected_by_hw_ood_guard": not in_env,
         }
 
-    # 7. OOD / unknown-input rejection via INT8 top1-top2 logit margin
-    #    Calibrate thresholds strictly on validation set (never on test!).
-    _, val_logits = infer_specs(val_specs, params)
-    val_margins = top1_top2_margin(val_logits, active_classes)
-    val_noise_x = _clip_adc(rng.normal(0.0, 500.0, size=(200, 2048)))
-    _, val_noise_logits = infer_raw_waveforms(val_noise_x, tile_bytes, hamming, twiddle, workers)
-    val_noise_margins = top1_top2_margin(val_noise_logits, active_classes)
-    youden_thr, thr_90 = calibrate_margin_threshold(val_margins, val_noise_margins)
+    # 8. Hardware 4D OOD Envelope Guard + Multi-Cue Distance AUROC
+    val_res = cnn_forward_batch(val_specs, params, raw_samples=val_x)
+    val_margins = val_res["top1_top2_margin"].astype(np.float64)
+    val_mav, val_rail, val_ac = _hw_stats_batch(val_x, val_specs)
 
-    # Evaluate OOD on test: Gaussian noise + cross-modality real signals
-    test_noise_x = _clip_adc(rng.normal(0.0, 500.0, size=(200, 2048)))
-    _, test_noise_logits = infer_raw_waveforms(test_noise_x, tile_bytes, hamming, twiddle, workers)
-    test_noise_margins = top1_top2_margin(test_noise_logits, active_classes)
+    test_mav, test_rail, test_ac = _hw_stats_batch(test_x, test_specs)
 
-    cross_specs_list = []
+    # Gaussian white noise OOD
+    noise_x = _clip_adc(rng.normal(0.0, 500.0, size=(300, 2048)))
+    noise_specs = stft_transform.spectrogram_batch(noise_x, hamming, twiddle)
+    noise_res = cnn_forward_batch(noise_specs, params, raw_samples=noise_x)
+    noise_margins = noise_res["top1_top2_margin"].astype(np.float64)
+    noise_mav, noise_rail, noise_ac = _hw_stats_batch(noise_x, noise_specs)
+
+    # Cross-modality real physiological signals OOD
+    cross_x_list, cross_sp_list = [], []
     cross_sources = {}
     for other_mod in MODALITIES:
         if other_mod == modality:
             continue
-        other_sp = np.load(data_dir / f"{other_mod}_test_spec.npy")
-        take = min(len(other_sp), 200)
-        cross_specs_list.append(other_sp[:take])
+        ox = np.load(data_dir / f"{other_mod}_test_x.npy")
+        osp = np.load(data_dir / f"{other_mod}_test_spec.npy")
+        take = min(len(ox), 300)
+        cross_x_list.append(ox[:take])
+        cross_sp_list.append(osp[:take])
         cross_sources[other_mod] = int(take)
-    cross_specs = np.concatenate(cross_specs_list, axis=0)
-    _, cross_logits = infer_specs(cross_specs, params)
-    cross_margins = top1_top2_margin(cross_logits, active_classes)
+    cross_x = np.concatenate(cross_x_list, axis=0)
+    cross_specs = np.concatenate(cross_sp_list, axis=0)
+    cross_res = cnn_forward_batch(cross_specs, params, raw_samples=cross_x)
+    cross_margins = cross_res["top1_top2_margin"].astype(np.float64)
+    cross_mav, cross_rail, cross_ac = _hw_stats_batch(cross_x, cross_specs)
 
-    def _ood_summary(thr: float) -> dict[str, object]:
-        id_accept_mask = clean_margins >= thr
-        id_accept_rate = float(np.mean(id_accept_mask))
-        selective_acc = (
-            float(np.mean(clean_preds[id_accept_mask] == test_y[id_accept_mask]))
-            if np.any(id_accept_mask)
-            else 0.0
+    # Validation-median normalized distance score for threshold-free AUROC
+    m_med, m_iqr = float(np.median(val_margins)), max(float(np.percentile(val_margins, 75) - np.percentile(val_margins, 25)), 1.0)
+    ac_med, ac_iqr = float(np.median(val_ac)), max(float(np.percentile(val_ac, 75) - np.percentile(val_ac, 25)), 4.0)
+    mv_med, mv_iqr = float(np.median(val_mav)), max(float(np.percentile(val_mav, 75) - np.percentile(val_mav, 25)), 4.0)
+
+    def _hw_score(mg: np.ndarray, mv: np.ndarray, ac: np.ndarray, rl: np.ndarray) -> np.ndarray:
+        return -(
+            np.abs(mg - m_med) / m_iqr
+            + np.abs(ac - ac_med) / ac_iqr
+            + 0.75 * np.abs(mv - mv_med) / mv_iqr
+            + 0.05 * np.maximum(0.0, rl - params.ood_envelope.max_rail_cnt)
         )
-        return {
-            "margin_threshold": thr,
-            "id_accept_rate": id_accept_rate,
-            "id_selective_accuracy": selective_acc,
-            "gaussian_noise_far": float(np.mean(test_noise_margins >= thr)),
-            "cross_modality_far": float(np.mean(cross_margins >= thr)),
-            "flatline_rejected": bool(fault_results["flatline_zero"]["top1_top2_margin"] < thr),
-        }
 
-    # Two-sided INT8 margin + spectrogram AC-energy gate calibrated strictly on validation set
-    # Addresses ReLU OOD overconfidence (broadband noise/cross-modality) AND bias-driven flatline/DC faults.
-    val_ac = val_specs[:, :, 1:].mean(axis=(1, 2)).astype(np.float64)
-    test_ac = test_specs[:, :, 1:].mean(axis=(1, 2)).astype(np.float64)
-    cross_ac = cross_specs[:, :, 1:].mean(axis=(1, 2)).astype(np.float64)
-    test_noise_specs = np.stack(
-        [stft_transform.spectrogram(row, hamming, twiddle) for row in test_noise_x], axis=0
-    )
-    noise_ac = test_noise_specs[:, :, 1:].mean(axis=(1, 2)).astype(np.float64)
+    id_sc = _hw_score(clean_margins, test_mav, test_ac, test_rail)
+    noise_sc = _hw_score(noise_margins, noise_mav, noise_ac, noise_rail)
+    cross_sc = _hw_score(cross_margins, cross_mav, cross_ac, cross_rail)
 
-    m_lo, m_hi = float(np.percentile(val_margins, 2.5)), float(np.percentile(val_margins, 97.5))
-    ac_lo, ac_hi = float(np.percentile(val_ac, 2.0)), float(np.percentile(val_ac, 98.0))
+    id_env = _in_hw_ood_envelope(params, clean_margins, test_mav, test_rail, test_ac)
+    noise_env = _in_hw_ood_envelope(params, noise_margins, noise_mav, noise_rail, noise_ac)
+    cross_env = _in_hw_ood_envelope(params, cross_margins, cross_mav, cross_rail, cross_ac)
 
-    def _in_envelope(margins: np.ndarray, ac_vals: np.ndarray) -> np.ndarray:
-        return (margins >= m_lo) & (margins <= m_hi) & (ac_vals >= ac_lo) & (ac_vals <= ac_hi)
-
-    # Distance-from-val-median score for two-sided AUROC (higher = more ID-like)
-    m_med = float(np.median(val_margins))
-    m_iqr = max(float(np.percentile(val_margins, 75.0) - np.percentile(val_margins, 25.0)), 1.0)
-    ac_med = float(np.median(val_ac))
-    ac_iqr = max(float(np.percentile(val_ac, 75.0) - np.percentile(val_ac, 25.0)), 0.5)
-
-    def _two_sided_score(margins: np.ndarray, ac_vals: np.ndarray) -> np.ndarray:
-        return -(np.abs(margins - m_med) / m_iqr + np.abs(ac_vals - ac_med) / ac_iqr)
-
-    id_ts = _two_sided_score(clean_margins, test_ac)
-    noise_ts = _two_sided_score(test_noise_margins, noise_ac)
-    cross_ts = _two_sided_score(cross_margins, cross_ac)
-    id_env_mask = _in_envelope(clean_margins, test_ac)
-
-    two_sided_guard = {
-        "margin_band_val_p2_5_p97_5": [m_lo, m_hi],
-        "ac_energy_band_val_p2_p98": [ac_lo, ac_hi],
-        "auroc_vs_gaussian_noise": compute_auroc(id_ts, noise_ts),
-        "auroc_vs_cross_modality": compute_auroc(id_ts, cross_ts),
-        "auroc_vs_combined_ood": compute_auroc(id_ts, np.concatenate([noise_ts, cross_ts])),
-        "id_accept_rate": float(np.mean(id_env_mask)),
-        "id_selective_accuracy": (
-            float(np.mean(clean_preds[id_env_mask] == test_y[id_env_mask]))
-            if np.any(id_env_mask)
-            else 0.0
-        ),
-        "gaussian_noise_far": float(np.mean(_in_envelope(test_noise_margins, noise_ac))),
-        "cross_modality_far": float(np.mean(_in_envelope(cross_margins, cross_ac))),
+    hw_ood_guard: dict[str, object] = {
+        "tile_envelope_0x7FF0": {
+            "enabled": params.ood_envelope.enabled,
+            "margin_min": params.ood_envelope.margin_min,
+            "margin_max": params.ood_envelope.margin_max,
+            "ac_q4_min": params.ood_envelope.ac_q4_min,
+            "ac_q4_max": params.ood_envelope.ac_q4_max,
+            "mav_min": params.ood_envelope.mav_min,
+            "mav_max": params.ood_envelope.mav_max,
+            "max_rail_cnt": params.ood_envelope.max_rail_cnt,
+            "active_classes": params.ood_envelope.active_classes,
+        },
+        "auroc_vs_gaussian_noise": compute_auroc(id_sc, noise_sc),
+        "auroc_vs_cross_modality": compute_auroc(id_sc, cross_sc),
+        "auroc_vs_combined_ood": compute_auroc(id_sc, np.concatenate([noise_sc, cross_sc])),
+        "id_accept_rate": float(np.mean(id_env)),
+        "id_selective_accuracy": float(np.mean(clean_preds[id_env] == test_y[id_env])) if np.any(id_env) else 0.0,
+        "gaussian_noise_far": float(np.mean(noise_env)),
+        "cross_modality_far": float(np.mean(cross_env)),
         "all_flatline_and_dc_faults_rejected": bool(
-            all(
-                not bool(
-                    _in_envelope(
-                        np.array([fault_results[k]["top1_top2_margin"]]),
-                        np.array([fault_results[k]["spec_ac_mean"]]),
-                    )[0]
-                )
-                for k in fault_results
-            )
+            all(fault_results[k]["rejected_by_hw_ood_guard"] for k in fault_results)
         ),
     }
 
+    # Real CinC 2017 noisy ('~') clinical OOD evaluation on ECG
+    cinc_path = data_dir / "cinc17_real_noisy_ood.npy"
+    if modality == "ecg" and cinc_path.exists():
+        cinc_x = np.load(cinc_path)
+        cinc_specs = stft_transform.spectrogram_batch(cinc_x, hamming, twiddle)
+        cinc_res = cnn_forward_batch(cinc_specs, params, raw_samples=cinc_x)
+        cinc_margins = cinc_res["top1_top2_margin"].astype(np.float64)
+        cinc_mav, cinc_rail, cinc_ac = _hw_stats_batch(cinc_x, cinc_specs)
+        cinc_sc = _hw_score(cinc_margins, cinc_mav, cinc_ac, cinc_rail)
+        cinc_env = _in_hw_ood_envelope(params, cinc_margins, cinc_mav, cinc_rail, cinc_ac)
+        hw_ood_guard["real_cinc2017_noisy_ood"] = {
+            "n_recordings": int(len(cinc_x)),
+            "auroc_id_vs_cinc17_noisy": compute_auroc(id_sc, cinc_sc),
+            "abstention_rejection_rate": float(1.0 - np.mean(cinc_env)),
+            "false_accept_rate": float(np.mean(cinc_env)),
+            "mean_margin": float(cinc_margins.mean()),
+            "mean_raw_mav_counts": float(cinc_mav.mean()),
+            "mean_spec_ac_mean_q4": float(cinc_ac.mean()),
+        }
+
     ood_results = {
-        "score_definition": "INT8 top1 - top2 logit margin over active classes",
+        "score_definition": "Hardware 4D OOD guard (INT8 top1-top2 margin + SPEC_AC_MEAN_Q4 + RAW_MAV_COUNTS + ADC_RAIL_COUNT)",
         "id_test_margin_mean": float(clean_margins.mean()),
-        "id_test_margin_median": float(np.median(clean_margins)),
-        "gaussian_noise_margin_mean": float(test_noise_margins.mean()),
+        "gaussian_noise_margin_mean": float(noise_margins.mean()),
         "cross_modality_margin_mean": float(cross_margins.mean()),
         "cross_modality_sources": cross_sources,
-        "auroc_vs_gaussian_noise": compute_auroc(clean_margins, test_noise_margins),
-        "auroc_vs_cross_modality": compute_auroc(clean_margins, cross_margins),
-        "auroc_vs_combined_ood": compute_auroc(
-            clean_margins, np.concatenate([test_noise_margins, cross_margins])
-        ),
-        "operating_point_val_youden": _ood_summary(youden_thr),
-        "operating_point_val_90pct_id": _ood_summary(thr_90),
-        "two_sided_margin_and_ac_energy_guard": two_sided_guard,
+        "raw_margin_only_auroc_vs_noise": compute_auroc(clean_margins, noise_margins),
+        "raw_margin_only_auroc_vs_cross_modality": compute_auroc(clean_margins, cross_margins),
+        "hardware_4d_envelope_guard": hw_ood_guard,
+        # Preserve legacy key alias for downstream schema readers
+        "two_sided_margin_and_ac_energy_guard": hw_ood_guard,
     }
 
     print(
-        f"  [{modality.upper()}:OOD] raw_margin AUROC(noise)={ood_results['auroc_vs_gaussian_noise']:.4f} "
-        f"AUROC(cross)={ood_results['auroc_vs_cross_modality']:.4f} | "
-        f"two_sided+AC AUROC(noise)={two_sided_guard['auroc_vs_gaussian_noise']:.4f} "
-        f"AUROC(cross)={two_sided_guard['auroc_vs_cross_modality']:.4f} "
-        f"FAR(noise)={two_sided_guard['gaussian_noise_far']:.3f} "
-        f"FAR(cross)={two_sided_guard['cross_modality_far']:.3f} "
-        f"faults_rejected={two_sided_guard['all_flatline_and_dc_faults_rejected']}",
+        f"  [{modality.upper()}:HW-OOD] AUROC(noise)={hw_ood_guard['auroc_vs_gaussian_noise']:.4f} "
+        f"AUROC(cross)={hw_ood_guard['auroc_vs_cross_modality']:.4f} "
+        f"ID_accept={hw_ood_guard['id_accept_rate']:.3f} sel_acc={hw_ood_guard['id_selective_accuracy']:.4f} "
+        f"FAR(noise)={hw_ood_guard['gaussian_noise_far']:.3f} "
+        f"faults_rejected={hw_ood_guard['all_flatline_and_dc_faults_rejected']}",
         flush=True,
     )
 
-    return {
+    out_dict: dict[str, object] = {
         "active_classes": active_classes,
         "n_test_samples": int(len(test_y)),
         "clean_baseline": {
@@ -407,6 +394,9 @@ def evaluate_modality(
         "fault_tests": fault_results,
         "ood_abstention": ood_results,
     }
+    if nstdb_results:
+        out_dict["real_mitbih_nstdb_sweep"] = nstdb_results
+    return out_dict
 
 
 def parse_args() -> argparse.Namespace:
@@ -416,7 +406,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--weights-dir", type=Path, default=SOFTWARE / "weights")
     parser.add_argument("--out", type=Path, default=SOFTWARE / "reports" / "robustness_report.json")
     parser.add_argument("--modalities", nargs="+", choices=["all", *MODALITIES], default=["all"])
-    parser.add_argument("--workers", type=int, default=max(1, min((os.cpu_count() or 4) - 1, 8)))
     parser.add_argument("--seed", type=int, default=20261226)
     return parser.parse_args()
 
@@ -428,6 +417,7 @@ def main() -> int:
     modalities = list(MODALITIES) if "all" in args.modalities else args.modalities
 
     report: dict[str, object] = {
+        "model_architecture": "BioTF-MinGRU",
         "dataset": args.dataset,
         "data_dir": str(data_dir.relative_to(ROOT) if data_dir.is_relative_to(ROOT) else data_dir),
         "seed": args.seed,
@@ -442,7 +432,6 @@ def main() -> int:
             args.weights_dir,
             hamming,
             twiddle,
-            args.workers,
             args.seed + idx * 101,
         )
 

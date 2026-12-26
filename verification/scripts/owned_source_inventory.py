@@ -26,7 +26,7 @@ def inventory(root, top="healthcare_soc_top"):
         raw = path.read_text(errors="replace")
         code = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m[0].count("\n"), raw, flags=re.S)
         encrypted = "pragma protect" in raw or "`protect" in raw
-        vendor_ip = encrypted or rel_path in VENDOR_IP_PATHS
+        vendor_ip = encrypted or rel_path in VENDOR_IP_PATHS or rel_path.startswith("rtl/ip/")
         for match in re.finditer(r"\bmodule\s+(\w+)\b(.*?)(?:\bendmodule\b|\Z)", code, re.S):
             name, body = match.groups()
             if name in modules:

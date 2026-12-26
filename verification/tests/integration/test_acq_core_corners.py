@@ -35,7 +35,7 @@ async def incomplete_occupancies_while_other_channels_run(d):
         assert int(d.queues[0].q.occupancy.value)==n
         await step(d,ddr_calib_ok=1)
         order=([0] if n==2049 else [])+[1,2,1,2]
-        await Timer(55000*len(order)*20,unit='ns')
+        await Timer(350000*len(order)*20,unit='ns')
         assert [x[0] for x in results]==order and reserved==order
         for ch in (1,2):
             assert seen[ch]==[expected_word(i,ch) for i in range(4096)]
@@ -46,7 +46,7 @@ async def incomplete_occupancies_while_other_channels_run(d):
             assert seen[0]==[expected_word(i,0) for i in range(2048)]
             assert int(d.queues[0].q.occupancy.value)==1
             for i in range(2049,4096):await step(d,sample_valid=1,samples=packed(i))
-            await step(d,sample_valid=0);await Timer(55000*20,unit='ns')
+            await step(d,sample_valid=0);await Timer(350000*20,unit='ns')
             assert seen[0]==[expected_word(i,0) for i in range(4096)]
             assert results[-1]==(0,1) and int(d.queues[0].q.occupancy.value)==0
         assert not int(d.weight_prefetch_error.value) and not int(d.cnn_timeout_error.value)
@@ -62,7 +62,7 @@ async def reset_pending_held_and_last_sample(d):
         await step(d,rst_n=0,ddr_calib_ok=0,sample_valid=0)
         await step(d,rst_n=1)
         await fill(100)
-        for _ in range(10000):
+        for _ in range(60000):
             q=d.queues[0].q
             if cut=='pending' and int(q.pop_request.value) and not int(q.valid.value):break
             if cut=='held' and int(q.valid.value) and not int(d.weights_ready.value):break
@@ -81,7 +81,7 @@ async def reset_pending_held_and_last_sample(d):
                 if int(d.sample_fire_seen.value):seen.append(int(d.sample_seen.value))
                 if int(d.result_valid.value):tags.append((int(d.result_frame_id.value),int(d.result_epoch.value)))
         task=cocotb.start_soon(monitor())
-        await fill(1000);await Timer(55000*20,unit='ns')
+        await fill(1000);await Timer(350000*20,unit='ns')
         assert seen==list(range(1000,3048)) and tags==[(0,0)]
         assert not int(d.weight_prefetch_error.value) and not int(d.cnn_timeout_error.value)
         task.cancel()

@@ -6,7 +6,7 @@ between an already latched display snapshot and the real OSD module input.
 import cocotb
 from cocotb.triggers import Timer
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, FallingEdge
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
 
 
 async def deposit_checked(register, receiver, value):
@@ -153,6 +153,16 @@ async def periodic_publication_preserves_complete_sample_and_cadence(dut):
             assert int(dut.display_published.value)==published
             assert int(dut.display_sequence.value)==sequence
     assert publications==16
-    # Real boot/calibration transitions change health/readiness during the run.
+    # Wait for the real 112 KB BMEDWGT1 v4 boot to complete, then capture the
+    # next periodic publication so the genuine BOOTING -> WARMUP transition is observed.
+    if not int(dut.boot_run_enable.value):
+        await First(RisingEdge(dut.boot_run_enable), RisingEdge(dut.weight_load_error), Timer(15, unit="ms"))
+    assert int(dut.boot_run_enable.value) == 1
+    for _ in range(1030):
+        await RisingEdge(dut.clk)
+        await Timer(1, unit="ns")
+        if int(dut.display_update.value) == 1:
+            observed_payloads.add(int(dut.display_published.value))
+            break
     assert len(observed_payloads)>=2
     dut._log.info("16 coherent periodic snapshots, exact1024edge cadence, actual boot transition PASS")

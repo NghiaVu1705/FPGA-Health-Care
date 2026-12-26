@@ -55,6 +55,11 @@ class SocInferenceObs(uvm_sequence_item):
         self.logits: list[int] = [0] * 6
         self.cycle_count: int = 0
         self.model_crc32: int = 0
+        self.raw_mav_counts: int = 0
+        self.spec_ac_mean_q4: int = 0
+        self.adc_rail_count: int = 0
+        self.top1_top2_margin: int = 0
+        self.has_ood_stats: bool = False
         self.final_class: int = 0
         self.confidence: int = 0
         self.timestamp_ns: int = 0
@@ -217,6 +222,12 @@ class SocMonitor(uvm_monitor):
             obs.logits = unpack_logits48(_sig_int(self.dut.cnn_logits_out, 0))
             obs.cycle_count = _sig_int(self.dut.cnn_cycle_count_out, 0)
             obs.model_crc32 = _sig_int(self.dut.result_model_id, 0) & 0xFFFFFFFF
+            if hasattr(self.dut, "last_raw_mav_r") and hasattr(self.dut, "last_spec_ac_q4_r"):
+                obs.raw_mav_counts = _sig_int(self.dut.last_raw_mav_r, 0)
+                obs.spec_ac_mean_q4 = _sig_int(self.dut.last_spec_ac_q4_r, 0)
+                obs.adc_rail_count = _sig_int(self.dut.last_rail_cnt_r, 0)
+                obs.top1_top2_margin = _sig_int(self.dut.last_margin_r, 0)
+                obs.has_ood_stats = True
             obs.final_class = _sig_int(self.dut.final_class, 0)
             obs.confidence = _sig_int(self.dut.confidence, 0)
             obs.timestamp_ns = int(get_sim_time(unit="ns"))

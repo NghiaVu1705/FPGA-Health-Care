@@ -24,7 +24,7 @@ async def complete_tile_latched_base_and_latency(d):
     for base in (0,32,64,0x1000,0x2000,0x1ffe0):
         await reset(d);await step(d,start=1,base_addr=base)
         pending=None;cmds=[];writes=[];held=None
-        for cycle in range(5000):
+        for cycle in range(60000):
             cr=int(cycle%4!=0)
             valid=pending is not None and cycle==pending[0]
             b=await step(d,start=0,base_addr=0x8000,ddr_cmd_ready=cr,ddr_rd_data_valid=valid,ddr_rd_data_end=valid,ddr_rd_data=word(pending[1]) if valid else 0)
@@ -38,9 +38,9 @@ async def complete_tile_latched_base_and_latency(d):
             assert not b['error']
             if b['done']:break
         else:assert False,'no completion'
-        assert cmds==[base+32*i for i in range(64)]
-        assert writes==[(i,byte(base+i)) for i in range(2048)]
-        cover(f'completion.ddr_prefetch.base.{base}', bytes_compared=2048)
+        assert cmds==[base+32*i for i in range(1024)]
+        assert writes==[(i,byte(base+i)) for i in range(32768)]
+        cover(f'completion.ddr_prefetch.base.{base}', bytes_compared=32768)
 
 @cocotb.test()
 async def framing_timeout_late_response_quarantine(d):

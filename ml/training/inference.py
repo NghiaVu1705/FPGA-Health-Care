@@ -1,4 +1,4 @@
-"""Evaluate exported TinyCNN integer weights without requiring PyTorch."""
+"""Evaluate exported BioTF-MinGRU integer weights without requiring PyTorch."""
 
 from __future__ import annotations
 
@@ -11,9 +11,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 SOFTWARE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SOFTWARE))
+if str(SOFTWARE) not in sys.path:
+    sys.path.insert(0, str(SOFTWARE))
 
-from common.cnn_reference import cnn_forward  # noqa: E402
+from common.cnn_reference import cnn_forward, cnn_forward_batch  # noqa: E402
 from common.dataset_utils import (  # noqa: E402
     MODALITIES,
     NUM_CLASSES,
@@ -43,11 +44,9 @@ def ensure_spectrogram_cache_notorch(data_dir: Path, modality: str, split: str) 
         if meta.get("stft_fingerprint") == expected_fp and meta.get("source_sha256") == source_sha:
             return spec_path
 
-    raw = np.load(x_path, mmap_mode="r")
+    raw = np.load(x_path)
     hamming, twiddle = stft_transform.load_roms()
-    specs = np.empty((len(raw), stft_transform.HOPS, stft_transform.BINS), dtype=np.uint8)
-    for idx in range(len(raw)):
-        specs[idx] = stft_transform.spectrogram(raw[idx], hamming, twiddle)
+    specs = stft_transform.spectrogram_batch(raw, hamming, twiddle)
     np.save(spec_path, specs)
     meta_path.write_text(
         json.dumps(
@@ -79,48 +78,80 @@ def evaluate_modality(args: argparse.Namespace, modality: str) -> dict[str, obje
     params = decode_weight_image(read_hex_image(weight_path), n_classes=NUM_CLASSES)
 
     spec_path = ensure_spectrogram_cache_notorch(data_dir, modality, args.split)
-    specs = np.load(spec_path, mmap_mode="r")
-    labels = np.load(data_dir / f"{modality}_{args.split}_y.npy")
+    raw_x = np.load(data_dir / f"{modality}_{args.split}_x.npy")
+    specs = np.load(spec_path)
+    labels = np.load(data_dir / f"{modality}_{args.split}_y.npy").astype(np.int64)
     if args.max_samples is not None:
+        raw_x = raw_x[: args.max_samples]
         specs = specs[: args.max_samples]
         labels = labels[: args.max_samples]
 
-    preds = np.empty(len(labels), dtype=np.uint8)
-    logits = np.empty((len(labels), NUM_CLASSES), dtype=np.int8)
-    print(f"[{modality.upper()}] TinyCNN bit-exact INT8 inference on {len(labels)} {args.dataset}/{args.split} samples")
-    for idx in range(len(labels)):
-        result = cnn_forward(specs[idx], params)
-        preds[idx] = int(result["class"])
-        logits[idx] = np.asarray(result["logits"], dtype=np.int8)
-        if (idx + 1) % 300 == 0 or idx + 1 == len(labels):
-            print(f"  inferred {idx + 1}/{len(labels)}")
+    print(
+        f"[{modality.upper()}] BioTF-MinGRU bit-exact INT8 inference on "
+        f"{len(labels)} {args.dataset}/{args.split} samples",
+        flush=True,
+    )
+    batch_res = cnn_forward_batch(specs, params, raw_samples=raw_x)
+    preds = batch_res["class"]
+    logits = batch_res["logits"]
+    margins = batch_res["top1_top2_margin"]
+
+    # Cross-check sample 0 against scalar cnn_forward
+    if len(labels) > 0:
+        ref0 = cnn_forward(specs[0], params, raw_samples=raw_x[0])
+        assert np.array_equal(logits[0], ref0["logits"])
+        assert int(preds[0]) == int(ref0["class"])
 
     metrics = compute_classification_metrics(
-        labels.astype(np.int64),
+        labels,
         preds.astype(np.int64),
         n_classes=NUM_CLASSES,
         active_classes=active_classes,
         class_names=class_names,
     )
-    metrics["shifts"] = {
-        "conv1": params.shift_c1,
-        "dw2": params.shift_dw2,
-        "pw2": params.shift_pw2,
-        "fc": params.shift_fc,
-    }
+    metrics["shifts"] = params.shift_dict()
+    metrics["mean_top1_top2_margin"] = float(np.mean(margins))
+    if params.ood_envelope.enabled:
+        metrics["ood_envelope"] = {
+            "margin_min": params.ood_envelope.margin_min,
+            "margin_max": params.ood_envelope.margin_max,
+            "ac_q4_min": params.ood_envelope.ac_q4_min,
+            "ac_q4_max": params.ood_envelope.ac_q4_max,
+            "mav_min": params.ood_envelope.mav_min,
+            "mav_max": params.ood_envelope.mav_max,
+            "max_rail_cnt": params.ood_envelope.max_rail_cnt,
+            "active_classes": params.ood_envelope.active_classes,
+        }
+
+    sess_path = data_dir / f"{modality}_{args.split}_session.npy"
+    if sess_path.exists():
+        sess = np.load(sess_path)[: len(labels)]
+        per_session = {}
+        for s_val in sorted(np.unique(sess).tolist()):
+            mask = sess == s_val
+            sm = compute_classification_metrics(
+                labels[mask], preds[mask], n_classes=NUM_CLASSES, active_classes=active_classes
+            )
+            per_session[f"session_{int(s_val)}"] = {
+                "n_samples": int(sm["n_samples"]),
+                "accuracy": float(sm["accuracy"]),
+                "macro_f1": float(sm["macro_f1"]),
+            }
+        metrics["per_session"] = per_session
+
     pred_path = args.report_dir / f"{modality}_{args.split}_predictions.npz"
-    np.savez_compressed(pred_path, y_true=labels, y_pred=preds, logits=logits)
+    np.savez_compressed(pred_path, y_true=labels, y_pred=preds, logits=logits, margins=margins)
     metrics["predictions"] = str(pred_path.relative_to(ROOT) if pred_path.is_relative_to(ROOT) else pred_path)
     return metrics
 
 
 def print_metrics(modality: str, metrics: dict[str, object]) -> None:
     ci = metrics["accuracy_wilson_95"]
-    print(f"\n=== {modality.upper()} INT8 Metrics ===")
+    print(f"\n=== {modality.upper()} BioTF-MinGRU INT8 Metrics ===")
     print(
         f"Accuracy: {metrics['accuracy']:.4f} (95% Wilson [{ci['low']:.4f}, {ci['high']:.4f}]) | "
         f"BalAcc: {metrics['balanced_accuracy']:.4f} | Macro F1: {metrics['macro_f1']:.4f} | "
-        f"Min Recall: {metrics['min_recall']:.4f} | Shifts: {metrics['shifts']}"
+        f"Min Recall: {metrics['min_recall']:.4f}"
     )
     print("Confusion matrix rows=true cols=pred:")
     for row in metrics["confusion_matrix"]:
@@ -156,7 +187,7 @@ def main() -> int:
     modalities = list(MODALITIES) if "all" in args.modalities else args.modalities
 
     report: dict[str, object] = {
-        "model_version": "tinycnn_v2",
+        "model_architecture": "BioTF-MinGRU",
         "dataset": args.dataset,
         "split": args.split,
         "modalities": {},

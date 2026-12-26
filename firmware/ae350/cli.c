@@ -98,7 +98,13 @@ static void cmd_status(const cli_state_t *cli, const fw_context_t *ctx)
     cli_put_u32(cli, f->logit_margin_pct);
     cli_puts(cli, "% DVAL=");
     cli_put_u32(cli, f->decision_valid);
-    cli_puts(cli, "\r\nCH[EEG,ECG,EMG]=");
+    cli_puts(cli, " ABSTAIN=");
+    cli_put_u32(cli, f->ood_abstain);
+    cli_puts(cli, "(");
+    cli_put_hex8(cli, f->source_abstain);
+    cli_puts(cli, ",cnt=");
+    cli_put_u32(cli, f->abstain_count);
+    cli_puts(cli, ")\r\nCH[EEG,ECG,EMG]=");
     cli_put_u32(cli, f->eeg_class);
     cli_puts(cli, ",");
     cli_put_u32(cli, f->ecg_class);
@@ -124,18 +130,30 @@ static void cmd_status(const cli_state_t *cli, const fw_context_t *ctx)
 static void cmd_logits(const cli_state_t *cli, const fw_context_t *ctx)
 {
     static const char *const names[3] = { "EEG", "ECG", "EMG" };
+    static const uint8_t src_bits[3]  = { SRC_BIT_EEG, SRC_BIT_ECG, SRC_BIT_EMG };
     uint32_t ch, k;
 
     for (ch = 0u; ch < 3u; ch++) {
+        uint8_t cls_cur = (ch == 0u) ? ctx->fusion.eeg_class :
+                          (ch == 1u) ? ctx->fusion.ecg_class : ctx->fusion.emg_class;
+        uint8_t is_abst = ((ctx->fusion.source_abstain & src_bits[ch]) != 0u) ? 1u : 0u;
         cli_puts(cli, names[ch]);
-        cli_puts(cli, ":");
+        cli_puts(cli, "[");
+        cli_puts(cli, fusion_class_label((uint8_t)ch, (is_abst != 0u) ? CLS_DISPLAY_ABSTAIN : cls_cur));
+        cli_puts(cli, "]:");
         for (k = 0u; k < 6u; k++) {
             cli_puts(cli, " ");
             cli_put_i32(cli, (int32_t)ctx->fusion.logits[ch][k]);
         }
         cli_puts(cli, " (margin=");
         cli_put_u32(cli, ctx->fusion.ch_margin_pct[ch]);
-        cli_puts(cli, "%)\r\n");
+        cli_puts(cli, "% mav=");
+        cli_put_u32(cli, ctx->fusion.ch_raw_mav[ch]);
+        cli_puts(cli, " ac_q4=");
+        cli_put_u32(cli, ctx->fusion.ch_spec_ac_q4[ch]);
+        cli_puts(cli, " rail=");
+        cli_put_u32(cli, ctx->fusion.ch_rail_cnt[ch]);
+        cli_puts(cli, ")\r\n");
     }
 }
 

@@ -1,7 +1,7 @@
 # =============================================================================
 # build_gowin.tcl — Automated Synthesis + PnR + Bitstream Flow for healthcare_soc_top
 #                   (Tang Mega 138K Pro Dock: GW5AST-LV138FPG676AC1/I0 Device B,
-#                    Hardened RiscV_AE350_SOC + BSRAM STFT + TinyCNN + DDR3 + DVI)
+#                    Hardened RiscV_AE350_SOC + BSRAM STFT + BioTF-MinGRU + DDR3 + DVI)
 # =============================================================================
 # Usage:
 #   GOWIN_BUILD_ROOT=/abs/fresh/dir GOWIN_RUN_STAGE=all ./fpga/scripts/build_gowin.sh

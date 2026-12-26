@@ -196,11 +196,15 @@ threshold_proc u_thr_osd (
 // Màu thẻ sinh tồn 3 mức (Normal=tối, Abnormal=hổ phách, Critical=đỏ)
 wire [4:0] spo2_card_idx = (REQUIRE_METADATA && !source_valid[1]) ? IDX_GRAY : (spo2_cls==2'd2) ? IDX_CRITICAL : (spo2_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
 wire [4:0] temp_card_idx = (REQUIRE_METADATA && !source_valid[0]) ? IDX_GRAY : (temp_cls==2'd2) ? IDX_CRITICAL : (temp_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
-// Màu CHỮ nhãn lớp EEG/ECG/EMG theo mức nghiêm trọng (mirror map lõi, spec §3.2):
-//   EEG crit=class2, ECG crit=class4, EMG crit=class3; class0 = Normal; còn lại = Abnormal.
-wire [4:0] eeg_cls_idx = (eeg_class==3'd0) ? IDX_NORMAL : (eeg_class==3'd2) ? IDX_CRITICAL : IDX_ABNORMAL;
-wire [4:0] ecg_cls_idx = (ecg_class==3'd0) ? IDX_NORMAL : (ecg_class==3'd4) ? IDX_CRITICAL : IDX_ABNORMAL;
-wire [4:0] emg_cls_idx = (emg_class==3'd0) ? IDX_NORMAL : (emg_class==3'd3) ? IDX_CRITICAL : IDX_ABNORMAL;
+// Honest PhysioNet clinical & physiological label color coding:
+//   - EEG (HMC Sleep 0..4): physiological sleep stages -> Normal (green); 7 (ABSTAIN) -> Abnormal (amber).
+//   - ECG (PTB-XL): 0:NORM -> Normal (green); 1:MI -> Critical (red); 2..4 (STTC/CD/HYP) & 7 (ABSTAIN) -> Abnormal (amber).
+//   - EMG (GRABMyo): 0:REST -> Normal (green); 1..5 motor gestures -> Active (cyan); 7 (ABSTAIN) -> Abnormal (amber).
+wire [4:0] eeg_cls_idx = (eeg_class==3'd7) ? IDX_ABNORMAL : (eeg_class<=3'd4) ? IDX_NORMAL : IDX_GRAY;
+wire [4:0] ecg_cls_idx = (ecg_class==3'd0) ? IDX_NORMAL   : (ecg_class==3'd1) ? IDX_CRITICAL :
+                         ((ecg_class<=3'd4) || (ecg_class==3'd7)) ? IDX_ABNORMAL : IDX_GRAY;
+wire [4:0] emg_cls_idx = (emg_class==3'd7) ? IDX_ABNORMAL : (emg_class==3'd0) ? IDX_NORMAL :
+                         (emg_class<=3'd5) ? IDX_ACTIVE   : IDX_GRAY;
 
 wire [8:0]  char_col   = hcount[11:3];   // 1x: 1280/8 = 160 cột (thẻ)
 wire [11:0] char_x     = {char_col, 3'b000};
@@ -331,6 +335,7 @@ function [7:0] health_char;
             4'd5: tail8 = "STALE   ";
             4'd6: tail8 = "ERROR   ";
             4'd7: tail8 = "DEMO    ";
+            4'd8: tail8 = "ABSTAIN ";
             default: tail8 = "UNAVAIL ";
         endcase
         case (idx)
@@ -478,31 +483,36 @@ function [7:0] temp_value_char;
     end
 endfunction
 
-// ── Nhãn lớp chẩn đoán per-channel (tên viết tắt 8 ký tự) ─────────────────────
-// Tên theo software/datasets/generate_data.py::CLASS_NAMES (viết tắt cho vừa màn hình).
-function [63:0] class_name8;   // 8 ký tự đóng gói, byte cao = ký tự đầu
+// ── Per-channel honest PhysioNet clinical & physiological 8-char labels ───────
+//   ch=0 EEG (HMC Sleep Staging): WAKE, STAGE N1, STAGE N2, STAGE N3, REM, RESERVED (+7:ABSTAIN)
+//   ch=1 ECG (PTB-XL):            NORM, MI, STTC, CD, HYP, RESERVED (+7:ABSTAIN)
+//   ch=2 EMG (GRABMyo):           REST, WRST EXT, WRST FLX, SUPINAT, HND OPEN, HND CLOS (+7:ABSTAIN)
+function [63:0] class_name8;   // 8 ASCII chars packed MSB-first
     input [1:0] ch;            // 0=EEG, 1=ECG, 2=EMG
     input [2:0] cls;
     begin
         case ({ch, cls})
-            {2'd0,3'd0}: class_name8 = "NORMAL  ";
-            {2'd0,3'd1}: class_name8 = "ABSENCE ";
-            {2'd0,3'd2}: class_name8 = "SEIZURE ";
-            {2'd0,3'd3}: class_name8 = "ALZHEIM ";
-            {2'd0,3'd4}: class_name8 = "DEPRESS ";
-            {2'd0,3'd5}: class_name8 = "INSOMNIA";
-            {2'd1,3'd0}: class_name8 = "NSR     ";
-            {2'd1,3'd1}: class_name8 = "AFIB    ";
-            {2'd1,3'd2}: class_name8 = "VPC     ";
-            {2'd1,3'd3}: class_name8 = "LBBB    ";
-            {2'd1,3'd4}: class_name8 = "ISCHEMIA";
-            {2'd1,3'd5}: class_name8 = "AFLUTTER";
-            {2'd2,3'd0}: class_name8 = "NORMAL  ";
-            {2'd2,3'd1}: class_name8 = "MYASTHEN";
-            {2'd2,3'd2}: class_name8 = "DYSTROPH";
-            {2'd2,3'd3}: class_name8 = "ALS     ";
-            {2'd2,3'd4}: class_name8 = "POLYMYOS";
-            {2'd2,3'd5}: class_name8 = "NEUROPAT";
+            {2'd0,3'd0}: class_name8 = "WAKE    ";
+            {2'd0,3'd1}: class_name8 = "STAGE N1";
+            {2'd0,3'd2}: class_name8 = "STAGE N2";
+            {2'd0,3'd3}: class_name8 = "STAGE N3";
+            {2'd0,3'd4}: class_name8 = "REM     ";
+            {2'd0,3'd5}: class_name8 = "RESERVED";
+            {2'd0,3'd7}: class_name8 = "ABSTAIN ";
+            {2'd1,3'd0}: class_name8 = "NORM    ";
+            {2'd1,3'd1}: class_name8 = "MI      ";
+            {2'd1,3'd2}: class_name8 = "STTC    ";
+            {2'd1,3'd3}: class_name8 = "CD      ";
+            {2'd1,3'd4}: class_name8 = "HYP     ";
+            {2'd1,3'd5}: class_name8 = "RESERVED";
+            {2'd1,3'd7}: class_name8 = "ABSTAIN ";
+            {2'd2,3'd0}: class_name8 = "REST    ";
+            {2'd2,3'd1}: class_name8 = "WRST EXT";
+            {2'd2,3'd2}: class_name8 = "WRST FLX";
+            {2'd2,3'd3}: class_name8 = "SUPINAT ";
+            {2'd2,3'd4}: class_name8 = "HND OPEN";
+            {2'd2,3'd5}: class_name8 = "HND CLOS";
+            {2'd2,3'd7}: class_name8 = "ABSTAIN ";
             default:     class_name8 = "UNAVAIL ";
         endcase
     end

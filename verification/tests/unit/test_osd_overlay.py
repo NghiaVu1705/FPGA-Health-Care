@@ -164,28 +164,31 @@ async def test_osd_cards_labels(dut):
         assert await rgb_at(dut, 516, 688) != COLOR["BLACK"], f"EMG label cls={emg_cls}"
     cover("display.osd_emg_labels")
 
-    # Verify per-channel class color: EEG crit=class2, ECG crit=class4, EMG crit=class3
-    # Crit colors should be IDX_CRITICAL (red)
-    # - EEG class=2 (SEIZURE) -> eeg_cls_idx = IDX_CRITICAL
-    dut.eeg_class.value = 2
-    dut.ecg_class.value = 0
-    dut.emg_class.value = 0
-    # Sample background in label zone, non-text row — bg is always IDX_DARK
-    # The text FG (foreground) color depends on eeg_cls_idx
-    # Sample a pixel that should be text — at char position
-    assert await rgb_at(dut, 4, 688) != COLOR["BLACK"], "EEG crit class color"
+    # Verify honest PhysioNet per-channel label colors (plus ABSTAIN=7):
+    # - EEG (HMC Sleep 0..4): Normal green; 7 (ABSTAIN) -> amber
+    for eeg_cls, exp_idx in ((0, IDX["NORMAL"]), (2, IDX["NORMAL"]), (4, IDX["NORMAL"]), (7, IDX["ABNORMAL"])):
+        dut.eeg_class.value = eeg_cls
+        dut.ecg_class.value = 0
+        dut.emg_class.value = 0
+        assert await rgb_at(dut, 4, 688) != COLOR["BLACK"], f"EEG label cls={eeg_cls}"
+        assert int(dut.eeg_cls_idx.value) == exp_idx, f"EEG cls={eeg_cls} color idx mismatch"
     cover("display.osd_per_channel_critical")
 
-    # ECG class=4 (ISCHEMIA) -> ecg_cls_idx = IDX_CRITICAL
-    dut.eeg_class.value = 0
-    dut.ecg_class.value = 4
-    assert await rgb_at(dut, 260, 688) != COLOR["BLACK"], "ECG crit class color"
+    # - ECG (PTB-XL): 0:NORM -> green, 1:MI -> red (CRITICAL), 2..4 & 7:ABSTAIN -> amber
+    for ecg_cls, exp_idx in ((0, IDX["NORMAL"]), (1, IDX["CRITICAL"]), (2, IDX["ABNORMAL"]), (7, IDX["ABNORMAL"])):
+        dut.eeg_class.value = 0
+        dut.ecg_class.value = ecg_cls
+        dut.emg_class.value = 0
+        assert await rgb_at(dut, 260, 688) != COLOR["BLACK"], f"ECG label cls={ecg_cls}"
+        assert int(dut.ecg_cls_idx.value) == exp_idx, f"ECG cls={ecg_cls} color idx mismatch"
 
-    # EMG class=3 (ALS) -> emg_cls_idx = IDX_CRITICAL
-    dut.eeg_class.value = 0
-    dut.ecg_class.value = 0
-    dut.emg_class.value = 3
-    assert await rgb_at(dut, 516, 688) != COLOR["BLACK"], "EMG crit class color"
+    # - EMG (GRABMyo): 0:REST -> green, 1..5 gestures -> cyan (ACTIVE), 7:ABSTAIN -> amber
+    for emg_cls, exp_idx in ((0, IDX["NORMAL"]), (3, IDX["ACTIVE"]), (5, IDX["ACTIVE"]), (7, IDX["ABNORMAL"])):
+        dut.eeg_class.value = 0
+        dut.ecg_class.value = 0
+        dut.emg_class.value = emg_cls
+        assert await rgb_at(dut, 516, 688) != COLOR["BLACK"], f"EMG label cls={emg_cls}"
+        assert int(dut.emg_cls_idx.value) == exp_idx, f"EMG cls={emg_cls} color idx mismatch"
 
 
 @cocotb.test()
@@ -475,3 +478,30 @@ async def test_osd_coverage_sweep(dut):
     # Temp gap: char_col 146..159 (after severity tag, x=1168..1271)
     await rgb_at(dut, 1200, 688)  # char_col=150, Temp zone gap
     cover("display.osd_gap_spaces")
+
+
+@cocotb.test()
+async def test_osd_abstain_labels_and_health_state(dut):
+    """Exercise honest OOD ABSTAIN (class=7) labels and health_state=8 (ABSTAIN) across OSD."""
+    cocotb.start_soon(Clock(dut.pixel_clk, 10, unit="ns").start())
+    await reset(dut)
+    dut.decision_valid.value = 1
+    dut.source_valid.value = 0x1F
+    dut.ai_ready.value = 1
+    dut.ai_error.value = 0
+
+    # Health state 8 (ABSTAIN) banner sweep
+    dut.health_state.value = 8
+    for ci in range(16):
+        await rgb_at(dut, ci * 16, 620)
+    assert await rgb_at(dut, 100, 610) in (COLOR["NORMAL"], COLOR["ABNORMAL"], COLOR["GRAY"])
+
+    # Per-channel ABSTAIN (7) and UNAVAIL (6) label sweeps across EEG, ECG, EMG cards
+    for cls_val in (6, 7):
+        dut.eeg_class.value = cls_val
+        dut.ecg_class.value = cls_val
+        dut.emg_class.value = cls_val
+        for base_x in (0, 256, 512):
+            for ci in range(13):
+                await rgb_at(dut, base_x + ci * 8, 688)
+

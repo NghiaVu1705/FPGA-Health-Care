@@ -1,17 +1,18 @@
+import sys
 from pathlib import Path
 
 import cocotb
 import numpy as np
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
-try:
-    from scipy import signal as _scipy_signal
-except ImportError:
-    _scipy_signal = None
 from coverage.functional_coverage import cover
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT / "ml") not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT / "ml"))
+from preprocess.stft_transform import signal_quality_stats, spectrogram  # noqa: E402
+
 HAMMING_HEX = PROJECT_ROOT / "rtl/roms/hamming_coeff_rom.hex"
 TWIDDLE_HEX = PROJECT_ROOT / "rtl/roms/fft_twiddle_rom.hex"
 
@@ -25,6 +26,8 @@ async def _reset(dut):
     dut.sample_in.value = 0
     dut.sample_valid.value = 0
     dut.spec_ready.value = 1
+    dut.raw_rd_en.value = 0
+    dut.raw_rd_addr.value = 0
     for _ in range(8):
         await RisingEdge(dut.sys_clk)
     dut.rst_n.value = 1
@@ -50,30 +53,13 @@ async def _drive_sync_roms(dut, hamming, twiddle):
 
 
 
-def _golden_spectrogram(samples, hamming):
-    window = np.array(hamming, dtype=np.float64) / 256.0
-    if _scipy_signal is not None:
-        _, _, zxx = _scipy_signal.stft(
-            samples.astype(np.float64),
-            window=window,
-            nperseg=64,
-            noverlap=0,
-            nfft=64,
-            boundary=None,
-            padded=False,
-            return_onesided=False,
-        )
-        mag = np.abs(zxx[:32, :].T)
-    else:
-        frames = samples.astype(np.float64).reshape(32, 64) * window[np.newaxis, :]
-        mag = np.abs(np.fft.fft(frames, n=64, axis=1)[:, :32])
-    peak = np.maximum(mag.max(axis=1, keepdims=True), 1.0)
-    return np.rint((mag / peak) * 127.0).astype(np.uint8)
+def _golden_spectrogram(samples, hamming, twiddle):
+    return np.asarray(spectrogram(samples, hamming, twiddle), dtype=np.uint8)
 
 
 @cocotb.test()
 async def test_stft_top_sine_matches_scipy_model(dut):
-    """Drive a 2048-sample sine and compare the emitted 32x32 spectrum."""
+    """Drive a 2048-sample sine and compare AC-Sqrt + col0-gain spectrum, Tap-1 raw read, and OOD stats."""
 
     hamming = _read_hex(HAMMING_HEX)
     twiddle = _read_hex(TWIDDLE_HEX)
@@ -91,7 +77,8 @@ async def test_stft_top_sine_matches_scipy_model(dut):
     sine_bin = 8
     n = np.arange(2048)
     samples = np.rint(12000.0 * np.sin(2.0 * np.pi * sine_bin * n / 64.0)).astype(np.int16)
-    golden = _golden_spectrogram(samples, hamming)
+    golden = _golden_spectrogram(samples, hamming, twiddle)
+    stats = signal_quality_stats(samples, golden)
 
     for sample in samples:
         dut.sample_in.value = int(sample) & 0xFFFF
@@ -111,22 +98,27 @@ async def test_stft_top_sine_matches_scipy_model(dut):
 
     rtl = np.array(observed, dtype=np.uint8).reshape(32, 32)
     mse = float(np.mean((rtl.astype(np.float64) - golden.astype(np.float64)) ** 2))
-    rtl_peak = np.argmax(rtl, axis=1)
-    golden_peak = np.argmax(golden, axis=1)
-    peak_hit_rate = float(np.mean(np.abs(rtl_peak - golden_peak) <= 1))
+    # Dominant AC peak bin (bins 1..31, excluding col0 log2-gain)
+    rtl_peak = 1 + np.argmax(rtl[:, 1:], axis=1)
+    golden_peak = 1 + np.argmax(golden[:, 1:], axis=1)
+    peak_hit_rate = float(np.mean(rtl_peak == golden_peak))
 
-    dut._log.info("RTL row 0: %s", list(rtl[0]))
-    dut._log.info("Golden row 0: %s", list(golden[0]))
-    dut._log.info("RTL peak bin index: %d", int(np.argmax(rtl[0])))
-    dut._log.info("Golden peak bin index: %d", int(np.argmax(golden[0])))
+    assert np.array_equal(rtl, golden), f"AC-Sqrt + col0 STFT mismatch (mse={mse})"
+    assert peak_hit_rate == 1.0 and int(rtl_peak[0]) == sine_bin
+    assert int(dut.raw_mav_counts.value) == stats["raw_mav_counts"]
+    assert int(dut.spec_ac_mean_q4.value) == stats["spec_ac_mean_q4"]
+    assert int(dut.adc_rail_count.value) == stats["adc_rail_count"]
 
-    peak_values = rtl[np.arange(rtl.shape[0]), rtl_peak]
+    # Verify Tap-1 1-cycle synchronous raw sample readback port
+    await RisingEdge(dut.sys_clk)
+    for raddr in (0, 1, 63, 1024, 2047):
+        dut.raw_rd_en.value = 1
+        dut.raw_rd_addr.value = raddr
+        await RisingEdge(dut.sys_clk)
+        dut.raw_rd_en.value = 0
+        await RisingEdge(dut.sys_clk)
+        assert dut.raw_rd_data.value.to_signed() == int(samples[raddr])
 
-    # Corrected fixed-point FFT must preserve the dominant frequency for every
-    # hop and remain numerically close to the independent SciPy transform.
-    assert peak_hit_rate == 1.0
-    assert peak_values.mean() > max(4.0, float(rtl.mean() + rtl.std()))
-    assert mse < 100.0
     cover("stft.sine_bin", sine_bin=sine_bin)
     cover("stft.amplitude_sweep", amplitudes=[4000, 8000, 12000])
     cover("stft.timeout_guard")
@@ -202,6 +194,8 @@ async def test_stft_high_amplitude_dc(dut):
     assert len(observed) == 1024, f"Timed out after {len(observed)} bins"
     rtl = np.array(observed, dtype=np.uint8).reshape(32, 32)
     assert np.max(rtl) > 0
+    assert int(dut.raw_mav_counts.value) == 32767
+    assert int(dut.adc_rail_count.value) == 2048
     cover("stft.high_amplitude_dc")
 
 

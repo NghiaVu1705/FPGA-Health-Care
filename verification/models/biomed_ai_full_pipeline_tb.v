@@ -6,7 +6,7 @@
 // flash image -> weight_boot_loader -> behavioral DDR3 memory ->
 // ddr3_weight_prefetcher -> weight cache -> STFT -> CNN -> decision -> OSD.
 module biomed_ai_full_pipeline_tb #(
-    parameter integer DDR_BYTES = 131072
+    parameter integer DDR_BYTES = 262144
 )(
     input                  sys_clk,
     input                  rst_n,

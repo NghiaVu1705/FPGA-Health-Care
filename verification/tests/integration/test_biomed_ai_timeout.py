@@ -87,7 +87,7 @@ async def _drive_ddr_reads(dut, memories):
             addr = int(dut.ddr_addr.value)
             base = max((candidate for candidate in memories if candidate <= addr), default=0)
             offset = addr - base
-            payload = memories.get(base, [0] * 2048)[offset : offset + 32]
+            payload = memories.get(base, [0] * 32768)[offset : offset + 32]
             payload += [0] * (32 - len(payload))
             pending.append(payload)
         if pending:
@@ -112,9 +112,9 @@ async def test_cnn_timeout_fires_and_recovers(dut):
     hamming = _read_hex(HAMMING_HEX)
     twiddle = _read_hex(TWIDDLE_HEX)
     memories = {
-        0:    _read_hex(EEG_WEIGHTS_HEX, 2048),
-        4096: _read_hex(EEG_WEIGHTS_HEX, 2048),
-        8192: _read_hex(EEG_WEIGHTS_HEX, 2048),
+        0:       _read_hex(EEG_WEIGHTS_HEX, 32768),
+        0x10000: _read_hex(EEG_WEIGHTS_HEX, 32768),
+        0x20000: _read_hex(EEG_WEIGHTS_HEX, 32768),
     }
 
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
@@ -122,8 +122,8 @@ async def test_cnn_timeout_fires_and_recovers(dut):
     cocotb.start_soon(_drive_ddr_reads(dut, memories))
     await _reset(dut)
 
-    # Wait for the initial EEG prefetch (64 beats = ~2,177 cycles) to complete.
-    for _ in range(5000):
+    # Wait for the initial EEG prefetch (1024 beats = ~35k cycles) to complete.
+    for _ in range(60000):
         await RisingEdge(dut.sys_clk)
         if int(dut.weights_ready.value) == 1 and int(dut.active_channel.value) == 0:
             break
@@ -169,7 +169,7 @@ async def test_cnn_timeout_fires_and_recovers(dut):
 
     # This is the controlled recovery contract, not an automatic channel retry.
     await _reset(dut, frame_ready=(0, 1, 0))
-    for _ in range(5000):
+    for _ in range(60000):
         await RisingEdge(dut.sys_clk)
         assert not int(dut.cnn_timeout_error.value) and not int(dut.result_valid.value)
         if int(dut.weights_ready.value) and int(dut.active_channel.value) == 1:
