@@ -9,7 +9,7 @@ from coverage.functional_coverage import cover
 PIPE = 2
 
 # Canonical font ROM shipped with the RTL (95 glyphs x 16 rows, 1 byte/row).
-FONT_HEX = Path(__file__).resolve().parents[3] / "rtl" / "display" / "font8x16.hex"
+FONT_HEX = Path(__file__).resolve().parents[3] / "rtl" / "roms" / "font8x16.hex"
 
 
 def load_font():

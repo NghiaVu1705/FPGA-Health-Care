@@ -21,7 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 This license does not relicense third-party or vendor-generated IP contained
-under rtl/gowin_ip/.  Those files remain subject to their original notices and
+under rtl/ip/.  Those files remain subject to their original notices and
 the applicable Gowin Semiconductor tool/IP license terms.
 
 This repository is a research prototype and is not a certified medical device.

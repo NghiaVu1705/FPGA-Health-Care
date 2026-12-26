@@ -15,7 +15,7 @@ def main() -> int:
     args = parser.parse_args()
 
     total = failed = errors = skipped = 0
-    for path in sorted(args.report_dir.glob(f"*_{args.sim}_results.xml")):
+    for path in sorted(args.report_dir.rglob(f"*_{args.sim}_results.xml")):
         root = ET.parse(path).getroot()
         cases = root.findall(".//testcase")
         total += len(cases)
@@ -25,7 +25,7 @@ def main() -> int:
 
     passed = total - failed - errors - skipped
     print(total, passed, failed + errors, skipped)
-    return 0 if total > 0 and failed == 0 and errors == 0 else 1
+    return 0 if total > 0 and failed == 0 and errors == 0 and skipped == 0 else 1
 
 
 if __name__ == "__main__":

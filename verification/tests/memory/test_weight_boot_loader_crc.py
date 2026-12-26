@@ -1,141 +1,41 @@
-"""CRC32 enforce test for weight_boot_loader.
-
-Corrupts one byte in the payload (so the CRC of the bytes streamed to DDR no
-longer matches the manifest CRC32) and verifies that the loader raises
-`crc_error` and ends in the ERROR state instead of DONE.
-"""
-import json
-from pathlib import Path
-
+"""CRC rejection and successful readback for the active strict system image."""
 import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, Timer
 from coverage.functional_coverage import cover
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-IMAGE = PROJECT_ROOT / "artifacts/weights/biomed_weights.bin"
-MANIFEST = PROJECT_ROOT / "artifacts/weights/biomed_weights_manifest.json"
-
-
-async def _reset(dut):
-    dut.rst_n.value = 0
-    dut.start.value = 0
-    dut.flash_data.value = 0
-    dut.flash_valid.value = 0
-    dut.ddr_cmd_ready.value = 1
-    dut.ddr_wr_data_rdy.value = 1
-    for _ in range(5):
-        await RisingEdge(dut.sys_clk)
-    dut.rst_n.value = 1
-    for _ in range(3):
-        await RisingEdge(dut.sys_clk)
+from tests.memory.test_weight_boot_loader import (
+    _check_success, _cycle, _image_and_records, _run_image,
+)
 
 
 @cocotb.test()
 async def test_weight_boot_loader_raises_crc_error_on_corrupt_payload(dut):
-    """Flip one bit in the first payload byte → CRC mismatch → loader errors out."""
-
-    image_raw = bytearray(IMAGE.read_bytes())
-    manifest = json.loads(MANIFEST.read_text())
-    first = manifest["entries"][0]
-    corrupt_offset = first["flash_offset"]
-
-    # Flip MSB of the first payload byte to guarantee a CRC mismatch.
-    image_raw[corrupt_offset] ^= 0x80
-    image = bytes(image_raw)
-
-    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
-    await _reset(dut)
-
-    dut.start.value = 1
-    await RisingEdge(dut.sys_clk)
-    dut.start.value = 0
-
-    idx = 0
-    timeout = 40000
-    saw_crc_error = False
-    saw_done = False
-    await Timer(1, unit="ps")
-
-    while timeout:
-        can_send = idx < len(image)
-        ready_before_edge = bool(int(dut.flash_ready.value))
-
-        if can_send:
-            dut.flash_data.value = image[idx]
-            dut.flash_valid.value = 1
-        else:
-            dut.flash_valid.value = 0
-
-        await RisingEdge(dut.sys_clk)
-
-        if can_send and ready_before_edge:
-            idx += 1
-
-        await Timer(1, unit="ps")
-
-        if int(dut.crc_error.value):
-            saw_crc_error = True
-        if int(dut.done.value):
-            saw_done = True
-            break
-        if int(dut.error.value) and saw_crc_error:
-            # Expected error path triggered by CRC mismatch.
-            break
-        timeout -= 1
-
-    dut.flash_valid.value = 0
-    assert timeout > 0, "Timed out waiting for loader to raise CRC error"
-    assert saw_crc_error, "crc_error was never asserted despite corrupted payload"
-    assert not saw_done, "Loader signalled DONE even though payload CRC was wrong"
-    assert int(dut.error.value) == 1, "Loader should end in ERROR state"
+    """A single changed payload bit must produce CRC error before readback/RUN."""
+    clean, records, length = _image_and_records()
+    image = bytearray(clean)
+    first = records[0]
+    assert first["kind"] == 1 and first["size"] == 2048
+    image[first["offset"]] ^= 0x80
+    result = await _run_image(dut, image, records, length)
+    status = result["status"]
+    assert status["error"] and status["crc_error"] and not status["done"]
+    assert not status["model_crc_valid"] and status["entries_loaded"] == 0
+    assert result["header_seen"] and len(result["entry_events"]) == len(records)
+    assert result["pointer"] == first["offset"] + first["size"]
+    assert result["writes"] == list(range(first["address"], first["address"] + 2048, 32))
+    assert result["data_accepts"] == 64 and not result["reads"]
+    expected = {first["address"] + i: image[first["offset"] + i] for i in range(2048)}
+    assert result["memory"] == expected, "CRC must check the bytes actually accepted for storage"
+    for _ in range(8):
+        held = await _cycle(dut, start=1, flash_valid=1, ddr_cmd_ready=1,
+                            ddr_wr_data_rdy=1, ddr_rd_data_valid=0, ddr_rd_data_end=0)
+        assert held["error"] and held["crc_error"]
+        assert not any(held[key] for key in ("done", "model_crc_valid", "ddr_cmd_en", "ddr_wr_data_en"))
     cover("weight_image.crc_fail")
 
 
 @cocotb.test()
 async def test_weight_boot_loader_crc_pass_path(dut):
-    """Clean image (no corruption) → CRC matches → loader reports DONE, no error."""
-
-    image = IMAGE.read_bytes()
-
-    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
-    await _reset(dut)
-
-    dut.start.value = 1
-    await RisingEdge(dut.sys_clk)
-    dut.start.value = 0
-
-    idx = 0
-    timeout = 40000
-    await Timer(1, unit="ps")
-
-    while timeout:
-        can_send = idx < len(image)
-        ready_before_edge = bool(int(dut.flash_ready.value))
-
-        if can_send:
-            dut.flash_data.value = image[idx]
-            dut.flash_valid.value = 1
-        else:
-            dut.flash_valid.value = 0
-
-        await RisingEdge(dut.sys_clk)
-
-        if can_send and ready_before_edge:
-            idx += 1
-
-        await Timer(1, unit="ps")
-
-        if int(dut.done.value):
-            break
-        if int(dut.error.value):
-            assert False, "Unexpected error on clean image"
-        timeout -= 1
-
-    dut.flash_valid.value = 0
-    assert timeout > 0, "Timed out on clean image"
-    assert int(dut.crc_error.value) == 0
-    assert int(dut.error.value) == 0
-    assert int(dut.done.value) == 1
+    """All payload CRCs and all three storage readbacks must pass before DONE."""
+    image, records, length = _image_and_records()
+    result = await _run_image(dut, image, records, length)
+    _check_success(result, image, records, length)
     cover("weight_image.crc_pass")

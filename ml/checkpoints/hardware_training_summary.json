@@ -1,0 +1,53 @@
+{
+  "eeg": {
+    "best_epoch": 0,
+    "initial_val_accuracy": 0.32857142857142857,
+    "initial_val_macro_f1": 0.2991626680847767,
+    "best_val_accuracy": 0.32857142857142857,
+    "best_val_balanced_accuracy": 0.32857142857142857,
+    "best_val_macro_f1": 0.2991626680847767,
+    "best_val_min_recall": 0.05714285714285714,
+    "shifts": {
+      "conv1": 7,
+      "dw2": 5,
+      "pw2": 6,
+      "fc": 6
+    },
+    "checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/eeg_best_hardware.pt",
+    "weights": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/weights/eeg_weights.hex"
+  },
+  "ecg": {
+    "best_epoch": 53,
+    "initial_val_accuracy": 0.47742663656884876,
+    "initial_val_macro_f1": 0.4542214006627693,
+    "best_val_accuracy": 0.4796839729119639,
+    "best_val_balanced_accuracy": 0.45681395348837206,
+    "best_val_macro_f1": 0.4554094649281081,
+    "best_val_min_recall": 0.27906976744186046,
+    "shifts": {
+      "conv1": 6,
+      "dw2": 5,
+      "pw2": 7,
+      "fc": 8
+    },
+    "checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260713/checkpoints/ecg_best_hardware.pt",
+    "weights": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260713/weights/ecg_weights.hex"
+  },
+  "emg": {
+    "best_epoch": 35,
+    "initial_val_accuracy": 0.3958333333333333,
+    "initial_val_macro_f1": 0.38046084202754954,
+    "best_val_accuracy": 0.4236111111111111,
+    "best_val_balanced_accuracy": 0.4236111111111111,
+    "best_val_macro_f1": 0.42102547538594054,
+    "best_val_min_recall": 0.2916666666666667,
+    "shifts": {
+      "conv1": 7,
+      "dw2": 7,
+      "pw2": 7,
+      "fc": 8
+    },
+    "checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/emg_best_hardware.pt",
+    "weights": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/weights/emg_weights.hex"
+  }
+}

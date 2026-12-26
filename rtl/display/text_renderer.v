@@ -30,9 +30,9 @@ module text_renderer (
 (* syn_ramstyle = "block_ram" *) reg [7:0] font_rom [0:1519];
 
 initial begin
-`ifndef COCOTB_SIM
-    $readmemh("font8x16.hex", font_rom);
-`endif
+    // Production font initialization is required in synthesis AND simulation.
+    // A unit test may override selected ROM rows after initialization.
+    $readmemh("../roms/font8x16.hex", font_rom);
 end
 
 // ── Tầng 0 (tổ hợp): kiểm tra ô + địa chỉ ROM ────────────────────────────────
@@ -61,16 +61,20 @@ reg        in_cell_a;
 reg [23:0] fg_a, bg_a;
 reg        bg_en_a;
 
+always @(posedge pixel_clk) begin
+    if (in_cell) begin
+        row_bits_a <= font_rom[rom_addr];   // đọc ROM có thanh ghi -> pROM BSRAM với CE = in_cell
+    end
+end
+
 always @(posedge pixel_clk or negedge rst_n) begin
     if (!rst_n) begin
-        row_bits_a <= 8'd0;
         col_sel_a  <= 3'd0;
         in_cell_a  <= 1'b0;
         fg_a       <= 24'd0;
         bg_a       <= 24'd0;
         bg_en_a    <= 1'b0;
     end else begin
-        row_bits_a <= font_rom[rom_addr];   // đọc ROM có thanh ghi -> BSRAM
         col_sel_a  <= font_col;
         in_cell_a  <= in_cell;
         fg_a       <= fg_color;

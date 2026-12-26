@@ -1,0 +1,40 @@
+{
+  "schema": "healthcare.esp32.samples.v1",
+  "transformation": "signed16 representation only; exact order; no scaling, clipping or resampling",
+  "entries": [
+    {
+      "channel": "eeg",
+      "source": "rtl/roms/replay_eeg.hex",
+      "source_sha256": "8afcd35bb85c553ebf3909fb32ae22ca135aa4a987a7b8c66451e3cb0cc4a20a",
+      "signed_le16_sha256": "80b823048d5a6c22a77e1c44db1107b8b5a0cbdabf584167a226ecadd0bad9d7",
+      "crc32_le16": "bbef12d5",
+      "samples": 6144,
+      "minimum": -1459,
+      "maximum": 2047,
+      "clip_candidates": 0
+    },
+    {
+      "channel": "ecg",
+      "source": "rtl/roms/replay_ecg.hex",
+      "source_sha256": "7bf3e5852defd287f56b87b54525ab76b89a83db1c327b762b6afd0b206dcbe3",
+      "signed_le16_sha256": "e0972ba7e009ce6e463266b1f90aecf4c98ec056bb932f59531e96c2e8809bb1",
+      "crc32_le16": "d49a1a93",
+      "samples": 6144,
+      "minimum": -802,
+      "maximum": 1874,
+      "clip_candidates": 0
+    },
+    {
+      "channel": "emg",
+      "source": "rtl/roms/replay_emg.hex",
+      "source_sha256": "573b006b681db25f25a92404dfa968c61925a473865d65b89d3dcc936a3a1485",
+      "signed_le16_sha256": "179ccb2e0bce4842d8742e72736d53d940238149d8e9afb5f39e63ea336cd4ac",
+      "crc32_le16": "68195a6d",
+      "samples": 6144,
+      "minimum": -2048,
+      "maximum": 2047,
+      "clip_candidates": 0
+    }
+  ],
+  "generated_header_sha256": "681ca62c6e637d884bb8a8856277d2a1a4772ea61b34d8b54c85a6a7291efa9c"
+}

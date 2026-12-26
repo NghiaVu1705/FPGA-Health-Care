@@ -1,0 +1,51 @@
+<?xml version="1" encoding="UTF-8"?>
+<!DOCTYPE gowin-fpga-project>
+<Project>
+    <Template>FPGA</Template>
+    <Version>5</Version>
+    <Device name="GW5AST-138B" pn="GW5AST-LV138FPG676AC1/I0">gw5ast138b-007</Device>
+    <FileList>
+        <File path="../rtl/common/sdp_ram.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/sync_fifo.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/frame_sample_queue.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/replay_sample_source.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/ddr_native_cdc_adapter.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/healthcare_telemetry.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/cdc_bus_handshake.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/common/reset_sync.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/display/osd_overlay.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/display/text_renderer.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/display/vga_timing.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/display/waveform_display.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ae350/ae350_pll.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ae350/ae350_soc_wrapper.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ddr3/ddr3_memory_interface.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/dvi_tx/DVI_TX_Top.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/bsram/gowin_bsram_hamming.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/bsram/gowin_bsram_twiddle.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/pll/TMDS_PLL_60HZ.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/pll/TMDS_PLL_60HZ_mod.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/pll/gowin_pll_400M.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/pll/gowin_pll_400M_mod.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/pll/pll_init.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ai/cnn_engine.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ai/cnn_top.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/decision/decision_layer.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/dsp/fft_radix2_64.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/dsp/stft_top.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/decision/threshold_proc.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/memory/ddr3_burst_writer.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/memory/ddr3_weight_prefetcher.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/memory/weight_boot_loader.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/memory/weight_cache.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/peripherals/i2c_slave.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/peripherals/spi_slave.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/peripherals/uart_rx.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/peripherals/uart_top.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/peripherals/uart_tx.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/soc/biomed_ai_subsystem.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/top/healthcare_soc_top.v" type="file.verilog" enable="1"/>
+        <File path="constraints/tang_mega_138k_pro.cst" type="file.cst" enable="1"/>
+        <File path="constraints/tang_mega_138k_pro.sdc" type="file.sdc" enable="1"/>
+    </FileList>
+</Project>

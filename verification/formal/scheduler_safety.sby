@@ -1,0 +1,28 @@
+# P-SCH-01 & P-SCH-02: Real biomed_ai_subsystem AUTO-scheduler safety proof.
+# Run through scripts/run_formal.py: creates a run-local copy of
+# rtl/soc/biomed_ai_subsystem.v with FRAME_SAMPLES=2 control abstraction
+# (replacing only the 3 hardcoded 12'd2048/12'd2047 sample_count literals) and
+# inserts scheduler_safety_properties.svh before endmodule.
+# Zero fairness assumptions: all faults, cancellations, CRC revocations,
+# epoch mismatches, timeouts, premature CNN dones, and invalid classes are free.
+[options]
+mode bmc
+depth 36
+aigsmt z3
+
+[engines]
+abc bmc3
+
+[script]
+read -formal -sv threshold_proc.v decision_layer.v scheduler_formal_stubs.sv biomed_ai_subsystem.v scheduler_safety_formal.sv
+prep -top scheduler_safety_formal
+flatten
+memory_map
+opt -full
+
+[files]
+../../rtl/decision/threshold_proc.v
+../../rtl/decision/decision_layer.v
+scheduler_formal_stubs.sv
+../../rtl/soc/biomed_ai_subsystem.v
+scheduler_safety_formal.sv

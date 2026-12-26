@@ -8,6 +8,7 @@ against coverage_plan.json, and emits JSON/Markdown reports.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -47,6 +48,8 @@ def _load_plan(plan_path: Path) -> list[dict[str, Any]]:
     bins = data.get("bins", [])
     if not isinstance(bins, list):
         raise ValueError("coverage_plan.json must contain a list field named 'bins'")
+    if not bins:
+        raise ValueError("mandatory coverage plan is empty")
     seen: set[str] = set()
     for item in bins:
         bin_id = item.get("id")
@@ -60,7 +63,12 @@ def _load_plan(plan_path: Path) -> list[dict[str, Any]]:
 
 def _read_hits(reports_dir: Path) -> dict[str, list[dict[str, Any]]]:
     hits: dict[str, list[dict[str, Any]]] = {}
-    for path in sorted(reports_dir.glob("*_coverage.jsonl")):
+    paths = sorted(reports_dir.rglob("*_coverage.jsonl"))
+    if not paths:
+        raise ValueError("missing raw functional coverage")
+    for path in paths:
+        if not path.stat().st_size:
+            raise ValueError(f"empty functional coverage: {path}")
         for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
                 continue
@@ -71,7 +79,7 @@ def _read_hits(reports_dir: Path) -> dict[str, list[dict[str, Any]]]:
             bin_id = record.get("bin_id")
             if not isinstance(bin_id, str):
                 raise ValueError(f"Coverage hit without string bin_id in {path}:{line_no}")
-            record["source_file"] = path.name
+            record["source_file"] = str(path.resolve())
             hits.setdefault(bin_id, []).append(record)
     return hits
 
@@ -133,13 +141,18 @@ def _write_reports(plan: list[dict[str, Any]], hits: dict[str, list[dict[str, An
     return json_path, md_path, missing
 
 
-def merge(plan_path: Path = DEFAULT_PLAN, reports_dir: Path = DEFAULT_REPORTS) -> int:
+def merge(plan_path: Path = DEFAULT_PLAN, reports_dir: Path = DEFAULT_REPORTS, output_dir: Path | None = None) -> int:
     plan = _load_plan(plan_path)
     hits = _read_hits(reports_dir)
-    json_path, md_path, missing = _write_reports(plan, hits, reports_dir)
+    json_path, md_path, missing = _write_reports(plan, hits, output_dir or reports_dir)
+    report = json.loads(json_path.read_text())
+    report["plan_sha256"] = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+    report["raw_artifacts"] = [{"path": str(p.resolve()), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                               for p in sorted(reports_dir.rglob("*_coverage.jsonl"))]
+    json_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(f"Wrote {json_path}")
     print(f"Wrote {md_path}")
-    if missing:
+    if missing or report["unknown_bins"]:
         print("Missing coverage bins:", file=sys.stderr)
         for bin_id in missing:
             print(f"  - {bin_id}", file=sys.stderr)
@@ -153,9 +166,10 @@ def main(argv: list[str] | None = None) -> int:
     merge_parser = sub.add_parser("merge")
     merge_parser.add_argument("--plan", type=Path, default=DEFAULT_PLAN)
     merge_parser.add_argument("--reports", type=Path, default=DEFAULT_REPORTS)
+    merge_parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     if args.command == "merge":
-        return merge(args.plan, args.reports)
+        return merge(args.plan, args.reports, args.output)
     return 2
 
 

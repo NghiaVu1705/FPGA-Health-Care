@@ -1,0 +1,33 @@
+{
+  "schema": "healthcare.board-profile.v1",
+  "status": "BLOCKED",
+  "reason": "Target Pro Dock build declared; actual board identity/revisions, DDR, wiring, voltages and timing remain unverified",
+  "build_device_declared": "GW5AST-LV138FPG676AC1/I0",
+  "build_die_version_declared": "B",
+  "candidates": [
+    "Tang Mega 138K Pro Dock FPG676"
+  ],
+  "board_id": null,
+  "chip_marking": null,
+  "chip_photo": null,
+  "core_revision": null,
+  "dock_revision": null,
+  "schematic_sha256": null,
+  "verified_device": null,
+  "cst_sha256": null,
+  "sdc_sha256": null,
+  "ddr_part": null,
+  "ddr_dq_width": null,
+  "ddr_native_address_unit_bytes": null,
+  "ddr_user_clock_hz": null,
+  "ddr_reset_contract": null,
+  "io_voltages": null,
+  "wiring_photo": null,
+  "programmer_id": null,
+  "bitstream_sha256": null,
+  "instrument_inventory": [],
+  "verified_by": null,
+  "verified_at_utc": null,
+  "build_ddr_native_address_unit_bytes_declared": 4,
+  "build_board_declared": "Tang Mega 138K Pro Dock"
+}

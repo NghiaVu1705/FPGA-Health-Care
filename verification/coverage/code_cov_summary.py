@@ -18,7 +18,7 @@ def summarise(info_path: Path):
     cur = None
     for raw in info_path.read_text(encoding="utf-8", errors="replace").splitlines():
         if raw.startswith("SF:"):
-            cur = raw[3:].split("/")[-1]
+            cur = raw[3:]
             per_file.setdefault(cur, [0, 0])
         elif raw.startswith("DA:") and cur is not None:
             line_s, _, count_s = raw[3:].partition(",")
@@ -45,9 +45,10 @@ def main(argv: list[str]) -> int:
     pct = (100.0 * tot_h / tot_f) if tot_f else 0.0
 
     lines = [
-        "# Verilator Line Coverage (owned RTL)",
+        "# Unfiltered LCOV diagnostic (not release evidence)",
         "",
         f"- Total: {tot_h}/{tot_f} lines = **{pct:.1f}%**",
+        "- This legacy diagnostic has no deployment-top denominator. Release uses scripts/run_code_coverage.py and coverage_gate.py.",
         "- Metric: line coverage (toggle excluded — memory/bus-dominated, not a meaningful gate here)",
         "",
         "| File | Lines hit/found | % |",

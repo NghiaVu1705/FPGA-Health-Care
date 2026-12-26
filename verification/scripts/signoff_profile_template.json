@@ -1,0 +1,15 @@
+{
+  "status": "SIMULATION_ONLY",
+  "top": "healthcare_soc_top",
+  "scope": "Digital RTL verification under the declared native model. No vendor compatibility, physical PLL timing, bitstream or board sign-off.",
+  "parameters": {"CLASS_BITS": 3, "CNN_CLASSES": 6, "FRAME_SAMPLES": 2048, "FIFO_DEPTH": 4096, "WEIGHT_TILE_BYTES": 2048},
+  "clocks": {"sys_hz": 50000000, "pixel_nominal_hz": 74250000, "tmds_nominal_hz": 371250000, "ddr_ui": "Independently clocked digital model; each suite records actual period/phase. Vendor profile unresolved."},
+  "native": {"status": "SIMULATION_ONLY", "address_unit_bytes": 1, "client_address_unit_bytes": 1, "data_width_bits": 256, "bytes_per_command": 32, "write_opcode": 0, "read_opcode": 1, "mask_one_preserves_byte": true, "independent_command_data_acceptance": true, "read_valid_beats_per_command": 1, "read_end_each_beat": true, "outstanding_transactions": 1},
+  "watchdogs": {"native_ui_cycles": 65536, "source_mailbox_sys_cycles": 65536, "loader_inactivity_sys_cycles": 65536, "inference_sys_cycles": 1000000, "acceptance_on_deadline": "success wins; unit tests may use declared smaller thresholds"},
+  "reset": "Coordinated global reset also resets native controller; normalized UI-only reset/calibration loss quarantines until coordinated reset. No independent sys-client reset reuse.",
+  "serial": {"spi_mode": 0, "spi_max_hz": 1000000, "uart_baud": 115200, "i2c_hz": 100000, "samples_per_second": {"eeg": 256, "ecg": 500, "emg": 1000}, "rate_variants": "Accelerated within wire envelope and nominal are separate suites; no automatic nominal claim."},
+  "oracles": {"stft": "ml/preprocess/stft_transform.py", "cnn": "ml/common/cnn_reference.py", "arithmetic_changes": false},
+  "rom": {"container": "BMEDWGT1", "container_version": 3, "payload_representation_version": 3, "boot_rom_depth_bytes": 8192, "copies": ["rtl/roms/biomed_weights.hex"]},
+  "board": {"available": false, "verified": false},
+  "limitations": ["Vendor native DDR semantics not verified", "Digital clocks do not verify PLL frequency", "No HIL, cold boots, soak, physical video or power measurement"]
+}

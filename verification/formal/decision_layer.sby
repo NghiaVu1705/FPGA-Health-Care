@@ -14,5 +14,5 @@ read -formal -sv decision_layer.v decision_layer_formal.sv
 prep -top decision_layer_formal
 
 [files]
-../../rtl/healthcare_core/decision/decision_layer.v
+../../rtl/decision/decision_layer.v
 decision_layer_formal.sv

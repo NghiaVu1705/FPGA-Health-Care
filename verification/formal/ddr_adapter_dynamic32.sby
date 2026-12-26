@@ -1,0 +1,19 @@
+# P-DDR-01/02; explicit2/4-tick clock envelope with symbolic phase/pause; actual frozen RTL.
+[options]
+mode bmc
+depth 32
+multiclock on
+
+[engines]
+abc bmc3
+
+[script]
+read -formal -sv ddr_native_cdc_adapter.v ddr_adapter_dynamic32_formal.sv
+prep -top ddr_adapter_formal
+flatten
+memory_map
+opt -full
+
+[files]
+../../rtl/common/ddr_native_cdc_adapter.v
+ddr_adapter_dynamic32_formal.sv

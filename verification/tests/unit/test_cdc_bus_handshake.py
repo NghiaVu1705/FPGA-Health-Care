@@ -2,7 +2,7 @@
 
 Drives src_data + src_update on src_clk (10 ns) and observes dst_data +
 dst_update on dst_clk (13.5 ns, i.e. roughly the 74 MHz pixel_clk used in
-top_shared_ai). Verifies:
+healthcare_soc_top). Verifies:
   - atomicity: every dst_data sample equals the src_data snapshot at the time
     of the most recent src_update (no torn bits between updates)
   - dst_update pulses exactly once per src_update

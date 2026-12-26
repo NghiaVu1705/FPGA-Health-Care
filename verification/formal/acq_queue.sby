@@ -1,0 +1,19 @@
+# Reduced DEPTH4/FRAME2 ring-oracle proof; target 4096/2048 remains simulation.
+[options]
+mode bmc
+depth 32
+aigsmt z3
+
+[engines]
+abc bmc3
+
+[script]
+read -formal -sv sync_fifo.v frame_sample_queue.v acq_queue_formal.sv
+prep -top acq_queue_formal
+memory_map
+opt -full
+
+[files]
+../../rtl/common/sync_fifo.v
+../../rtl/common/frame_sample_queue.v
+acq_queue_formal.sv

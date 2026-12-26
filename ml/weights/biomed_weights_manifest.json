@@ -1,0 +1,214 @@
+{
+  "magic": "BMEDWGT1",
+  "version": 3,
+  "payload_representation_version": 3,
+  "image_sha256": "611812f3dbc0afc997a5f69005d8c805e3d81949247724f8f4277017fb08d7b9",
+  "entry_count": 6,
+  "header_and_table_bytes": 448,
+  "payload_start": 512,
+  "image_len": 7202,
+  "payload_crc32": "0xdb9d4e8b",
+  "payload_align": 256,
+  "boot_rom_depth": 8192,
+  "entries": [
+    {
+      "name": "eeg_cnn",
+      "kind": "cnn",
+      "flash_offset": 512,
+      "ddr_addr": 0,
+      "size": 2048,
+      "crc32": "0x307494a8",
+      "sha256": "1d0091a5a8c8f5881f72d1633ca280c04893606e0ffaec76f2788779b339ad4e",
+      "word_bits": 8,
+      "byte_order": "little"
+    },
+    {
+      "name": "ecg_cnn",
+      "kind": "cnn",
+      "flash_offset": 2560,
+      "ddr_addr": 4096,
+      "size": 2048,
+      "crc32": "0xf67609ac",
+      "sha256": "ae1425b986aa7272e0aa7163ee00a82e70f008030d2fe40b4b4107e33ab1a6ed",
+      "word_bits": 8,
+      "byte_order": "little"
+    },
+    {
+      "name": "emg_cnn",
+      "kind": "cnn",
+      "flash_offset": 4608,
+      "ddr_addr": 8192,
+      "size": 2048,
+      "crc32": "0xed010c53",
+      "sha256": "249444483e195c5619c0f9e03308982bfe18b92a449bc00f6f462eee340280ce",
+      "word_bits": 8,
+      "byte_order": "little"
+    },
+    {
+      "name": "hamming",
+      "kind": "stft",
+      "flash_offset": 6656,
+      "ddr_addr": 65536,
+      "size": 64,
+      "crc32": "0x235b7941",
+      "sha256": "3b6dc3fd78ee4264cdf117a43b935cb9dd020ef4428f1762deca4a9448083e3d",
+      "word_bits": 8,
+      "byte_order": "little"
+    },
+    {
+      "name": "twiddle",
+      "kind": "stft",
+      "flash_offset": 6912,
+      "ddr_addr": 69632,
+      "size": 128,
+      "crc32": "0xca9aaaa6",
+      "sha256": "98672817c95d457f8af523b09d563c12eadc3cb4243294dd2586fbce980a939d",
+      "word_bits": 32,
+      "byte_order": "little"
+    },
+    {
+      "name": "image_meta",
+      "kind": "descriptor",
+      "flash_offset": 7168,
+      "ddr_addr": 73728,
+      "size": 34,
+      "crc32": "0xf1da3cca",
+      "sha256": "de46de60ca6eb70bcf7349dda286b4d41aac6628688f674c7d20231397bf6cf3",
+      "word_bits": 8,
+      "byte_order": "little"
+    }
+  ],
+  "provenance": {
+    "representation_version": 3,
+    "container_version": 3,
+    "model_architecture": "TinyCNN-v2",
+    "cnn_tile_bytes": 2048,
+    "preprocessing_version": "stft64-corrected-v2",
+    "arithmetic": "Exact signed INT8xUINT8->INT32 MAC + INT32 bias (no imul16 wrap); dynamic per-layer 4-bit shifts (0..15); dual time-only freq-preserving pool (max + sum>>4)",
+    "dataset_source": "real_physionet",
+    "patient_disjoint_verified": true,
+    "dataset_status": "real open-access PhysioNet patient-disjoint datasets (PTB-XL v1.0.3 ECG, EEGMMIDB v1.0.0 EEG, GRABMyo v1.1.0 EMG); research/prototype benchmark, not a cleared clinical medical device",
+    "source_sha256": {
+      "ml/preprocess/stft_transform.py": "ae0ed6a6e876fc907467bcecde49ad71002511cae59df86b4ffd44a582a1ea0c",
+      "ml/common/cnn_reference.py": "993c29413b82ca241f00912661c5d1e93a807fe1f1b5dcaf3897c25cea7aa0d2",
+      "rtl/roms/hamming_coeff_rom.hex": "0dfa7fed0caa1bef42671a7694318b564b091951ab3eae085fe590375ee07e16",
+      "rtl/roms/fft_twiddle_rom.hex": "b509962746181d5f66025ac1773c3448782431e9c711b88e5f6a6f0a44479b49",
+      "ml/data/dataset_metadata.json": "04c909f9841ac84424caae4f8373c5408efb5a467102a97a0d4fb10d611e2ce9"
+    },
+    "auxiliary_stft_ddr_is_runtime_source": false,
+    "models": {
+      "eeg": {
+        "modality": "eeg",
+        "class_count": 6,
+        "active_classes": 6,
+        "ordered_classes": [
+          "EyesOpen",
+          "EyesClosed",
+          "FistExec",
+          "FistImag",
+          "FeetExec",
+          "FeetImag"
+        ],
+        "dataset_source": "real_physionet",
+        "patient_disjoint_verified": true,
+        "raw_split_sha256": {
+          "train_x": "c44fc85c018341560faaf5cb5facfc5e59d72cfe0e444c3b8e27b512bcbc333e",
+          "train_y": "6268be2abf42aade5e307a7fbf36c7f5063e478dd1ca782177862fcf8a8674f2",
+          "train_pid": "3fe623a95fdd349d7a84b467e2c46c95b2ea5a1339b0768b34e66371f119fbcc",
+          "val_x": "11c43c5f0add57214cf666e062af915673b723f3d5e2727edb9f3dca1b9941e4",
+          "val_y": "1ace5b21fc464961b939c8d6b353e055be6d179dd846a923243b692927210cd4",
+          "val_pid": "a8987a6f76a40d12a9b4de201ba2d45c3e2ab9591f60c78de004e4aadcea2606",
+          "test_x": "9ac549c4c4d4e366bfe7880b069786b5713896bec58955b266773ec98754a85e",
+          "test_y": "3c6899a0be39dd43b449d283da85f2e0cad701e760f6a8757589e48817b038a6",
+          "test_pid": "8354752fd6c091d68aea568d7834e5d13efd7f2d636b4c05bc4a91a0b7f39bae"
+        },
+        "tile_bytes": 2048,
+        "tile_crc32": "0x307494a8",
+        "tile_sha256": "1d0091a5a8c8f5881f72d1633ca280c04893606e0ffaec76f2788779b339ad4e",
+        "quantization_sha256": "2c11ade6006587078f10d4110c5dde6f6e0ce6d47e8bd0278b6663267c9d4591",
+        "preprocessing_sha256": "ae0ed6a6e876fc907467bcecde49ad71002511cae59df86b4ffd44a582a1ea0c",
+        "cnn_arithmetic_sha256": "993c29413b82ca241f00912661c5d1e93a807fe1f1b5dcaf3897c25cea7aa0d2",
+        "hamming_sha256": "0dfa7fed0caa1bef42671a7694318b564b091951ab3eae085fe590375ee07e16",
+        "twiddle_sha256": "b509962746181d5f66025ac1773c3448782431e9c711b88e5f6a6f0a44479b49",
+        "dataset_metadata_sha256": "04c909f9841ac84424caae4f8373c5408efb5a467102a97a0d4fb10d611e2ce9",
+        "model_id": "4f635643f9fb30574da55f1305a17a97b725049f65db8818da59542852979023"
+      },
+      "ecg": {
+        "modality": "ecg",
+        "class_count": 6,
+        "active_classes": 5,
+        "ordered_classes": [
+          "NORM",
+          "MI",
+          "STTC",
+          "CD",
+          "HYP",
+          "RESERVED"
+        ],
+        "dataset_source": "real_physionet",
+        "patient_disjoint_verified": true,
+        "raw_split_sha256": {
+          "train_x": "c450a44b46ebfaf44bb3a3e58fefc79f1f7e024f13a1ce682d29125bddb8e737",
+          "train_y": "d42aae8594914dcb3fe27dc4b4b79215c9ba0fbc24b3b8d3a618bfcb2badb7e1",
+          "train_pid": "cb858bb973f966e7e83831ccff5c3ff6a25aef06efc5eb5ed01487c7f8913bce",
+          "val_x": "ec949fc873843644c25967a247480b4775665d076c84ce4087a64f1ece78739c",
+          "val_y": "dc228148df740746253372cb08900b0a0bdedcffdc2ef9fa46c966ca12647bb3",
+          "val_pid": "4ca77f5f2788512da4323d698766375ff56fff069820640fa886a3c63f366254",
+          "test_x": "d496d46ea1c4d8983019684b2f4295d8011e5cf7786f0e96a05eac018bbbf15d",
+          "test_y": "6a8bf1e505c573d65c7c614587da4f15aaa875ef63954888b9412405198df1a0",
+          "test_pid": "050d41c46d9b77e11785e82b1be77977ed4c36d771e39f65e906e6af3b174468"
+        },
+        "tile_bytes": 2048,
+        "tile_crc32": "0xf67609ac",
+        "tile_sha256": "ae1425b986aa7272e0aa7163ee00a82e70f008030d2fe40b4b4107e33ab1a6ed",
+        "quantization_sha256": "416492224c66f581e7a0e6b2363971a3851be9e05288e00825a88991d46ead70",
+        "preprocessing_sha256": "ae0ed6a6e876fc907467bcecde49ad71002511cae59df86b4ffd44a582a1ea0c",
+        "cnn_arithmetic_sha256": "993c29413b82ca241f00912661c5d1e93a807fe1f1b5dcaf3897c25cea7aa0d2",
+        "hamming_sha256": "0dfa7fed0caa1bef42671a7694318b564b091951ab3eae085fe590375ee07e16",
+        "twiddle_sha256": "b509962746181d5f66025ac1773c3448782431e9c711b88e5f6a6f0a44479b49",
+        "dataset_metadata_sha256": "04c909f9841ac84424caae4f8373c5408efb5a467102a97a0d4fb10d611e2ce9",
+        "model_id": "5192eb6679e52ea630a61e5eb8f963b0c223d25f30f26b1ff7abfcd4dbd40d75"
+      },
+      "emg": {
+        "modality": "emg",
+        "class_count": 6,
+        "active_classes": 6,
+        "ordered_classes": [
+          "WristExt",
+          "WristFlex",
+          "Supination",
+          "Pronation",
+          "HandOpen",
+          "HandClose"
+        ],
+        "dataset_source": "real_physionet",
+        "patient_disjoint_verified": true,
+        "raw_split_sha256": {
+          "train_x": "a80630d88b29a6ca510720377a8cd888d7b8506206c90ebdb78e1270e6dcbc00",
+          "train_y": "ffcec6d7aa381ca314bbb0eede472d01942b620bebc685166290f7b26a2546d3",
+          "train_pid": "3016b3c4b923fddec4896c29f1842828dc96ae68e5d0c8851f25e18ec9de0917",
+          "val_x": "996eff64d75fba7677bed3215d29425b1943e2ac92732f22d5b73aeae9a291e8",
+          "val_y": "296d885ec994c58303e894a0a5ccde2bc4a574a705f75304d047f0880b2490cd",
+          "val_pid": "eb9c4e49dd8a1debb0f7e4f964e132d94c330c2abd0e752a139fc273b7343982",
+          "test_x": "04fb36f403a6a375759e9180f5d3239ad78fd451d64e9e053e09b02daea277a2",
+          "test_y": "871e385d54140a73d2ca1cc2c833d7ff72911ab0213adf1f924ade7e400fbee7",
+          "test_pid": "9b583d55053f827e630c96ec26cb197155c2868e0376d5e0e1c238d100e2c25c"
+        },
+        "tile_bytes": 2048,
+        "tile_crc32": "0xed010c53",
+        "tile_sha256": "249444483e195c5619c0f9e03308982bfe18b92a449bc00f6f462eee340280ce",
+        "quantization_sha256": "9800c6388ed83d6620ae17f661219a21e44df4726208dfc68eadf251c417b433",
+        "preprocessing_sha256": "ae0ed6a6e876fc907467bcecde49ad71002511cae59df86b4ffd44a582a1ea0c",
+        "cnn_arithmetic_sha256": "993c29413b82ca241f00912661c5d1e93a807fe1f1b5dcaf3897c25cea7aa0d2",
+        "hamming_sha256": "0dfa7fed0caa1bef42671a7694318b564b091951ab3eae085fe590375ee07e16",
+        "twiddle_sha256": "b509962746181d5f66025ac1773c3448782431e9c711b88e5f6a6f0a44479b49",
+        "dataset_metadata_sha256": "04c909f9841ac84424caae4f8373c5408efb5a467102a97a0d4fb10d611e2ce9",
+        "model_id": "f622d03a7d894e525fbd20f68600f142649df1a646d95a577a9fca24f2225307"
+      }
+    }
+  },
+  "rom_sha256": "4cfc29f37f70b1f494186a352a44ef5d925dc18d3287dc9a44d16614b86863e1",
+  "hex_mirrors": [
+    "rtl/roms/biomed_weights.hex"
+  ]
+}

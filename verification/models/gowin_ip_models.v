@@ -29,7 +29,7 @@ module gowin_bsram_hamming (
     output reg [7:0] dout
 );
 reg [7:0] mem [0:63];
-initial $readmemh("../rtl/gowin_bsram/hamming_coeff_rom.hex", mem);
+initial $readmemh("../rtl/roms/hamming_coeff_rom.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
@@ -39,37 +39,37 @@ module gowin_bsram_twiddle (
     output reg [31:0] dout
 );
 reg [31:0] mem [0:31];
-initial $readmemh("../rtl/gowin_bsram/fft_twiddle_rom.hex", mem);
+initial $readmemh("../rtl/roms/fft_twiddle_rom.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
 module gowin_bsram_cnn_eeg (
-    input        clk,
-    input  [8:0] addr,
+    input         clk,
+    input  [10:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:511];
-initial $readmemh("../rtl/gowin_bsram/eeg/cnn_weights.hex", mem);
+reg [7:0] mem [0:2047];
+initial $readmemh("../rtl/roms/eeg/cnn_weights.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
 module gowin_bsram_cnn_ecg (
-    input        clk,
-    input  [8:0] addr,
+    input         clk,
+    input  [10:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:511];
-initial $readmemh("../rtl/gowin_bsram/ecg/cnn_weights.hex", mem);
+reg [7:0] mem [0:2047];
+initial $readmemh("../rtl/roms/ecg/cnn_weights.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
 module gowin_bsram_cnn_emg (
-    input        clk,
-    input  [8:0] addr,
+    input         clk,
+    input  [10:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:511];
-initial $readmemh("../rtl/gowin_bsram/emg/cnn_weights.hex", mem);
+reg [7:0] mem [0:2047];
+initial $readmemh("../rtl/roms/emg/cnn_weights.hex", mem);
 always @(posedge clk) dout <= mem[addr];
 endmodule
 
@@ -180,15 +180,15 @@ always @(posedge clk or negedge rst_n) begin
 
         if (cmd_en && cmd == CMD_WRITE && wr_data_en) begin
             for (byte_i = 0; byte_i < 32; byte_i = byte_i + 1) begin
-                if (!wr_data_mask[byte_i] && ((addr + byte_i) < MEM_BYTES))
-                    mem[addr + byte_i] <= wr_data[(byte_i * 8) +: 8];
+                if (!wr_data_mask[byte_i] && (({3'd0,addr} + byte_i) < MEM_BYTES))
+                    mem[{3'd0,addr} + byte_i] <= wr_data[(byte_i * 8) +: 8];
             end
         end
 
         if (cmd_en && cmd == CMD_READ) begin
             for (byte_i = 0; byte_i < 32; byte_i = byte_i + 1) begin
-                if ((addr + byte_i) < MEM_BYTES)
-                    rd_data[(byte_i * 8) +: 8] <= mem[addr + byte_i];
+                if (({3'd0,addr} + byte_i) < MEM_BYTES)
+                    rd_data[(byte_i * 8) +: 8] <= mem[{3'd0,addr} + byte_i];
                 else
                     rd_data[(byte_i * 8) +: 8] <= 8'd0;
             end

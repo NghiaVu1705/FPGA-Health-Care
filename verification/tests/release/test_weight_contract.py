@@ -1,0 +1,58 @@
+"""Independent serialized bytes and provenance; no arithmetic-oracle edits."""
+import hashlib
+import json
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "ml"))
+from quantization.pack_weight_image import build_image, default_entries, provenance
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_all_local_coefficients_match_auxiliary_container():
+    image, _ = build_image(default_entries(ROOT))
+    # Decode the actual v1 header/table with struct, independently of packer
+    # manifest offsets or decoder helpers.
+    count = struct.unpack_from("<H", image, 10)[0]
+    entries = {}
+    for index in range(count):
+        name, kind, reserved, offset, dest, size, crc = struct.unpack_from("<16sHHIIII", image, 64 + 64 * index)
+        entries[name.rstrip(b"\0").decode()] = (offset, size, crc)
+    for name, rel, width, count in (
+            ("hamming", "hamming_coeff_rom.hex", 8, 64),
+            ("twiddle", "fft_twiddle_rom.hex", 32, 32)):
+        words = [int(token, 16) for token in (ROOT / "rtl/roms" / rel).read_text().split()]
+        assert len(words) == count and all(0 <= word < 2**width for word in words)
+        expected = b"".join(word.to_bytes(width // 8, "little") for word in words)
+        offset, size, crc = entries[name]
+        assert size == len(expected) and image[offset:offset + size] == expected
+        assert zlib.crc32(expected) == crc
+        decoded = [int.from_bytes(image[offset + i:offset + i + width // 8], "little") for i in range(0, size, width // 8)]
+        assert decoded == words
+
+
+def test_model_ids_bind_actual_layout_labels_and_preprocessing():
+    info = provenance(ROOT)
+    metadata = json.loads((ROOT / "ml/data/dataset_metadata.json").read_text())
+    for rel, expected in info["source_sha256"].items():
+        assert expected == digest((ROOT / rel).read_bytes())
+    for modality in ("eeg", "ecg", "emg"):
+        model = dict(info["models"][modality])
+        model_id = model.pop("model_id")
+        assert model_id == digest(json.dumps(model, sort_keys=True).encode())
+        assert model["ordered_classes"] == metadata["modalities"][modality]["classes"]
+        assert model["class_count"] == len(model["ordered_classes"]) == 6
+        tile = bytes(int(token, 16) for token in (ROOT / f"rtl/roms/{modality}/cnn_weights.hex").read_text().split())
+        assert len(tile) == 2048 and digest(tile) == model["tile_sha256"]
+        assert tile[1196:] == bytes(852)
+        assert len(struct.unpack("<38i", tile[1040:1192])) == 38
+        assert all(0 <= s <= 15 for s in tile[1192:1196])
+        assert model["preprocessing_sha256"] == digest((ROOT / "ml/preprocess/stft_transform.py").read_bytes())
+        assert model["cnn_arithmetic_sha256"] == digest((ROOT / "ml/common/cnn_reference.py").read_bytes())
+    assert info["auxiliary_stft_ddr_is_runtime_source"] is False

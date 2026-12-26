@@ -1,13 +1,13 @@
 // SVA checker for i2c_slave (Verilator --assert; bound).
 // Properties:
-//   - FSM state is always legal (ST_IDLE=0..ST_ACK_D=6).
+//   - FSM state is legal including readback/read-ACK states.
 module i2c_slave_sva (
     input             sys_clk,
     input             rst_n,
-    input [2:0]       state
+    input [3:0]       state
 );
     a_state_legal: assert property (@(posedge sys_clk) disable iff (!rst_n)
-        state <= 3'd6);
+        state <= 4'd8);
 
     c_state_idle:  cover property (@(posedge sys_clk) disable iff (!rst_n) state == 3'd0);
     c_state_addr:  cover property (@(posedge sys_clk) disable iff (!rst_n) state == 3'd1);

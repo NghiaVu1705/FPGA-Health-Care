@@ -1,0 +1,41 @@
+{
+  "model_version": "tinycnn_v2",
+  "dataset": "real",
+  "tile_bytes": 2048,
+  "stage": "hardware_ste_finetuned",
+  "modality": "eeg",
+  "checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/checkpoints/eeg_best_qat.pt",
+  "num_classes": 6,
+  "active_classes": 6,
+  "input_divisor": 127.0,
+  "input_scale": 0.007874015748031496,
+  "calib_accuracy": 0.32857142857142857,
+  "calib_balanced_accuracy": 0.32857142857142857,
+  "calib_macro_f1": 0.2991626680847767,
+  "weight_scales": {
+    "conv1": 0.05428100946381336,
+    "dw2": 0.028391361236572266,
+    "pw2": 0.019476625863022692,
+    "fc": 0.007891015743646096
+  },
+  "activation_scales": {
+    "conv1": 0.054708418987150474,
+    "dw2": 0.04970388755667002,
+    "pw2_pool": 0.061956097400256704,
+    "logits": 0.03128937856001898
+  },
+  "shifts": {
+    "conv1": 7,
+    "dw2": 5,
+    "pw2": 6,
+    "fc": 6
+  },
+  "percentile": 99.9,
+  "shift_refined": true,
+  "hex": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260609/weights/eeg_weights.hex",
+  "hardware_finetune_val_accuracy": 0.32857142857142857,
+  "hardware_finetune_val_balanced_accuracy": 0.32857142857142857,
+  "hardware_finetune_val_macro_f1": 0.2991626680847767,
+  "hardware_finetune_val_min_recall": 0.05714285714285714,
+  "hardware_finetune_best_epoch": 0
+}

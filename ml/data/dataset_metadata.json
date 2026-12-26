@@ -1,0 +1,388 @@
+{
+  "seed": 20261226,
+  "dataset_source": "real_physionet",
+  "real_data": true,
+  "patient_disjoint_verified": true,
+  "adc_range_int16": [
+    -2048,
+    2047
+  ],
+  "stft_implementation_version": "stft64-corrected-v2",
+  "stft_fingerprint": "8c87cf82458f4d76ed16a0ecbf18536088aba6d9bbfd65cc6e9e99dca2d9170e",
+  "modalities": {
+    "ecg": {
+      "source": "PhysioNet ptb-xl v1.0.3 (records500, single-superclass conf>=50, Lead II)",
+      "license": "CC BY 4.0",
+      "doi": "10.13026/kfzx-aw45",
+      "fs_native_hz": 500,
+      "fs_hz": 500,
+      "resampling": "none (native 500 Hz)",
+      "channel": "Lead II",
+      "preprocessing": "0.5-45 Hz Butterworth BP (ord 3) + 50 Hz notch (Q=30), 2 centered non-overlapping windows [452:2500]/[2500:4548], zero-mean + p99.5->1750 clipped to signed 12-bit SPI [-2048, 2047]",
+      "active_classes": 5,
+      "classes": [
+        "NORM",
+        "MI",
+        "STTC",
+        "CD",
+        "HYP",
+        "RESERVED"
+      ],
+      "download_bytes": 333601697,
+      "records_total": 2766,
+      "records_per_split": {
+        "train": 1889,
+        "val": 443,
+        "test": 434
+      },
+      "n_samples": 2048,
+      "patient_disjoint_verified": true,
+      "raw_split_sha256": {
+        "train_x": "c450a44b46ebfaf44bb3a3e58fefc79f1f7e024f13a1ce682d29125bddb8e737",
+        "train_y": "d42aae8594914dcb3fe27dc4b4b79215c9ba0fbc24b3b8d3a618bfcb2badb7e1",
+        "train_pid": "cb858bb973f966e7e83831ccff5c3ff6a25aef06efc5eb5ed01487c7f8913bce",
+        "val_x": "ec949fc873843644c25967a247480b4775665d076c84ce4087a64f1ece78739c",
+        "val_y": "dc228148df740746253372cb08900b0a0bdedcffdc2ef9fa46c966ca12647bb3",
+        "val_pid": "4ca77f5f2788512da4323d698766375ff56fff069820640fa886a3c63f366254",
+        "test_x": "d496d46ea1c4d8983019684b2f4295d8011e5cf7786f0e96a05eac018bbbf15d",
+        "test_y": "6a8bf1e505c573d65c7c614587da4f15aaa875ef63954888b9412405198df1a0",
+        "test_pid": "050d41c46d9b77e11785e82b1be77977ed4c36d771e39f65e906e6af3b174468"
+      },
+      "splits": {
+        "train": {
+          "x": "ecg_train_x.npy",
+          "y": "ecg_train_y.npy",
+          "pid": "ecg_train_pid.npy",
+          "spec": "ecg_train_spec.npy",
+          "x_shape": [
+            3778,
+            2048
+          ],
+          "y_shape": [
+            3778
+          ],
+          "spec_shape": [
+            3778,
+            32,
+            32
+          ],
+          "n_subjects": 1877,
+          "class_counts": {
+            "NORM": 800,
+            "MI": 800,
+            "STTC": 800,
+            "CD": 800,
+            "HYP": 578
+          }
+        },
+        "val": {
+          "x": "ecg_val_x.npy",
+          "y": "ecg_val_y.npy",
+          "pid": "ecg_val_pid.npy",
+          "spec": "ecg_val_spec.npy",
+          "x_shape": [
+            886,
+            2048
+          ],
+          "y_shape": [
+            886
+          ],
+          "spec_shape": [
+            886,
+            32,
+            32
+          ],
+          "n_subjects": 434,
+          "class_counts": {
+            "NORM": 200,
+            "MI": 200,
+            "STTC": 200,
+            "CD": 200,
+            "HYP": 86
+          }
+        },
+        "test": {
+          "x": "ecg_test_x.npy",
+          "y": "ecg_test_y.npy",
+          "pid": "ecg_test_pid.npy",
+          "spec": "ecg_test_spec.npy",
+          "x_shape": [
+            868,
+            2048
+          ],
+          "y_shape": [
+            868
+          ],
+          "spec_shape": [
+            868,
+            32,
+            32
+          ],
+          "n_subjects": 431,
+          "class_counts": {
+            "NORM": 200,
+            "MI": 200,
+            "STTC": 200,
+            "CD": 200,
+            "HYP": 68
+          }
+        }
+      },
+      "elapsed_s": 271.8
+    },
+    "eeg": {
+      "source": "PhysioNet eegmmidb v1.0.0 (30 clean subjects, runs R01..R06, channel Cz)",
+      "license": "ODC-By v1.0",
+      "doi": "10.13026/C28G6P",
+      "fs_native_hz": 160,
+      "fs_hz": 256,
+      "resampling": "scipy.signal.resample_poly(up=8, down=5) (160->256 Hz exact)",
+      "channel": "Cz..",
+      "excluded_subjects": [
+        "S038",
+        "S088",
+        "S089",
+        "S092",
+        "S100",
+        "S104"
+      ],
+      "preprocessing": "1-45 Hz Butterworth BP (ord 4) @ 160 Hz -> resample_poly(8,5) -> 256 Hz; zero-mean + p99.5->1750 clipped to signed 12-bit SPI [-2048, 2047]; train 14 win/run (50% overlap R01/R02), val/test 7 non-overlap win/run",
+      "active_classes": 6,
+      "classes": [
+        "EyesOpen",
+        "EyesClosed",
+        "FistExec",
+        "FistImag",
+        "FeetExec",
+        "FeetImag"
+      ],
+      "download_bytes": 384200160,
+      "records_total": 180,
+      "records_per_split": {
+        "train": 120,
+        "val": 30,
+        "test": 30
+      },
+      "n_samples": 2048,
+      "patient_disjoint_verified": true,
+      "raw_split_sha256": {
+        "train_x": "c44fc85c018341560faaf5cb5facfc5e59d72cfe0e444c3b8e27b512bcbc333e",
+        "train_y": "6268be2abf42aade5e307a7fbf36c7f5063e478dd1ca782177862fcf8a8674f2",
+        "train_pid": "3fe623a95fdd349d7a84b467e2c46c95b2ea5a1339b0768b34e66371f119fbcc",
+        "val_x": "11c43c5f0add57214cf666e062af915673b723f3d5e2727edb9f3dca1b9941e4",
+        "val_y": "1ace5b21fc464961b939c8d6b353e055be6d179dd846a923243b692927210cd4",
+        "val_pid": "a8987a6f76a40d12a9b4de201ba2d45c3e2ab9591f60c78de004e4aadcea2606",
+        "test_x": "9ac549c4c4d4e366bfe7880b069786b5713896bec58955b266773ec98754a85e",
+        "test_y": "3c6899a0be39dd43b449d283da85f2e0cad701e760f6a8757589e48817b038a6",
+        "test_pid": "8354752fd6c091d68aea568d7834e5d13efd7f2d636b4c05bc4a91a0b7f39bae"
+      },
+      "splits": {
+        "train": {
+          "x": "eeg_train_x.npy",
+          "y": "eeg_train_y.npy",
+          "pid": "eeg_train_pid.npy",
+          "spec": "eeg_train_spec.npy",
+          "x_shape": [
+            1680,
+            2048
+          ],
+          "y_shape": [
+            1680
+          ],
+          "spec_shape": [
+            1680,
+            32,
+            32
+          ],
+          "n_subjects": 20,
+          "class_counts": {
+            "EyesOpen": 280,
+            "EyesClosed": 280,
+            "FistExec": 280,
+            "FistImag": 280,
+            "FeetExec": 280,
+            "FeetImag": 280
+          }
+        },
+        "val": {
+          "x": "eeg_val_x.npy",
+          "y": "eeg_val_y.npy",
+          "pid": "eeg_val_pid.npy",
+          "spec": "eeg_val_spec.npy",
+          "x_shape": [
+            210,
+            2048
+          ],
+          "y_shape": [
+            210
+          ],
+          "spec_shape": [
+            210,
+            32,
+            32
+          ],
+          "n_subjects": 5,
+          "class_counts": {
+            "EyesOpen": 35,
+            "EyesClosed": 35,
+            "FistExec": 35,
+            "FistImag": 35,
+            "FeetExec": 35,
+            "FeetImag": 35
+          }
+        },
+        "test": {
+          "x": "eeg_test_x.npy",
+          "y": "eeg_test_y.npy",
+          "pid": "eeg_test_pid.npy",
+          "spec": "eeg_test_spec.npy",
+          "x_shape": [
+            210,
+            2048
+          ],
+          "y_shape": [
+            210
+          ],
+          "spec_shape": [
+            210,
+            32,
+            32
+          ],
+          "n_subjects": 5,
+          "class_counts": {
+            "EyesOpen": 35,
+            "EyesClosed": 35,
+            "FistExec": 35,
+            "FistImag": 35,
+            "FeetExec": 35,
+            "FeetImag": 35
+          }
+        }
+      },
+      "elapsed_s": 34.4
+    },
+    "emg": {
+      "source": "PhysioNet grabmyo v1.1.0 (Session1, 43 participants, gestures 11..16, trials [1, 2], bipolar F1-F9)",
+      "license": "CC BY 4.0",
+      "doi": "10.13026/89dm-f662",
+      "fs_native_hz": 2048,
+      "fs_hz": 1000,
+      "resampling": "scipy.signal.resample_poly(up=125, down=256) (2048->1000 Hz exact)",
+      "channel": "F1 - F9 (bipolar longitudinal forearm, converted to physical mV prior to subtraction)",
+      "preprocessing": "20-450 Hz Butterworth BP (ord 4) + 60 Hz notch (Q=30) @ 2048 Hz -> resample_poly(125,256) -> 1000 Hz; 2 centered non-overlapping windows; zero-mean + p99.5->1750 clipped to signed 12-bit [-2048, 2047]",
+      "active_classes": 6,
+      "classes": [
+        "WristExt",
+        "WristFlex",
+        "Supination",
+        "Pronation",
+        "HandOpen",
+        "HandClose"
+      ],
+      "download_bytes": 339779141,
+      "records_total": 516,
+      "records_per_split": {
+        "train": 360,
+        "val": 72,
+        "test": 84
+      },
+      "n_samples": 2048,
+      "patient_disjoint_verified": true,
+      "raw_split_sha256": {
+        "train_x": "a80630d88b29a6ca510720377a8cd888d7b8506206c90ebdb78e1270e6dcbc00",
+        "train_y": "ffcec6d7aa381ca314bbb0eede472d01942b620bebc685166290f7b26a2546d3",
+        "train_pid": "3016b3c4b923fddec4896c29f1842828dc96ae68e5d0c8851f25e18ec9de0917",
+        "val_x": "996eff64d75fba7677bed3215d29425b1943e2ac92732f22d5b73aeae9a291e8",
+        "val_y": "296d885ec994c58303e894a0a5ccde2bc4a574a705f75304d047f0880b2490cd",
+        "val_pid": "eb9c4e49dd8a1debb0f7e4f964e132d94c330c2abd0e752a139fc273b7343982",
+        "test_x": "04fb36f403a6a375759e9180f5d3239ad78fd451d64e9e053e09b02daea277a2",
+        "test_y": "871e385d54140a73d2ca1cc2c833d7ff72911ab0213adf1f924ade7e400fbee7",
+        "test_pid": "9b583d55053f827e630c96ec26cb197155c2868e0376d5e0e1c238d100e2c25c"
+      },
+      "splits": {
+        "train": {
+          "x": "emg_train_x.npy",
+          "y": "emg_train_y.npy",
+          "pid": "emg_train_pid.npy",
+          "spec": "emg_train_spec.npy",
+          "x_shape": [
+            720,
+            2048
+          ],
+          "y_shape": [
+            720
+          ],
+          "spec_shape": [
+            720,
+            32,
+            32
+          ],
+          "n_subjects": 30,
+          "class_counts": {
+            "WristExt": 120,
+            "WristFlex": 120,
+            "Supination": 120,
+            "Pronation": 120,
+            "HandOpen": 120,
+            "HandClose": 120
+          }
+        },
+        "val": {
+          "x": "emg_val_x.npy",
+          "y": "emg_val_y.npy",
+          "pid": "emg_val_pid.npy",
+          "spec": "emg_val_spec.npy",
+          "x_shape": [
+            144,
+            2048
+          ],
+          "y_shape": [
+            144
+          ],
+          "spec_shape": [
+            144,
+            32,
+            32
+          ],
+          "n_subjects": 6,
+          "class_counts": {
+            "WristExt": 24,
+            "WristFlex": 24,
+            "Supination": 24,
+            "Pronation": 24,
+            "HandOpen": 24,
+            "HandClose": 24
+          }
+        },
+        "test": {
+          "x": "emg_test_x.npy",
+          "y": "emg_test_y.npy",
+          "pid": "emg_test_pid.npy",
+          "spec": "emg_test_spec.npy",
+          "x_shape": [
+            168,
+            2048
+          ],
+          "y_shape": [
+            168
+          ],
+          "spec_shape": [
+            168,
+            32,
+            32
+          ],
+          "n_subjects": 7,
+          "class_counts": {
+            "WristExt": 28,
+            "WristFlex": 28,
+            "Supination": 28,
+            "Pronation": 28,
+            "HandOpen": 28,
+            "HandClose": 28
+          }
+        }
+      },
+      "elapsed_s": 66.7
+    }
+  }
+}

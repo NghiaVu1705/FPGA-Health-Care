@@ -1,0 +1,15 @@
+[options]
+mode bmc
+depth 24
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv sync_fifo.v frame_sample_queue.v frame_sample_queue_formal.sv
+prep -top frame_sample_queue_formal
+
+[files]
+../../rtl/common/sync_fifo.v
+../../rtl/common/frame_sample_queue.v
+frame_sample_queue_formal.sv

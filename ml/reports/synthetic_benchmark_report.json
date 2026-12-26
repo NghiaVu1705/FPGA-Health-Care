@@ -1,0 +1,324 @@
+{
+  "model_version": "tinycnn_v2",
+  "split": "test",
+  "modalities": {
+    "eeg": {
+      "accuracy": 0.9922222222222222,
+      "macro_f1": 0.992222135801509,
+      "min_recall": 0.9733333333333334,
+      "per_class": [
+        {
+          "class": 0,
+          "precision": 0.9735099337748344,
+          "sensitivity": 0.98,
+          "f1": 0.9767441860465117,
+          "support": 150
+        },
+        {
+          "class": 1,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 2,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 3,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 4,
+          "precision": 0.9798657718120806,
+          "sensitivity": 0.9733333333333334,
+          "f1": 0.9765886287625419,
+          "support": 150
+        },
+        {
+          "class": 5,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        }
+      ],
+      "confusion_matrix": [
+        [
+          147,
+          0,
+          0,
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          150,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          150,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          150,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          0,
+          0,
+          146,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          150
+        ]
+      ],
+      "shifts": {
+        "conv1": 7,
+        "dw2": 6,
+        "pw2": 5,
+        "fc": 8
+      },
+      "predictions": "ml/reports/eeg_test_predictions.npz"
+    },
+    "ecg": {
+      "accuracy": 0.9977777777777778,
+      "macro_f1": 0.9977777777777778,
+      "min_recall": 0.9933333333333333,
+      "per_class": [
+        {
+          "class": 0,
+          "precision": 0.9933333333333333,
+          "sensitivity": 0.9933333333333333,
+          "f1": 0.9933333333333333,
+          "support": 150
+        },
+        {
+          "class": 1,
+          "precision": 0.9933333333333333,
+          "sensitivity": 0.9933333333333333,
+          "f1": 0.9933333333333333,
+          "support": 150
+        },
+        {
+          "class": 2,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 3,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 4,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 5,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        }
+      ],
+      "confusion_matrix": [
+        [
+          149,
+          1,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          149,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          150,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          150,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          150,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          150
+        ]
+      ],
+      "shifts": {
+        "conv1": 7,
+        "dw2": 3,
+        "pw2": 5,
+        "fc": 8
+      },
+      "predictions": "ml/reports/ecg_test_predictions.npz"
+    },
+    "emg": {
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "min_recall": 1.0,
+      "per_class": [
+        {
+          "class": 0,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 1,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 2,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 3,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 4,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        },
+        {
+          "class": 5,
+          "precision": 1.0,
+          "sensitivity": 1.0,
+          "f1": 1.0,
+          "support": 150
+        }
+      ],
+      "confusion_matrix": [
+        [
+          150,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          150,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          150,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          150,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          150,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          150
+        ]
+      ],
+      "shifts": {
+        "conv1": 5,
+        "dw2": 5,
+        "pw2": 6,
+        "fc": 10
+      },
+      "predictions": "ml/reports/emg_test_predictions.npz"
+    }
+  }
+}

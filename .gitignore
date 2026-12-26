@@ -17,13 +17,21 @@
 .mypy_cache/
 .ruff_cache/
 
-# Generated biomedical datasets and inference outputs.  They are reproducible
-# from software/datasets/generate_data.py and software/inference.py.
-software/dataset/*.npy
-software/dataset/*_spec.meta.json
-software/reports/*.npz
-software/reports/*.log
-software/reports/integer_inference_report.json
+# Generated biomedical datasets and inference outputs (reproducible from ml/)
+ml/data/*.npy
+ml/data/*_spec.meta.json
+ml/reports/*.npz
+ml/reports/*.log
+ml/reports/integer_inference_report.json
+
+# AE350 firmware build intermediates (keep build/itcm0..3 ready for fpga/scripts/build_gowin.sh)
+firmware/ae350/build/*.o
+firmware/ae350/build/*.elf
+firmware/ae350/build/*.bin
+firmware/ae350/build/*.dis
+firmware/ae350/build/*.map
+firmware/ae350/build/*.dylib
+firmware/ae350/build/*.so
 
 # Simulation build products and transient reports
 verification/build/
@@ -40,14 +48,17 @@ verification/formal/*/
 **/*.fst
 **/*.ghw
 
-# Gowin-generated output and machine-local project state.  Selected final
-# evidence is copied to artifacts/pnr/ after a successful release build.
-Gowin/impl/
-Gowin/*.gprj.user
+# Gowin-generated output and machine-local project state
+fpga/impl/
+fpga/*.gprj.user
 build_gowin/
 
-# Temporary publication/editor files. README.md stays at the repository root;
-# the canonical specification, diagram, slide deck, and paper live in docs/.
+# Transient build/verification outputs and scratch directories
+output/
+tmp/
+scratch_asic_tree*.txt
+
+# Temporary publication/editor files
 *.inspect.ndjson
 *.docx.tmp
 *.pptx.tmp

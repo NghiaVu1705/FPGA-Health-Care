@@ -1,0 +1,21 @@
+cold_boot_id,status,run_id,utc_off,utc_on,power_off_monotonic_ns,power_on_monotonic_ns,rails_deenergized_confirmed,power_trace,programming_log,calibration_log,readback_log,status_log,bitstream_sha256,notes
+1,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+2,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+3,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+4,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+5,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+6,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+7,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+8,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+9,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+10,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+11,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+12,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+13,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+14,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+15,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+16,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+17,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+18,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+19,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent
+20,NOT_RUN,,,,,,,,,,,,,TEMPLATE ONLY - board absent

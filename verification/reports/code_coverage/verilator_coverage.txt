@@ -1,3 +1,0 @@
-Annotation Summary:
-  lines with all attached points covered : 38.00%  (859/2222)
-See lines with '%00' in reports/code_coverage/annotated

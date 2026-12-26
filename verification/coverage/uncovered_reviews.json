@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "policy": "Every uncovered owned line requires an explicit source-hashed noncritical review or a specific evidence-backed waiver. No blanket exclusions.",
+  "reviews": []
+}

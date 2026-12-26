@@ -1,0 +1,6 @@
+# Keep generated/downloaded biomedical arrays and raw caches out of Git.
+# Only dataset_metadata.json files are tracked for provenance.
+*.npy
+*.npz
+*_spec.meta.json
+raw/

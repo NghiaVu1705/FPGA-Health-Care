@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/sipeed/TangMega-138KPro-example",
+  "commit": "d3cebf1703f1bcd06dca8a53bf2b660c86a5ec16",
+  "module": "DDR3_Memory_Interface_Top",
+  "status": "Unmodified upstream artifact; current-tool/package implementation and hardware are not yet verified",
+  "files": [
+    {
+      "path": "rtl/ip/ddr3/ddr3_memory_interface.v",
+      "source": "output/rtl_demo_continuous_20260911/ddr/sources/upstream/pro_ddr_test/src/ddr3_memory_interface/ddr3_memory_interface.v",
+      "sha256": "aa0fdac4fbbf5c2b498203202f9806deecda9b0cbf57d666666aa0d86f02be33",
+      "bytes": 2464512,
+      "role": "compile"
+    },
+    {
+      "path": "rtl/ip/ddr3/ddr3_memory_interface.ipc",
+      "source": "output/rtl_demo_continuous_20260911/ddr/sources/upstream/pro_ddr_test/src/ddr3_memory_interface/ddr3_memory_interface.ipc",
+      "sha256": "ca403b7ee8305306782130142dc0b4f8d1570478f0f424b7df43b638f8d835d3",
+      "bytes": 711,
+      "role": "provenance_only"
+    },
+    {
+      "path": "rtl/ip/ddr3/ddr3_memory_interface_tmp.v",
+      "source": "output/rtl_demo_continuous_20260911/ddr/sources/upstream/pro_ddr_test/src/ddr3_memory_interface/ddr3_memory_interface_tmp.v",
+      "sha256": "c91664363fed2fcdb9c52b857ca581f6629af155f46a81709b21ad5c6595dac8",
+      "bytes": 2275,
+      "role": "provenance_only"
+    },
+    {
+      "path": "rtl/ip/ddr3/temp/DDR3/gwmc_param.v",
+      "source": "output/rtl_demo_continuous_20260911/ddr/sources/upstream/pro_ddr_test/src/ddr3_memory_interface/temp/DDR3/gwmc_param.v",
+      "sha256": "08fbe60603f5999854ea61587a022c92910ebfcd701458eefb4e01936f8143d9",
+      "bytes": 912,
+      "role": "provenance_only"
+    }
+  ]
+}

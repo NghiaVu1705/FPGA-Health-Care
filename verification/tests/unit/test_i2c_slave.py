@@ -114,14 +114,14 @@ async def test_i2c_register_writes_and_recovery(dut):
     assert a == 1, f"unmatched address must NAK, got {a}"
     cover("i2c.invalid_address")
 
-    # Unknown register (0x7F): bytes are still ACKed at protocol level but the
-    # write is ignored, so vitals stay unchanged.
+    # Unknown register (0x7F): address is ACKed, register is NAKed, and the
+    # following byte is ignored/NAKed. Both vitals must stay unchanged.
     old_spo2 = int(dut.spo2_raw.value)
     old_temp = int(dut.temp_raw.value)
     a, r, d = await write_register(dut, 0x90, 0x7F, 33)
     assert int(dut.spo2_raw.value) == old_spo2
     assert int(dut.temp_raw.value) == old_temp
-    assert (a, r, d) == (0, 0, 0)
+    assert (a, r, d) == (0, 1, 1), f"unsupported register must NAK, got {(a, r, d)}"
     cover("i2c.invalid_register")
 
     # Repeated start / stop recovery.

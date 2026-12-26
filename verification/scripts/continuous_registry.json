@@ -1,0 +1,618 @@
+{
+  "schema_version": 1,
+  "scope": "CONTINUOUS_DEMO_SIMULATION_ONLY",
+  "purpose": "Changed FC/CDC/PLL/top and actual continuous ingress acceptance. Full41group/45requirement signoff remains separate; no favorable coverage exclusions.",
+  "suites": {
+    "acq_core": {
+      "scope": "three-queue shared core DSP/metadata and fault checks; excludes final top",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_core",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_core/icarus/assert-0/seed-{seed}/reports/acq_core_icarus_results.xml",
+          "expected": [
+            "ready_only_rr_2048_bitexact_tags_and_freshness",
+            "cancel_prefetch_then_new_epoch_and_calibration_loss"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "implemented": true
+    },
+    "acq_faults": {
+      "scope": "2048sample unit cancellation/load/inference boundaries and invalid class; declared counter presets, no final top",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_faults",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_faults/icarus/assert-0/seed-{seed}/reports/acq_faults_icarus_results.xml",
+          "expected": [
+            "cancellation_all_phases_and_result_same_edge",
+            "watchdog_success_timeout_and_invalid_class",
+            "prefetch_crc_corruption_missing_expected_and_revocation"
+          ]
+        }
+      ],
+      "timeout": 300,
+      "seeds": [
+        1
+      ],
+      "implemented": true
+    },
+    "cdc_protocol": {
+      "scope": "pending-latest display mailbox digital transfer/reset only; excludes complete CDC/RDC inventory",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=cdc_protocol",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/cdc_protocol/icarus/assert-0/seed-{seed}/reports/cdc_protocol_icarus_results.xml",
+          "expected": [
+            "ratio_phase_pending_latest",
+            "one_sided_reset_every_transfer_phase",
+            "source_clock_pause_holds_pending",
+            "conditioned_release_and_fresh_startup"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3
+      ],
+      "timeout": 300,
+      "implemented": true
+    },
+    "video_epoch": {
+      "scope": "waveform initialized range,epoch/reset and descriptor acknowledgement; not full video path or physical timing",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=video_epoch",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/video_epoch/icarus/assert-0/seed-{seed}/reports/video_epoch_icarus_results.xml",
+          "expected": [
+            "initialized_range_reset_and_five_register_latency",
+            "mode_handoff_and_pixel_only_reset",
+            "source_reset_blocks_writes_and_counter_saturates"
+          ]
+        }
+      ],
+      "timeout": 300,
+      "implemented": true,
+      "seeds": [
+        1
+      ]
+    },
+    "video_timing": {
+      "scope": "digital coordinates/DE/HS/VS and frame cycles; excludes PLL/physical clocks",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=video_timing",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/video_timing/icarus/assert-0/seed-{seed}/reports/video_timing_icarus_results.xml",
+          "expected": [
+            "exact_720p_active_coordinates"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "implemented": true
+    },
+    "top_health": {
+      "scope": "Actual top exhaustive32768 fresh masks,32VS mailbox boundary atomic/held vectors, wholepayload sample/publication at1024edges; whitebox boundaries, no serial end-to-end claim.",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=top_health",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/top_health/icarus/assert-0/seed-{seed}/reports/top_health_icarus_results.xml",
+          "expected": [
+            "stale_or_faulted_sources_are_unavailable_to_osd",
+            "frame_snapshot_is_atomic_and_held_between_vs_edges",
+            "periodic_publication_preserves_complete_sample_and_cadence"
+          ]
+        }
+      ],
+      "timeout": 300,
+      "implemented": true,
+      "seeds": [
+        1
+      ]
+    },
+    "top_boot_timeout": {
+      "scope": "Actual top external-IP status fault injection; reducedBOOT_TIMEOUT1024 deadline/reset and digitalPLLlockloss; no physical PLL proof",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=top_boot_timeout",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/top_boot_timeout/icarus/assert-0/seed-{seed}/reports/top_boot_timeout_icarus_results.xml",
+          "expected": [
+            "calibration_never_ready_deadline_and_sticky_reset",
+            "digital_pll_lock_loss_resets_both_domains"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "implemented": true
+    },
+    "telemetry_framing": {
+      "scope": "133-byte telemetry packet snapshot/XOR/stall/reset; not final-top acquisition conservation",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=telemetry_framing",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/telemetry_framing/icarus/assert-0/seed-{seed}/reports/telemetry_framing_icarus_results.xml",
+          "expected": [
+            "atomic_bytes_stalls_reset_and_counter"
+          ]
+        }
+      ],
+      "timeout": 300,
+      "implemented": true,
+      "seeds": [
+        1
+      ]
+    },
+    "completion_clock_profile": {
+      "scope": "Actual live fractionalPLL/nativeCLKDIV arithmetic and SDC ratios/waveform. Analog frequency and physical timing remain separate.",
+      "argv": [
+        "{python}",
+        "{root}/verification/scripts/run_clock_profile.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/clock"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "clock/results.xml",
+          "expected": [
+            "configured_frequency_within_spec",
+            "configured_pixel_serial_exact_5_to_1",
+            "generated_clocks_match_actual_source",
+            "configured_pfd_vco_in_declared_limits",
+            "configured_clock_topology_and_waveform"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "implemented": true
+    },
+    "fc_pipeline": {
+      "implemented": true,
+      "scope": "Actual fc_pipeline scoped digital contract",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=fc_pipeline",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/fc_pipeline/icarus/assert-0/seed-{seed}/reports/fc_pipeline_icarus_results.xml",
+          "expected": [
+            "shifts_signed_wrap_saturation_and_all_argmax_ties",
+            "repeated_frames_busy_requests_and_reset_recovery"
+          ]
+        }
+      ]
+    },
+    "reset_sync": {
+      "implemented": true,
+      "scope": "Actual reset_sync scoped digital contract",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=reset_sync",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/reset_sync/icarus/assert-0/seed-{seed}/reports/reset_sync_icarus_results.xml",
+          "expected": [
+            "asynchronous_assertion_and_exact_release"
+          ]
+        }
+      ]
+    },
+    "native_top_continuous": {
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "continuous",
+        "--frames",
+        "20",
+        "--sample-rate",
+        "2800",
+        "--replay-frames",
+        "20",
+        "--max-sim-seconds",
+        "35",
+        "--timeout-seconds",
+        "2300",
+        "--seed",
+        "{seed}"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 2400,
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_boot_ddr_512_bytes",
+            "native_continuous_pin_samples",
+            "native_continuous_spectrogram",
+            "native_continuous_class_tags",
+            "native_continuous_replay_modes",
+            "native_continuous_cancel_flush",
+            "native_continuous_ddr_phases",
+            "native_continuous_fault_waveform",
+            "native_continuous_reset_recovery",
+            "native_continuous_vitals_telemetry",
+            "native_continuous_progress",
+            "native_continuous_rgb"
+          ]
+        }
+      ],
+      "scope": "Actual continuous live20frames/channel+64tail at2800S/s,capacity-burst replay min20commits/channel/case,modecancellation,4352EEG terminalfault/waveform,globalreset andonecleanrecoveryframe/channel;all independent numerical values unchanged",
+      "implemented": true,
+      "source_sha256": {
+        "verification/tests/native/campaign_scoreboard.py": "28ae4a122409bf74de0b48d7d80646a6e591e0ebb7df327bdaf87716faa9f97b",
+        "verification/tests/native/continuous_scoreboard.py": "dd4b164913a857a3b7259286c2ba49472c1c599a8c7e3e5f1eb2eda3ca0e6fd2",
+        "verification/tests/native/native_continuous.cpp": "01362c5b9369ec5829bdc7a1af5a4bf64ccb0a5d6cb60df5e865f88aa22d1e06",
+        "verification/tests/native/native_top.cpp": "81072a549eea6c1289f3dc1eda1e8b8d1d246c81a574afd9e6d467925b753df2",
+        "verification/tests/native/native_top_tb.v": "687620ac4eb92d101b4b5754e35d351f0b76e0473b29a359e648047b64c32b75",
+        "verification/tests/native/run_native_top.py": "30c78442b8d0ea7bfde96bde5d9390efb48a427f6567cd66f575533a575ef058"
+      },
+      "limitations": {
+        "REPLAY_FAST": 1,
+        "sys_hz": 50000000,
+        "ui_hz": 100000000,
+        "pixel_hz": 74250000,
+        "unused_serializer_clock": "static",
+        "ddr": "SIMULATION_ONLY byteaddressed alwaysready 256bit response, controlledmemorycorruptiontestinput",
+        "SPI_hz": 1000000,
+        "UART_baud": 115200,
+        "I2C_hz": 100000,
+        "fault_SPI_samples": 4352,
+        "fault_SPI_rate": 50000,
+        "I2C_vitals_period_ms": 200,
+        "live_partial_tail_per_channel": 64,
+        "fault_queue_contract": "4096full then offending sample drop1 and atomic4096flush; remaining255 accepted; waveform seesall4352"
+      }
+    },
+    "primitive_dsp": {
+      "implemented": true,
+      "scope": "Actual primitive_dsp simulation/config scope; physicalandfullL1 separate",
+      "argv": [
+        "{python}",
+        "{root}/verification/scripts/run_primitive_dsp_check.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/check"
+      ],
+      "timeout": 600,
+      "seeds": [
+        1
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "check/results.xml",
+          "expected": [
+            "actual_primitive_rom_all_words_and_registered_latency",
+            "primitive_stft_2048_samples_exact_1024_bytes_stalled_drain",
+            "primitive_fft_exact_complex_all64_bins"
+          ]
+        }
+      ]
+    },
+    "preflight": {
+      "implemented": true,
+      "scope": "Actual preflight simulation/config scope; physicalandfullL1 separate",
+      "argv": [
+        "{python}",
+        "{root}/verification/scripts/run_preflight.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/check"
+      ],
+      "timeout": 600,
+      "seeds": [
+        1
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "check/results.xml",
+          "expected": [
+            "deployment_configuration_and_roms",
+            "canonical_weight_image_check",
+            "whole_top_strict_lint"
+          ]
+        }
+      ]
+    },
+    "replay_source": {
+      "implemented": true,
+      "scope": "Actual50MHz one-second replay cadence256/500/1000 plus fastboundarywrap/reset/flush; no physicalsamplingclaim",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=replay_source",
+        "SIM=verilator",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "timeout": 300,
+      "seeds": [
+        1
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/replay_source/verilator/assert-0/seed-{seed}/reports/replay_source_verilator_results.xml",
+          "expected": [
+            "nominal_rates_have_exact_fractional_cadence",
+            "address_wrap_flush_disable_and_reset_restart_at_zero"
+          ]
+        }
+      ]
+    },
+    "replay_vitals_icarus": {
+      "implemented": true,
+      "scope": "Actualtopwhiteboxmillisecondticks: replay1Hzvitalfreshnessandreturnlive, notphysicalpin-rateclaim",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=replay_vitals",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "timeout": 120,
+      "seeds": [
+        1
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/replay_vitals/icarus/assert-0/seed-{seed}/reports/replay_vitals_icarus_results.xml",
+          "expected": [
+            "replay_vitals_refresh_once_per_second_and_return_to_live"
+          ]
+        }
+      ]
+    },
+    "replay_vitals_verilator": {
+      "implemented": true,
+      "scope": "Actualtopwhiteboxmillisecondticks: replay1Hzvitalfreshnessandreturnlive, notphysicalpin-rateclaim",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=replay_vitals",
+        "SIM=verilator",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "timeout": 120,
+      "seeds": [
+        1
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/replay_vitals/verilator/assert-0/seed-{seed}/reports/replay_vitals_verilator_results.xml",
+          "expected": [
+            "replay_vitals_refresh_once_per_second_and_return_to_live"
+          ]
+        }
+      ]
+    },
+    "pll_controller": {
+      "implemented": true,
+      "scope": "Live V3 wrapper+real PLL_INIT37+vendorCLKDIV; 16 checks same phase and16 first-ready glitch. Analoglock/serialclock testinputs, no physicalclaim.",
+      "argv": [
+        "{python}",
+        "{root}/verification/scripts/run_pll_control_check.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/check"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "check/results.xml",
+          "expected": [
+            "pll_controller_reset_lock_requalification",
+            "pll_controller_first_ready_glitch_restarts_calibration"
+          ]
+        }
+      ]
+    },
+    "ddr_cdc_adapter_unit1": {
+      "implemented": true,
+      "scope": "Actual changed DDR adapter with independent digital native address-unit1 model; directed reset/calibration/quarantine/pause/read/partial-source checks. No physical DDR timing claim.",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=ddr_cdc_adapter",
+        "SIM=icarus",
+        "SEED={seed}",
+        "COMPLETION_NATIVE_UNIT=1",
+        "RUN_ROOT={run}/sim"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/ddr_cdc_adapter/icarus/assert-0/seed-{seed}/reports/ddr_cdc_adapter_icarus_results.xml",
+          "expected": [
+            "asynchronous_clock_sweep_lossless_transactions",
+            "one_sided_reset_calibration_loss_and_late_quarantine",
+            "bounded_ui_clock_pause_preserves_transaction",
+            "malformed_source_partial_mailbox_and_read_watchdogs"
+          ]
+        }
+      ]
+    },
+    "ddr_cdc_adapter_unit4": {
+      "implemented": true,
+      "scope": "Actual changed DDR adapter with independent digital native address-unit4 model; directed reset/calibration/quarantine/pause/read/partial-source checks. No physical DDR timing claim.",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=ddr_cdc_adapter",
+        "SIM=icarus",
+        "SEED={seed}",
+        "COMPLETION_NATIVE_UNIT=4",
+        "RUN_ROOT={run}/sim"
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300,
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/ddr_cdc_adapter/icarus/assert-0/seed-{seed}/reports/ddr_cdc_adapter_icarus_results.xml",
+          "expected": [
+            "asynchronous_clock_sweep_lossless_transactions",
+            "one_sided_reset_calibration_loss_and_late_quarantine",
+            "bounded_ui_clock_pause_preserves_transaction",
+            "malformed_source_partial_mailbox_and_read_watchdogs"
+          ]
+        }
+      ]
+    }
+  }
+}

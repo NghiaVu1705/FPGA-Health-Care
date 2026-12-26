@@ -1,0 +1,41 @@
+{
+  "model_version": "tinycnn_v2",
+  "dataset": "real",
+  "tile_bytes": 2048,
+  "stage": "hardware_ste_finetuned",
+  "modality": "ecg",
+  "checkpoint": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260713/checkpoints/ecg_best_qat.pt",
+  "num_classes": 6,
+  "active_classes": 5,
+  "input_divisor": 127.0,
+  "input_scale": 0.007874015748031496,
+  "calib_accuracy": 0.47742663656884876,
+  "calib_balanced_accuracy": 0.45481395348837206,
+  "calib_macro_f1": 0.4542214006627693,
+  "weight_scales": {
+    "conv1": 0.08470322766641933,
+    "dw2": 0.038367057409812146,
+    "pw2": 0.00828117836178757,
+    "fc": 0.014211456606707236
+  },
+  "activation_scales": {
+    "conv1": 0.0426850911074869,
+    "dw2": 0.05240644291404838,
+    "pw2_pool": 0.05555034893799335,
+    "logits": 0.2020995515954529
+  },
+  "shifts": {
+    "conv1": 6,
+    "dw2": 5,
+    "pw2": 7,
+    "fc": 8
+  },
+  "percentile": 99.9,
+  "shift_refined": true,
+  "hex": "/Users/m1/.gemini/antigravity/brain/e01a42cd-49a7-44ca-aff4-62a77078b688/scratch/bench_run2/seed_20260713/weights/ecg_weights.hex",
+  "hardware_finetune_val_accuracy": 0.4796839729119639,
+  "hardware_finetune_val_balanced_accuracy": 0.45681395348837206,
+  "hardware_finetune_val_macro_f1": 0.4554094649281081,
+  "hardware_finetune_val_min_recall": 0.27906976744186046,
+  "hardware_finetune_best_epoch": 53
+}

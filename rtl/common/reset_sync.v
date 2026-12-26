@@ -9,7 +9,12 @@ module reset_sync #(
     output rst_sync_n
 );
 
-reg [STAGES-1:0] sync_ff;
+// Functional contract unchanged: asynchronous assertion, release after STAGES
+// local rising edges. Gowin SUG550-2.4E sections 5.13/5.18 document register
+// preservation and register-only shift chains. ASYNC_REG records intent;
+// it does not establish physical
+// placement, recovery/removal closure or MTBF in Gowin.
+(* ASYNC_REG = "TRUE", syn_preserve = 1, syn_srlstyle = "registers" *) reg [STAGES-1:0] sync_ff;
 
 always @(posedge clk or negedge rst_async_n) begin
     if (!rst_async_n)

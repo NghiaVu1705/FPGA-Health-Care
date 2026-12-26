@@ -1,4 +1,4 @@
-"""Exhaustive 6-class -> 3-level severity-mapper coverage (biomed_shared_ai_system).
+"""Exhaustive 6-class -> 3-level severity-mapper coverage (biomed_ai_subsystem).
 
 The shared core folds each modality's 6 CNN diagnosis classes into 3 standardized
 severity levels (0=Normal, 1=Abnormal, 2=Critical) via the ``*_severity_map``
@@ -32,7 +32,9 @@ async def _reset(dut):
     for s in ("eeg_sample", "eeg_valid", "ecg_sample", "ecg_valid",
               "emg_sample", "emg_valid", "vitals_updated",
               "ddr_rd_data_valid", "ddr_rd_data_end", "ddr_rd_data",
-              "hamming_rom_data", "twiddle_rom_data"):
+              "hamming_rom_data", "twiddle_rom_data",
+              "apb_psel", "apb_penable", "apb_pwrite",
+              "apb_paddr", "apb_pwdata", "apb_pstrb"):
         getattr(dut, s).value = 0
     dut.spo2_raw.value = 98
     dut.temp_raw.value = 72

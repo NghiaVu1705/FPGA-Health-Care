@@ -1,0 +1,159 @@
+{
+  "seed": 20260609,
+  "split_ratios": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "modalities": {
+    "eeg": {
+      "fs_hz": 256,
+      "n_samples": 2048,
+      "samples_per_class": 1000,
+      "classes": [
+        "Normal Rest Awake",
+        "Absence Seizure",
+        "Tonic-Clonic Seizure",
+        "Early Alzheimer's",
+        "Major Depressive Disorder",
+        "Insomnia"
+      ],
+      "splits": {
+        "train": {
+          "x": "eeg_train_x.npy",
+          "y": "eeg_train_y.npy",
+          "x_shape": [
+            4200,
+            2048
+          ],
+          "y_shape": [
+            4200
+          ]
+        },
+        "val": {
+          "x": "eeg_val_x.npy",
+          "y": "eeg_val_y.npy",
+          "x_shape": [
+            900,
+            2048
+          ],
+          "y_shape": [
+            900
+          ]
+        },
+        "test": {
+          "x": "eeg_test_x.npy",
+          "y": "eeg_test_y.npy",
+          "x_shape": [
+            900,
+            2048
+          ],
+          "y_shape": [
+            900
+          ]
+        }
+      }
+    },
+    "ecg": {
+      "fs_hz": 500,
+      "n_samples": 2048,
+      "samples_per_class": 1000,
+      "classes": [
+        "Normal Sinus Rhythm",
+        "Atrial Fibrillation",
+        "Ventricular Premature Contraction",
+        "Left Bundle Branch Block",
+        "Myocardial Ischemia",
+        "Atrial Flutter"
+      ],
+      "splits": {
+        "train": {
+          "x": "ecg_train_x.npy",
+          "y": "ecg_train_y.npy",
+          "x_shape": [
+            4200,
+            2048
+          ],
+          "y_shape": [
+            4200
+          ]
+        },
+        "val": {
+          "x": "ecg_val_x.npy",
+          "y": "ecg_val_y.npy",
+          "x_shape": [
+            900,
+            2048
+          ],
+          "y_shape": [
+            900
+          ]
+        },
+        "test": {
+          "x": "ecg_test_x.npy",
+          "y": "ecg_test_y.npy",
+          "x_shape": [
+            900,
+            2048
+          ],
+          "y_shape": [
+            900
+          ]
+        }
+      }
+    },
+    "emg": {
+      "fs_hz": 1000,
+      "n_samples": 2048,
+      "samples_per_class": 1000,
+      "classes": [
+        "Normal",
+        "Myasthenia Gravis",
+        "Muscular Dystrophy",
+        "ALS",
+        "Polymyositis",
+        "Neuropathy"
+      ],
+      "splits": {
+        "train": {
+          "x": "emg_train_x.npy",
+          "y": "emg_train_y.npy",
+          "x_shape": [
+            4200,
+            2048
+          ],
+          "y_shape": [
+            4200
+          ]
+        },
+        "val": {
+          "x": "emg_val_x.npy",
+          "y": "emg_val_y.npy",
+          "x_shape": [
+            900,
+            2048
+          ],
+          "y_shape": [
+            900
+          ]
+        },
+        "test": {
+          "x": "emg_test_x.npy",
+          "y": "emg_test_y.npy",
+          "x_shape": [
+            900,
+            2048
+          ],
+          "y_shape": [
+            900
+          ]
+        }
+      }
+    }
+  },
+  "notes": [
+    "Primary *_x.npy arrays are raw int16 windows shaped (N, 2048).",
+    "ECG class 2 (VPC) guarantees >= 1 ectopic VPC beat per 4.096 s window with min(x) < -250.",
+    "Spectrograms are computed via bit-exact preprocess/stft_transform.py (stft64-corrected-v2)."
+  ]
+}

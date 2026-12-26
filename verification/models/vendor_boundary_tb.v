@@ -52,6 +52,7 @@ sync_fifo u_fifo (
 );
 
 TMDS_PLL u_pll (
+    .reset(~rst_n),
     .clkin(clk),
     .init_clk(clk),
     .clkout0(pll_clk0),

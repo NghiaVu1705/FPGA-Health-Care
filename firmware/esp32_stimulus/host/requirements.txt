@@ -1,0 +1,2 @@
+# Optional real-port logger only. Core host tests use the standard library.
+pyserial==3.5

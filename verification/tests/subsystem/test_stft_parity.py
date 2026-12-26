@@ -2,7 +2,7 @@
 
 Streams 2048 int16 samples through ``stft_top`` and asserts the emitted
 32x32 = 1024-byte spectrogram is *identical* — every single byte — to
-``software/preprocess/stft_transform.spectrogram``, the model the training
+``ml/preprocess/stft_transform.spectrogram``, the model the training
 pipeline uses.  This is the contract that lets a model trained on
 software-generated spectrograms see exactly what the FPGA produces at run time.
 
@@ -30,11 +30,11 @@ from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(PROJECT_ROOT / "software"))
+sys.path.insert(0, str(PROJECT_ROOT / "ml"))
 from preprocess.stft_transform import hamming_window, load_roms, spectrogram  # noqa: E402
 
-HAMMING_HEX = PROJECT_ROOT / "rtl/gowin_bsram/hamming_coeff_rom.hex"
-TWIDDLE_HEX = PROJECT_ROOT / "rtl/gowin_bsram/fft_twiddle_rom.hex"
+HAMMING_HEX = PROJECT_ROOT / "rtl/roms/hamming_coeff_rom.hex"
+TWIDDLE_HEX = PROJECT_ROOT / "rtl/roms/fft_twiddle_rom.hex"
 
 N_SAMPLES = 2048
 SPEC_BYTES = 1024
@@ -124,7 +124,7 @@ async def test_stft_byte_exact_parity(dut):
             # frame completes. Check this stage separately so a parity failure
             # identifies window/ROM alignment rather than being blamed on FFT.
             rtl_window = np.array(
-                [dut.windowed[i].value.to_signed() for i in range(64)],
+                [dut.u_windowed.mem[i].value.to_signed() for i in range(64)],
                 dtype=np.int16,
             )
             ref_window = np.array(

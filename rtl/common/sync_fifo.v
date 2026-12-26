@@ -17,41 +17,74 @@
 // đầy với FIFO rỗng (sơ đồ kinh điển dùng một bit dư).
 module sync_fifo #(
     parameter DEPTH = 256,
-    parameter AW    = 8
+    parameter AW    = 8,
+    parameter CLEAR_ENABLE = 0
 )(
     input             Reset,
     input             clk,
     input             WrEn,
     input             RdEn,
     input  [15:0]     Data,
-    output reg [15:0] Q,
+    output [15:0]     Q,
     output            Empty,
-    output            Full
+    output            Full,
+    output [AW:0]     Count,
+    output reg        RdValid,
+    input             Clear
 );
 
 (* syn_ramstyle = "block_ram" *) reg [15:0] mem [0:DEPTH-1];
+reg [15:0] mem_rdata;
+reg        q_has_data;
 reg [AW:0] wr_ptr;
 reg [AW:0] rd_ptr;
 
+wire mem_we = !(CLEAR_ENABLE && Clear) && WrEn && !Full;
+wire mem_re = !(CLEAR_ENABLE && Clear) && RdEn && !Empty;
+
+// Q holds until the next accepted read; RdValid pulses after that edge.
+// Separating the reset-free synchronous BSRAM read register (`mem_rdata`) from
+// the 1-bit reset/clear validity flag (`q_has_data`) lets GowinSynthesis bind
+// `SDPB.CEB = mem_re` instead of tying `CEB = VCC` on all 12 sample-queue BSRAMs.
+assign Q     = q_has_data ? mem_rdata : 16'd0;
+assign Count = wr_ptr - rd_ptr;
 assign Empty = (wr_ptr == rd_ptr);
 assign Full  = (wr_ptr[AW-1:0] == rd_ptr[AW-1:0]) && (wr_ptr[AW] != rd_ptr[AW]);
+
+always @(posedge clk) begin
+    if (mem_we) begin
+        mem[wr_ptr[AW-1:0]] <= Data;
+    end
+    if (mem_re) begin
+        mem_rdata <= mem[rd_ptr[AW-1:0]];
+    end
+end
 
 always @(posedge clk or posedge Reset) begin
     if (Reset) begin
         wr_ptr <= {(AW+1){1'b0}};
+    end else if (CLEAR_ENABLE && Clear) begin
+        wr_ptr <= {(AW+1){1'b0}};
     end else if (WrEn && !Full) begin
-        mem[wr_ptr[AW-1:0]] <= Data;
         wr_ptr <= wr_ptr + 1'b1;
     end
 end
 
 always @(posedge clk or posedge Reset) begin
     if (Reset) begin
-        rd_ptr <= {(AW+1){1'b0}};
-        Q      <= 16'd0;
-    end else if (RdEn && !Empty) begin
-        Q      <= mem[rd_ptr[AW-1:0]];
-        rd_ptr <= rd_ptr + 1'b1;
+        rd_ptr     <= {(AW+1){1'b0}};
+        q_has_data <= 1'b0;
+        RdValid    <= 1'b0;
+    end else if (CLEAR_ENABLE && Clear) begin
+        rd_ptr     <= {(AW+1){1'b0}};
+        q_has_data <= 1'b0;
+        RdValid    <= 1'b0;
+    end else begin
+        RdValid <= RdEn && !Empty;
+        if (RdEn && !Empty) begin
+            q_has_data <= 1'b1;
+            rd_ptr     <= rd_ptr + 1'b1;
+        end
     end
 end
 

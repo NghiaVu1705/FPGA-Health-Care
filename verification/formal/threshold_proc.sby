@@ -14,5 +14,5 @@ read -formal -sv threshold_proc.v threshold_proc_formal.sv
 prep -top threshold_proc_formal
 
 [files]
-../../rtl/healthcare_core/threshold/threshold_proc.v
+../../rtl/decision/threshold_proc.v
 threshold_proc_formal.sv

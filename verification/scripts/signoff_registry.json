@@ -1,0 +1,1875 @@
+{
+  "schema_version": 1,
+  "groups": {
+    "T-CFG-01": {
+      "level": "L1",
+      "scope": "L1 actual source/top/six-class/Tcl/GPRJ/simulation consistency and source-shadowing audit; declared device remains UNVERIFIED, physical evidence belongs to L2/L3.",
+      "complete": true,
+      "suites": [
+        "completion_configuration"
+      ],
+      "remaining": ""
+    },
+    "T-CFG-02": {
+      "level": "L1",
+      "scope": "ROM initialization.",
+      "complete": false,
+      "suites": [
+        "completion_weight_image",
+        "completion_configuration"
+      ],
+      "remaining": "All10readmemh definitions, actual mirrored bytes/width/depth/hex and changed-input rejection execute in preflight. Actual synthesized ROM inference at the deployment profile remains unverified."
+    },
+    "T-SER-01": {
+      "level": "L1",
+      "scope": "SPI.",
+      "complete": true,
+      "suites": [
+        "serial_spi",
+        "serial_spi_corners"
+      ],
+      "remaining": ""
+    },
+    "T-SER-02": {
+      "level": "L1",
+      "scope": "Digital UART wire framing/baud/checksum/reset/payload plus parser accepted-byte deadline N-1/N/N+1 decomposition; no physical wire-edge deadline alignment claim.",
+      "complete": true,
+      "suites": [
+        "serial_uart",
+        "serial_uart_boundary",
+        "serial_uart_corners"
+      ],
+      "remaining": ""
+    },
+    "T-SER-03": {
+      "level": "L1",
+      "scope": "I\u00b2C.",
+      "complete": true,
+      "suites": [
+        "serial_i2c",
+        "serial_i2c_corners"
+      ],
+      "remaining": ""
+    },
+    "T-SER-04": {
+      "level": "L1",
+      "scope": "Counters/telemetry.",
+      "complete": false,
+      "suites": [
+        "serial_spi",
+        "serial_uart",
+        "serial_i2c",
+        "serial_uart_boundary",
+        "telemetry_framing"
+      ],
+      "remaining": "Protocol counters, queue accounting, unit saturation and atomic telemetry packet are registered. Final-top real-query/acquisition simultaneous error-clear and cross-counter event accounting are not exhaustive."
+    },
+    "T-ACQ-01": {
+      "level": "L1",
+      "scope": "Incomplete-frame regression.",
+      "complete": true,
+      "suites": [
+        "acq_queue",
+        "acq_core",
+        "top_probe",
+        "acq_core_corners"
+      ],
+      "remaining": ""
+    },
+    "T-ACQ-02": {
+      "level": "L1",
+      "scope": "Registered-read and frame scoreboard.",
+      "complete": true,
+      "suites": [
+        "acq_queue",
+        "acq_core",
+        "acq_core_corners",
+        "acq_queue_corners"
+      ],
+      "remaining": ""
+    },
+    "T-ACQ-03": {
+      "level": "L1",
+      "scope": "Capacity and live rates.",
+      "complete": false,
+      "suites": [
+        "acq_control"
+      ],
+      "remaining": "20-frame/channel jitter control abstraction and real target datapath measurements are registered; a final-top-confirmed worst-case ready/load-stall service envelope sufficient for capacity inequality remains absent."
+    },
+    "T-ACQ-04": {
+      "level": "L1",
+      "scope": "Overflow/discontinuity.",
+      "complete": false,
+      "suites": [
+        "acq_queue"
+      ],
+      "remaining": "Target full+read overflow flush/epoch and queue accounting are registered; each-channel repeated1/2/n overflow while both draining/waiting, drop-counter saturation and recovery cross matrix remain incomplete."
+    },
+    "T-ACQ-05": {
+      "level": "L1",
+      "scope": "Mode/case switch.",
+      "complete": false,
+      "suites": [
+        "acq_queue",
+        "acq_faults",
+        "native_top_missing",
+        "native_top_mode"
+      ],
+      "remaining": "Core cancel phases and same-edge/late-result rejection plus waveform epochs are registered. Pin-level debounced/bouncing button live-to-replay/case-to-live transitions at every queue/processing phase are incomplete."
+    },
+    "T-SCH-01": {
+      "level": "L1",
+      "scope": "Fairness/ready-only.",
+      "complete": false,
+      "suites": [
+        "acq_core",
+        "acq_control"
+      ],
+      "remaining": "All readiness masks/RR priorities and20-frame control service are registered; connected/disconnected and late-ready acceptance-boundary fairness at actual target worst-case downstream stalls is incomplete."
+    },
+    "T-SCH-02": {
+      "level": "L1",
+      "scope": "Transaction/watchdog.",
+      "complete": false,
+      "suites": [
+        "acq_core",
+        "acq_faults",
+        "acq_class_corners"
+      ],
+      "remaining": "Actual2048 frame tags, cancellation phases, invalid classes, CRC faults and declared watchdog counter presets are registered; target-timeout reset/cancel/error cross at every phase and all model/channel tags remain incomplete."
+    },
+    "T-SCH-03": {
+      "level": "L1",
+      "scope": "Model load handshake.",
+      "complete": false,
+      "suites": [
+        "acq_core",
+        "acq_faults",
+        "native_top_fault"
+      ],
+      "remaining": "Actual load acknowledgment beyond512 cycles and cache CRC/revocation are registered; independent load-read stalls at bytes0/1/319/320/475/476/480/511 and around FC shift are not all exercised."
+    },
+    "T-DSP-01": {
+      "level": "L1",
+      "scope": "STFT byte-exact.",
+      "complete": false,
+      "suites": [
+        "acq_core"
+      ],
+      "remaining": "Historical parity and actual acquired2048-to1024-byte scoreboards are registered. Complete zero/DC+/DC-/impulse0/63/64/2047/rails/bin-edge matrix and row first/last stalls with fixed-point internal boundaries remain incomplete."
+    },
+    "T-DSP-02": {
+      "level": "L1",
+      "scope": "CNN operators and topology.",
+      "complete": false,
+      "suites": [
+        "completion_pool"
+      ],
+      "remaining": "Baseline operator tests plus signed global-max initialization counterexample/regression are registered. Full six-class FC/argmax negative-logit/tie, channel ordering/padding, wrap/clip and FC-shift0..31 matrix remains incomplete."
+    },
+    "T-DSP-03": {
+      "level": "L1",
+      "scope": "CNN/combined parity.",
+      "complete": false,
+      "suites": [
+        "acq_core"
+      ],
+      "remaining": "Historical CNN/parity baseline plus actual acquired frames are registered. Ten new frames per modality and crafted weights exercising every six-class outcome/tie/saturation with layer checkpoint comparison are not all registered."
+    },
+    "T-WGT-01": {
+      "level": "L1",
+      "scope": "Tile and provenance.",
+      "complete": true,
+      "suites": [
+        "completion_weight_image",
+        "completion_weight_contract"
+      ],
+      "remaining": ""
+    },
+    "T-WGT-02": {
+      "level": "L1",
+      "scope": "Word-width serialization.",
+      "complete": true,
+      "suites": [
+        "completion_weight_image",
+        "completion_weight_contract"
+      ],
+      "remaining": ""
+    },
+    "T-DDR-01": {
+      "level": "L1",
+      "scope": "Native profile/address.",
+      "complete": false,
+      "suites": [
+        "ddr_cdc_adapter"
+      ],
+      "remaining": "Digital byte-address translation is tested at model addresses. Verified rank/bank/row/column/BL/ratio/reset/read-end fields from generated IP/example/vendor guide remain absent; no IP-compatibility claim."
+    },
+    "T-DDR-02": {
+      "level": "L1",
+      "scope": "L1 writer under declared byte-addressed native model: independent cmd/data acceptance, 10 boundary lengths plus random lengths, five ready patterns, guards/masks/counts/held payloads and N-1/N/N+1 watchdog.",
+      "complete": true,
+      "suites": [
+        "ddr_burst_writer"
+      ],
+      "remaining": ""
+    },
+    "T-DDR-03": {
+      "level": "L1",
+      "scope": "Read framing/recovery.",
+      "complete": false,
+      "suites": [
+        "ddr_prefetch_contract"
+      ],
+      "remaining": "Full16-beat512-byte scoreboards, missing-end/extra/unsolicited/late/timeout quarantine are registered. Calibration loss at each acceptance/response/byte-copy phase and all early/late-end cancel combinations are incomplete."
+    },
+    "T-DDR-04": {
+      "level": "L1",
+      "scope": "Cache and consumer latency.",
+      "complete": false,
+      "suites": [
+        "ddr_prefetch_contract",
+        "weight_cache_contract",
+        "native_top_fault"
+      ],
+      "remaining": "Full512 sentinel prefetch plus registered cache reads/reset-write inhibit are registered. Invalidate during load, all sentinel-boundary consumer stalls/modality changes and model_ready/last-FC-shift ordering matrix remains incomplete."
+    },
+    "T-DDR-05": {
+      "level": "L1",
+      "scope": "Clock/ownership/reset.",
+      "complete": false,
+      "suites": [
+        "ddr_cdc_adapter"
+      ],
+      "remaining": "Independent UI clocks, native mapping, partial-mailbox timeout, clock pause and one-sided reset tests are registered. Exhaust periods20/13/17/31 with phase offsets and final-top boot/readback/AI ownership under every reset/calibration phase are incomplete."
+    },
+    "T-BOOT-01": {
+      "level": "L1",
+      "scope": "Parser negative matrix.",
+      "complete": false,
+      "suites": [
+        "weight_boot_contract"
+      ],
+      "remaining": "Malformed parser matrices and isolated matching count/table/header/payload/destination/truncation corners are registered. Some16-entry/overlap fixtures necessarily also violate the nine-entry system allowlist; independent per-field acceptance/cause isolation is not complete."
+    },
+    "T-BOOT-02": {
+      "level": "L1",
+      "scope": "CRC and watchdog.",
+      "complete": false,
+      "suites": [
+        "weight_boot_contract",
+        "top_boot_timeout"
+      ],
+      "remaining": "Known CRC/first-middle-last flips, wrongdeclaredCRC, bounded ROMpause, coordinatedpartial reset and allstream/write/read/end hangs are registered, plus actualtop reduced1024 calibration-never-ready deadline. Targettimeout and all reset/recovery phases of partial-valid remain incomplete."
+    },
+    "T-BOOT-03": {
+      "level": "L1",
+      "scope": "ROM\u2192DDR\u2192readback\u2192AI.",
+      "complete": false,
+      "suites": [
+        "weight_boot_contract",
+        "native_top_fault"
+      ],
+      "remaining": "Actual ROM-to-DDR plus48readbacks and native inference are registered. Explicit wrong-address store and masked-final-beat corruption/alias guards before ownership transfer remain incomplete."
+    },
+    "T-DEC-01": {
+      "level": "L1",
+      "scope": "Mapping/vote.",
+      "complete": true,
+      "suites": [
+        "decision_contract",
+        "acq_class_corners",
+        "severity_mapper",
+        "threshold_proc"
+      ],
+      "remaining": ""
+    },
+    "T-DEC-02": {
+      "level": "L1",
+      "scope": "Warmup/freshness.",
+      "complete": false,
+      "suites": [
+        "decision_contract",
+        "acq_core"
+      ],
+      "remaining": "Eligible warmup/missing/stale/error/epoch plus core age tests are registered. All source-specific age threshold-1/threshold/threshold+1, acquisition-old-but-newly-processed and target-width wrap/saturation simultaneous event matrix is incomplete."
+    },
+    "T-DEC-03": {
+      "level": "L1",
+      "scope": "Fault/result validity.",
+      "complete": false,
+      "suites": [
+        "decision_contract",
+        "acq_core",
+        "acq_faults",
+        "top_health",
+        "native_top_fault",
+        "acq_class_corners",
+        "native_top_missing",
+        "native_top_mode",
+        "top_boot_timeout"
+      ],
+      "remaining": "Coreintegrity/timeout/invalidclass6/7allchannels/late-result, topfreshmask, bootdeadline andnative missing/mode/fault are registered. Full final-top inference-fault-to-last-good-label/telemetry/waveform atomicity cross remains incomplete."
+    },
+    "T-CDC-01": {
+      "level": "L1",
+      "scope": "Structural inventory.",
+      "complete": false,
+      "suites": [],
+      "remaining": "Structural CDC/RDC audit is being finalized; no executing source-bound all-crossing inventory/review validator is registered yet. Physical exception audit remains separate L2."
+    },
+    "T-CDC-02": {
+      "level": "L1",
+      "scope": "L1 pending-latest acknowledged display snapshots: exact isolated transfers, coalescing, correlated payload coherence, held-until-ACK, phase/ratio/pause/restart. Does not claim a lossless producer or physical CDC.",
+      "complete": true,
+      "suites": [
+        "cdc_protocol"
+      ],
+      "remaining": ""
+    },
+    "T-CDC-03": {
+      "level": "L1",
+      "scope": "Reset/epoch.",
+      "complete": false,
+      "suites": [
+        "cdc_protocol",
+        "video_epoch",
+        "top_boot_timeout"
+      ],
+      "remaining": "Mailbox72resetphase/pause, waveformepochs and actualtop digitalPLLlockloss/asynchronousassert/localrelease are registered. Full structural reset-constraint/physicalRDC review and all controller/reset cancellation accounting remain incomplete."
+    },
+    "T-VID-01": {
+      "level": "L1",
+      "scope": "Nominal digital1280x720 raster/porches/HSVSDE and pixel5x model checks plus actualstaticPLL/SDC comparison. Current74.166667MHz configuredfrequency explicitlyFAILS\u00b10.1%; no analog/monitor claim.",
+      "complete": true,
+      "suites": [
+        "video_timing",
+        "native_top_clocks",
+        "completion_clock_profile"
+      ],
+      "remaining": ""
+    },
+    "T-VID-02": {
+      "level": "L1",
+      "scope": "Pipeline/snapshot/health.",
+      "complete": false,
+      "suites": [
+        "video_pipeline",
+        "top_health",
+        "video_epoch",
+        "native_top_missing",
+        "native_top_mode"
+      ],
+      "remaining": "Unit pixels/health, initialized waveform epochs,32actualtop VS-boundary snapshots and native missing/mode RGB checks are registered. Full final-top fault/timeout-to-health pixel-state comparison and live waveform continuity under each inference fault remain incomplete."
+    },
+    "T-PER-01": {
+      "level": "L1",
+      "scope": "Budget and observability.",
+      "complete": false,
+      "suites": [
+        "acq_core",
+        "telemetry_framing",
+        "native_top_accelerated",
+        "native_top_nominal",
+        "native_top_mode"
+      ],
+      "remaining": "Actualnative per-transaction reserve/cache/model/sample/spec/result/decision/display phase observations and22commit-order checks are registered. Extreme-ready/load-stall worstcase latency histogram/service-envelope proof remains outside alwaysready native DDR profile."
+    },
+    "T-TOP-01": {
+      "level": "L1",
+      "scope": "Final-top live/replay end-to-end.",
+      "complete": true,
+      "suites": [
+        "native_top_accelerated",
+        "native_top_nominal",
+        "native_top_missing",
+        "native_top_mode"
+      ],
+      "remaining": ""
+    },
+    "T-IMP-01": {
+      "level": "L2",
+      "scope": "Fresh synthesis/P&R/STA.",
+      "complete": false,
+      "suites": [],
+      "remaining": "Board/package/IP profile is unverified; fresh verified synthesis/P&R/STA setup/hold/TNS, resources, resolved endpoints and bitstream are unavailable. Diagnostic synthesis on declared profile cannot close L2."
+    },
+    "T-IMP-02": {
+      "level": "L2",
+      "scope": "Exception audit.",
+      "complete": false,
+      "suites": [],
+      "remaining": "No vendor-verified object-count/path/priority evidence for every SDC exception, including negative zero-object/clock mismatch/overridden max-delay tests. Lint reset reviews do not waive timing."
+    },
+    "T-HIL-01": {
+      "level": "L3",
+      "scope": "Board campaign.",
+      "complete": false,
+      "suites": [],
+      "remaining": "No board or verified L2 bitstream:20 logged cold boots, real serial/readback/video/reset tests and >=8-hour nominal soak are unavailable."
+    },
+    "T-REL-01": {
+      "level": "L1",
+      "scope": "Release runner and manifest.",
+      "complete": true,
+      "suites": [
+        "completion_release"
+      ],
+      "remaining": ""
+    }
+  },
+  "suites": {
+    "cdc_protocol": {
+      "scope": "pending-latest display mailbox digital transfer/reset only; excludes complete CDC/RDC inventory",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=cdc_protocol",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/cdc_protocol/icarus/assert-0/seed-{seed}/reports/cdc_protocol_icarus_results.xml",
+          "expected": [
+            "ratio_phase_pending_latest",
+            "one_sided_reset_every_transfer_phase",
+            "source_clock_pause_holds_pending"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "timeout": 7200
+    },
+    "decision_contract": {
+      "scope": "decision unit mapping/warmup/metadata/epoch; acquisition ages and system tags are separate",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=decision_contract",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/decision_contract/icarus/assert-0/seed-{seed}/reports/decision_contract_icarus_results.xml",
+          "expected": [
+            "warmup_freshness_event_atomicity",
+            "independent_temporal_vote_exhaustive"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "video_pipeline": {
+      "scope": "RTL waveform/OSD latency and health states; excludes final-top frame snapshot integration",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=video_pipeline",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/video_pipeline/icarus/assert-0/seed-{seed}/reports/video_pipeline_icarus_results.xml",
+          "expected": [
+            "measured_wave_osd_latency_and_boundaries",
+            "health_states_and_real_font_pixels"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "video_timing": {
+      "scope": "digital coordinates/DE/HS/VS and frame cycles; excludes PLL/physical clocks",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=video_timing",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/video_timing/icarus/assert-0/seed-{seed}/reports/video_timing_icarus_results.xml",
+          "expected": [
+            "exact_720p_active_coordinates"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "acq_queue": {
+      "scope": "target4096/frame2048 queue conservation/overflow/epoch; excludes final top",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_queue",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_queue/icarus/assert-0/seed-{seed}/reports/acq_queue_icarus_results.xml",
+          "expected": [
+            "complete_frame_registered_read_scoreboard"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "timeout": 7200
+    },
+    "acq_core": {
+      "scope": "three-queue shared core DSP/metadata and fault checks; excludes final top",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_core",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_core/icarus/assert-0/seed-{seed}/reports/acq_core_icarus_results.xml",
+          "expected": [
+            "ready_only_rr_2048_bitexact_tags_and_freshness",
+            "cancel_prefetch_then_new_epoch_and_calibration_loss"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "timeout": 7200
+    },
+    "serial_spi": {
+      "scope": "serial spi unit protocol/counters; excludes final-top telemetry",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_spi",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_spi/icarus/assert-0/seed-{seed}/reports/serial_spi_icarus_results.xml",
+          "expected": [
+            "exact_cs_types_lengths_phase"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "serial_uart": {
+      "scope": "serial uart unit protocol/counters; excludes final-top telemetry",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_uart",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_uart/icarus/assert-0/seed-{seed}/reports/serial_uart_icarus_results.xml",
+          "expected": [
+            "wire_framing_checksum_timeout_baud"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "serial_i2c": {
+      "scope": "serial i2c unit protocol/counters; excludes final-top telemetry",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_i2c",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_i2c/icarus/assert-0/seed-{seed}/reports/serial_i2c_icarus_results.xml",
+          "expected": [
+            "open_drain_validity_readback_abort"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "ddr_burst_writer": {
+      "scope": "ready-drop independent command/data acceptance, masks/count/watchdog",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=ddr_burst_writer",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/ddr_burst_writer/icarus/assert-0/seed-{seed}/reports/ddr_burst_writer_icarus_results.xml",
+          "expected": [
+            "independent_acceptance_and_masked_memory",
+            "watchdogs_and_sticky_partial_acceptance",
+            "deadline_acceptance_wins_on_sixteenth_stall_edge"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "timeout": 7200
+    },
+    "ddr_prefetch_contract": {
+      "scope": "read framing, 512-byte scoreboard and late-response quarantine",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=ddr_prefetch_contract",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/ddr_prefetch_contract/icarus/assert-0/seed-{seed}/reports/ddr_prefetch_contract_icarus_results.xml",
+          "expected": [
+            "complete_tile_latched_base_and_latency",
+            "framing_timeout_late_response_quarantine",
+            "response_deadline_and_address_rejection"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "timeout": 7200
+    },
+    "ddr_cdc_adapter": {
+      "scope": "simulation-profile native mapping/domain bridge ownership/reset; excludes vendor conformance",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=ddr_cdc_adapter",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/ddr_cdc_adapter/icarus/assert-0/seed-{seed}/reports/ddr_cdc_adapter_icarus_results.xml",
+          "expected": [
+            "asynchronous_clock_sweep_lossless_transactions",
+            "one_sided_reset_calibration_loss_and_late_quarantine",
+            "bounded_ui_clock_pause_preserves_transaction",
+            "malformed_source_partial_mailbox_and_read_watchdogs"
+          ]
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "timeout": 7200
+    },
+    "weight_boot_contract": {
+      "scope": "strict table, CRC/watchdog, ROM to DDR three-tile readback/storage corruption",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=weight_boot_contract",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/weight_boot_contract/icarus/assert-0/seed-{seed}/reports/weight_boot_contract_icarus_results.xml",
+          "expected": [
+            "rom_to_ddr_readback_and_guards",
+            "input_crc_and_storage_crc_faults",
+            "parser_negative_matrix_no_writes",
+            "finite_stream_write_read_watchdogs",
+            "hardware_crc_known_answer_descriptor",
+            "isolated_parser_boundaries_and_partial_payload",
+            "declared_crc_pause_and_coordinated_partial_reset"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "completion_weight_image": {
+      "scope": "software strict image/layout/width/ROM check fixtures",
+      "argv": [
+        "{python}",
+        "-m",
+        "pytest",
+        "{root}/ml/tests/test_weight_image.py",
+        "-q",
+        "--junitxml={run}/results.xml",
+        "--basetemp={run}/pytest_tmp",
+        "-o",
+        "cache_dir={run}/pytest_cache"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "results.xml",
+          "expected": [
+            "test_independent_layout_and_signed_bias",
+            "test_encode_rejects_bad_values[shift_dw1-6]",
+            "test_encode_rejects_bad_values[shift_fc-32]",
+            "test_encode_rejects_bad_values[shift_fc--1]",
+            "test_encode_rejects_bad_values[shift_fc-3.5]",
+            "test_encode_rejects_bad_values[dw1_b-value4]",
+            "test_encode_rejects_bad_values[pw1_w-value5]",
+            "test_encode_rejects_bad_values[fc_w-value6]",
+            "test_encode_rejects_bad_values[fc_w-value7]",
+            "test_decode_rejects_incomplete_or_truncating[short]",
+            "test_decode_rejects_incomplete_or_truncating[long]",
+            "test_decode_rejects_incomplete_or_truncating[high]",
+            "test_decode_rejects_incomplete_or_truncating[negative]",
+            "test_decode_rejects_incomplete_or_truncating[padding]",
+            "test_decode_rejects_incomplete_or_truncating[shift]",
+            "test_decode_rejects_incomplete_or_truncating[classes]",
+            "test_strict_rom_reader[-8-1]",
+            "test_strict_rom_reader[00\\n-8-2]",
+            "test_strict_rom_reader[00\\n01\\n-8-1]",
+            "test_strict_rom_reader[100\\n-8-1]",
+            "test_strict_rom_reader[100000000\\n-32-1]",
+            "test_strict_rom_reader[-1\\n-8-1]",
+            "test_strict_rom_reader[zz\\n-8-1]",
+            "test_strict_rom_reader[0x01\\n-8-1]",
+            "test_strict_rom_reader[01 //bad\\n-8-1]",
+            "test_twiddle_width_crc_and_roundtrip",
+            "test_actual_rom_mirrors_and_provenance",
+            "test_container_rejects_invalid_entries[entries0]",
+            "test_container_rejects_invalid_entries[entries1]",
+            "test_container_rejects_invalid_entries[entries2]",
+            "test_container_rejects_invalid_entries[entries3]",
+            "test_container_rejects_invalid_entries[entries4]",
+            "test_container_rejects_invalid_entries[entries5]",
+            "test_container_rejects_invalid_entries[entries6]",
+            "test_known_crc_answer",
+            "test_prebuild_rejects_broken_mirrors_and_source[missing]",
+            "test_prebuild_rejects_broken_mirrors_and_source[empty]",
+            "test_prebuild_rejects_broken_mirrors_and_source[short]",
+            "test_prebuild_rejects_broken_mirrors_and_source[long]",
+            "test_prebuild_rejects_broken_mirrors_and_source[wide]",
+            "test_prebuild_rejects_broken_mirrors_and_source[mismatch]",
+            "test_prebuild_rejects_broken_mirrors_and_source[bad_twiddle]",
+            "test_system_image_allowlist_and_required_models[duplicate_modality]",
+            "test_system_image_allowlist_and_required_models[missing_modality]",
+            "test_system_image_allowlist_and_required_models[kind]",
+            "test_system_image_allowlist_and_required_models[size]",
+            "test_system_image_allowlist_and_required_models[cnn_shift]",
+            "test_system_image_allowlist_and_required_models[dst]",
+            "test_system_image_allowlist_and_required_models[unknown]"
+          ]
+        }
+      ]
+    },
+    "completion_release": {
+      "scope": "real runner subprocess/evidence rejection meta-tests; does not establish RTL requirement conformance",
+      "argv": [
+        "{python}",
+        "-m",
+        "pytest",
+        "{root}/verification/tests/release/test_release_evidence.py",
+        "-q",
+        "--junitxml={run}/results.xml",
+        "--basetemp={run}/pytest_tmp",
+        "-o",
+        "cache_dir={run}/pytest_cache"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "results.xml",
+          "expected": [
+            "test_junit_negative[None]",
+            "test_junit_negative[]",
+            "test_junit_negative[<broken>]",
+            "test_junit_negative[<testsuite tests=\"0\"/>]",
+            "test_junit_negative[<testsuite><testcase name=\"x\"><failure message=\"assertion failed\"/></testcase></testsuite>]",
+            "test_junit_negative[<testsuite><testcase name=\"x\"><error/></testcase></testsuite>]",
+            "test_junit_negative[<testsuite><testcase name=\"x\"><skipped/></testcase></testsuite>]",
+            "test_junit_negative[<testsuite skipped=\"1\"><testcase name=\"x\"/></testsuite>]",
+            "test_junit_negative[<testsuite failures=\"1\"><testcase name=\"x\"/></testsuite>]",
+            "test_junit_negative[<testsuite><testcase name=\"x\"/><testcase name=\"x\"/></testsuite>]",
+            "test_junit_expected_testcase",
+            "test_real_executing_wrapper[missing]",
+            "test_real_executing_wrapper[empty]",
+            "test_real_executing_wrapper[fail]",
+            "test_real_executing_wrapper[skip]",
+            "test_real_executing_wrapper[timeout]",
+            "test_real_executing_wrapper[tool]",
+            "test_real_executing_wrapper[exit]",
+            "test_real_executing_wrapper[success]",
+            "test_real_executing_wrapper[wrong_test]",
+            "test_seed_failure_preserved",
+            "test_parallel_seed_paths_and_failure_are_preserved",
+            "test_native_profiles_do_not_overlap_under_parallel_dispatch",
+            "test_no_stale_output_reuse",
+            "test_snapshot_detects_new_and_modified_source",
+            "test_functional_gate[missing]",
+            "test_functional_gate[empty]",
+            "test_functional_gate[unhit]",
+            "test_functional_gate[stale]",
+            "test_functional_gate[missing_bin]",
+            "test_functional_gate[raw_missing]",
+            "test_functional_gate[valid]",
+            "test_owned_line_denominator[missing_dat]",
+            "test_owned_line_denominator[empty_dat]",
+            "test_owned_line_denominator[missing_dut]",
+            "test_owned_line_denominator[missing_source]",
+            "test_owned_line_denominator[stale_source]",
+            "test_owned_line_denominator[stale_inventory]",
+            "test_owned_line_denominator[low_coverage]",
+            "test_owned_line_denominator[valid]",
+            "test_inventory_includes_transitive_conditional_owned_wrappers",
+            "test_lcov_same_basename_never_collapsed",
+            "test_formal_fail_closed[missing]",
+            "test_formal_fail_closed[empty]",
+            "test_formal_fail_closed[zero_properties]",
+            "test_formal_fail_closed[missing_elaborated]",
+            "test_formal_fail_closed[fail]",
+            "test_formal_fail_closed[skip]",
+            "test_formal_fail_closed[timeout]",
+            "test_formal_fail_closed[no_cover]",
+            "test_required_control_formal_not_replaced_by_passing_subset",
+            "test_lint_reviews_are_exact_and_source_bound[none]",
+            "test_lint_reviews_are_exact_and_source_bound[unknown]",
+            "test_lint_reviews_are_exact_and_source_bound[stale]",
+            "test_lint_reviews_are_exact_and_source_bound[wrong_instance]",
+            "test_lint_reviews_are_exact_and_source_bound[missing_hash]",
+            "test_lint_reviews_are_exact_and_source_bound[wrong_profile]",
+            "test_lint_reviews_are_exact_and_source_bound[unparsed]",
+            "test_assertions_in_comments_do_not_count",
+            "test_all_41_groups_and_45_requirements_registered",
+            "test_unimplemented_group_cannot_pass",
+            "test_python_optimization_does_not_disable_gate",
+            "test_lint_early_failure_not_masked",
+            "test_make_missing_property_is_failure",
+            "test_no_cocotb_default_dut_prerequisite",
+            "test_sby_status_version_formats[PASS]",
+            "test_sby_status_version_formats[PASS 0 1]",
+            "test_sby_status_version_formats[PASS 0 0.123]",
+            "test_sby_status_bad_formats[]",
+            "test_sby_status_bad_formats[SKIP]",
+            "test_sby_status_bad_formats[PASS but failed]",
+            "test_sby_status_bad_formats[UNKNOWN garbage]",
+            "test_empty_make_regression_rejected",
+            "test_missing_emitted_assertions_fails_real_wrapper",
+            "test_cocotb_roster_tracks_new_direct_tests"
+          ]
+        }
+      ],
+      "timeout": 120
+    },
+    "top_probe": {
+      "scope": "real top SPI incomplete-frame retention; not full final-top end-to-end acceptance",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=top_probe",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/top_probe/icarus/assert-0/seed-{seed}/reports/top_probe_icarus_results.xml",
+          "expected": [
+            "incomplete_live_frame_is_retained"
+          ]
+        }
+      ],
+      "timeout": 7200
+    },
+    "acq_control": {
+      "scope": "20frames/channel jitter, all readiness masks with real queues/core and explicit timed DSP abstractions; no final-top latency proof",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_control",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_control/icarus/assert-0/seed-{seed}/reports/acq_control_icarus_results.xml",
+          "expected": [
+            "twenty_frames_nominal_jitter_service_envelope",
+            "readiness_masks_and_simultaneous_fairness"
+          ]
+        }
+      ],
+      "timeout": 7200,
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    "acq_faults": {
+      "scope": "2048sample unit cancellation/load/inference boundaries and invalid class; declared counter presets, no final top",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_faults",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_faults/icarus/assert-0/seed-{seed}/reports/acq_faults_icarus_results.xml",
+          "expected": [
+            "cancellation_all_phases_and_result_same_edge",
+            "watchdog_success_timeout_and_invalid_class",
+            "prefetch_crc_corruption_missing_expected_and_revocation"
+          ]
+        }
+      ],
+      "timeout": 7200,
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    "weight_cache_contract": {
+      "scope": "512-byte registered-read/reset/write-inhibit cache unit",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=weight_cache_contract",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/weight_cache_contract/icarus/assert-0/seed-{seed}/reports/weight_cache_contract_icarus_results.xml",
+          "expected": [
+            "all_bytes_registered_latency_reset_write_inhibit"
+          ]
+        }
+      ],
+      "timeout": 7200,
+      "seeds": [
+        1
+      ]
+    },
+    "serial_uart_boundary": {
+      "scope": "UART parser N-1/N/N+1 timeout and saturating counter via declared presets; separate from actual wire stimulus",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_uart_boundary",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_uart_boundary/icarus/assert-0/seed-{seed}/reports/serial_uart_boundary_icarus_results.xml",
+          "expected": [
+            "exact_timeout_boundary_and_counter_saturation"
+          ]
+        }
+      ],
+      "timeout": 600
+    },
+    "completion_pool": {
+      "scope": "signed global-max init0, mixed signed values, consecutive frame_start+valid at C2/H2/W2; no oracle modification",
+      "argv": [
+        "{python}",
+        "{root}/verification/scripts/run_pool_check.py",
+        "--out",
+        "{run}/pool"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "pool/results.xml",
+          "expected": [
+            "signed_zero_init_mixed_and_consecutive_frames"
+          ]
+        }
+      ],
+      "timeout": 60
+    },
+    "top_health": {
+      "scope": "final top present/stale/error mask wiring exhaustive32768 combinations with explicit white-box inputs; not serial/CDC end-to-end",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=top_health",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/top_health/icarus/assert-0/seed-{seed}/reports/top_health_icarus_results.xml",
+          "expected": [
+            "stale_or_faulted_sources_are_unavailable_to_osd",
+            "frame_snapshot_is_atomic_and_held_between_vs_edges"
+          ]
+        }
+      ],
+      "timeout": 7200
+    },
+    "telemetry_framing": {
+      "scope": "133-byte telemetry packet snapshot/XOR/stall/reset; not final-top acquisition conservation",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=telemetry_framing",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/telemetry_framing/icarus/assert-0/seed-{seed}/reports/telemetry_framing_icarus_results.xml",
+          "expected": [
+            "atomic_bytes_stalls_reset_and_counter"
+          ]
+        }
+      ],
+      "timeout": 7200
+    },
+    "video_epoch": {
+      "scope": "waveform initialized range,epoch/reset and descriptor acknowledgement; not full video path or physical timing",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=video_epoch",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/video_epoch/icarus/assert-0/seed-{seed}/reports/video_epoch_icarus_results.xml",
+          "expected": [
+            "initialized_range_reset_and_five_register_latency",
+            "mode_handoff_and_pixel_only_reset",
+            "source_reset_blocks_writes_and_counter_saturates"
+          ]
+        }
+      ],
+      "timeout": 7200
+    },
+    "native_top_accelerated": {
+      "scope": "actual final-top pin ingress and independent sample/STFT/CNN/tag/video parity; accelerated serial schedule; SIMULATION_ONLY",
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "accelerated",
+        "--seed",
+        "{seed}"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_boot_ddr_512_bytes",
+            "native_pin_samples_exact",
+            "native_spectrogram_1024_bytes",
+            "native_cnn_class_and_tags",
+            "native_i2c_vitals",
+            "native_rgb_frame"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 300
+    },
+    "native_top_nominal": {
+      "scope": "actual final-top pin ingress and independent sample/STFT/CNN/tag/video parity; nominal serial schedule; SIMULATION_ONLY",
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "nominal",
+        "--seed",
+        "{seed}"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_boot_ddr_512_bytes",
+            "native_pin_samples_exact",
+            "native_spectrogram_1024_bytes",
+            "native_cnn_class_and_tags",
+            "native_i2c_vitals",
+            "native_rgb_frame"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 1800
+    },
+    "native_top_fault": {
+      "scope": "final-top postboot DDR byte corruption and prefetch integrity rejection; intentional fault injection, SIMULATION_ONLY",
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "fault",
+        "--seed",
+        "{seed}"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_postboot_corruption_observed",
+            "native_corrupt_prefetch_rejected"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 180
+    },
+    "completion_weight_contract": {
+      "scope": "Independent Hamming/twiddle container-byte decoding and model/class/preprocessing provenance hashes",
+      "argv": [
+        "{python}",
+        "-m",
+        "pytest",
+        "{root}/verification/tests/release/test_weight_contract.py",
+        "--junitxml={run}/results.xml",
+        "--basetemp={run}/tmp",
+        "-q"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "results.xml",
+          "expected": [
+            "test_all_local_coefficients_match_auxiliary_container",
+            "test_model_ids_bind_actual_layout_labels_and_preprocessing"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 120
+    },
+    "serial_spi_corners": {
+      "scope": "Directed completion corners from tests.integration.test_serial_spi_corners; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_spi_corners",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_spi_corners/icarus/assert-0/seed-{seed}/reports/serial_spi_corners_icarus_results.xml",
+          "expected": [
+            "seeded_random_and_reset_each_bit"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "serial_uart_corners": {
+      "scope": "Directed completion corners from tests.integration.test_serial_uart_corners; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_uart_corners",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_uart_corners/icarus/assert-0/seed-{seed}/reports/serial_uart_corners_icarus_results.xml",
+          "expected": [
+            "reset_each_byte_noise_and_random_signed"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "serial_i2c_corners": {
+      "scope": "Directed completion corners from tests.integration.test_serial_i2c_corners; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=serial_i2c_corners",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/serial_i2c_corners/icarus/assert-0/seed-{seed}/reports/serial_i2c_corners_icarus_results.xml",
+          "expected": [
+            "thresholds_reset_unsupported_read_and_sequential_ack"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "acq_core_corners": {
+      "scope": "Directed completion corners from tests.integration.test_acq_core_corners; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_core_corners",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_core_corners/icarus/assert-0/seed-{seed}/reports/acq_core_corners_icarus_results.xml",
+          "expected": [
+            "incomplete_occupancies_while_other_channels_run",
+            "reset_pending_held_and_last_sample"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "acq_queue_corners": {
+      "scope": "Directed completion corners from tests.integration.test_acq_queue_corners; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_queue_corners",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_queue_corners/icarus/assert-0/seed-{seed}/reports/acq_queue_corners_icarus_results.xml",
+          "expected": [
+            "depths_simultaneous_and_pending_held_last_reset"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "acq_class_corners": {
+      "scope": "Directed completion corners from tests.integration.test_acq_class_corners; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=acq_class_corners",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/acq_class_corners/icarus/assert-0/seed-{seed}/reports/acq_class_corners_icarus_results.xml",
+          "expected": [
+            "invalid_class_all_modalities_6_7"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "severity_mapper": {
+      "scope": "Directed completion corners from tests.unit.test_severity_mapper; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=severity_mapper",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/severity_mapper/icarus/assert-0/seed-{seed}/reports/severity_mapper_icarus_results.xml",
+          "expected": [
+            "test_severity_mapper_all_classes"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "threshold_proc": {
+      "scope": "Directed completion corners from tests.unit.test_threshold_proc; per-test injection/abstraction scope applies",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=threshold_proc",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/threshold_proc/icarus/assert-0/seed-{seed}/reports/threshold_proc_icarus_results.xml",
+          "expected": [
+            "test_threshold_boundary_and_random"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 7200
+    },
+    "native_top_missing": {
+      "scope": "Actual final top missing digital model profile; genuine pin stimulus for missing/mode, declared exact clock model only for clocks",
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "missing",
+        "--seed",
+        "{seed}"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_boot_ddr_512_bytes",
+            "native_missing_eeg_oracle",
+            "native_missing_partial_health",
+            "native_missing_no_empty_prefetch",
+            "native_missing_wave_continues"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 180
+    },
+    "native_top_mode": {
+      "scope": "Actual final top mode digital model profile; genuine pin stimulus for missing/mode, declared exact clock model only for clocks",
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "mode",
+        "--seed",
+        "{seed}"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_boot_ddr_512_bytes",
+            "native_mode_button_epochs",
+            "native_mode_queue_flush_and_no_mix",
+            "native_mode_replay_oracles",
+            "native_mode_cancel_no_old_commit",
+            "native_mode_simultaneous_ready_fairness",
+            "native_mode_return_live",
+            "native_phase_observations"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 180
+    },
+    "native_top_clocks": {
+      "scope": "Actual final top clocks digital model profile; genuine pin stimulus for missing/mode, declared exact clock model only for clocks",
+      "argv": [
+        "{python}",
+        "{root}/verification/tests/native/run_native_top.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/native",
+        "--profile",
+        "clocks",
+        "--seed",
+        "{seed}"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "native/results.xml",
+          "expected": [
+            "native_boot_ddr_512_bytes",
+            "native_nominal_pixel_serial_clock_model"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 180
+    },
+    "top_boot_timeout": {
+      "scope": "Actual top external-IP status fault injection; reducedBOOT_TIMEOUT1024 deadline/reset and digitalPLLlockloss; no physical PLL proof",
+      "argv": [
+        "make",
+        "-C",
+        "{root}/verification",
+        "run_test",
+        "DUT=top_boot_timeout",
+        "SIM=icarus",
+        "SEED={seed}",
+        "RUN_ROOT={run}/sim"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "sim/top_boot_timeout/icarus/assert-0/seed-{seed}/reports/top_boot_timeout_icarus_results.xml",
+          "expected": [
+            "calibration_never_ready_deadline_and_sticky_reset",
+            "digital_pll_lock_loss_resets_both_domains"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 120
+    },
+    "completion_configuration": {
+      "scope": "Actual transitive39owned-source/Tcl/GPRJ/simulation profile and10ROM definitions;13negative changed-input fixtures; no synthesis/physical inference",
+      "argv": [
+        "{python}",
+        "-m",
+        "pytest",
+        "{root}/verification/tests/release/test_configuration_contract.py",
+        "--junitxml={run}/results.xml",
+        "--basetemp={run}/tmp",
+        "-o",
+        "cache_dir={run}/cache",
+        "-q"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "results.xml",
+          "expected": [
+            "test_actual_transitive_configuration_and_roms",
+            "test_configuration_rejects_changed_inputs_before_build[missing_source]",
+            "test_configuration_rejects_changed_inputs_before_build[mixed_gprj]",
+            "test_configuration_rejects_changed_inputs_before_build[mixed_simulation]",
+            "test_configuration_rejects_changed_inputs_before_build[shadow]",
+            "test_configuration_rejects_changed_inputs_before_build[missing_rom]",
+            "test_configuration_rejects_changed_inputs_before_build[empty_rom]",
+            "test_configuration_rejects_changed_inputs_before_build[short_rom]",
+            "test_configuration_rejects_changed_inputs_before_build[long_rom]",
+            "test_configuration_rejects_changed_inputs_before_build[wide_rom]",
+            "test_configuration_rejects_changed_inputs_before_build[malformed_rom]",
+            "test_configuration_rejects_changed_inputs_before_build[stale_mirror]",
+            "test_configuration_rejects_changed_inputs_before_build[new_readmemh]",
+            "test_configuration_rejects_changed_inputs_before_build[wrong_classes]"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 180
+    },
+    "completion_clock_profile": {
+      "scope": "Actual staticPLL source arithmetic and SDC ratios: knownconfiguredfrequencyfailure retained separately from nominaldigitaltiming passes",
+      "argv": [
+        "{python}",
+        "{root}/verification/scripts/run_clock_profile.py",
+        "--root",
+        "{root}",
+        "--out",
+        "{run}/clock"
+      ],
+      "evidence": [
+        {
+          "kind": "junit",
+          "path": "clock/results.xml",
+          "expected": [
+            "configured_frequency_within_spec",
+            "configured_pixel_serial_exact_5_to_1",
+            "generated_clocks_match_actual_source",
+            "configured_pfd_vco_in_declared_limits"
+          ]
+        }
+      ],
+      "seeds": [
+        1
+      ],
+      "timeout": 60
+    }
+  },
+  "make_rosters": {
+    "DUTS": [
+      "threshold_proc",
+      "decision_layer",
+      "stft_top",
+      "stft_parity",
+      "cnn_engine",
+      "cnn_top",
+      "fft_radix2_64",
+      "severity_mapper",
+      "uart_top",
+      "spi_slave",
+      "i2c_slave",
+      "cdc_bus_handshake",
+      "vga_timing",
+      "waveform_display",
+      "osd_overlay",
+      "text_renderer",
+      "weight_boot_loader",
+      "weight_boot_loader_crc",
+      "ddr3_weight_prefetcher",
+      "weight_cache",
+      "biomed_ai_subsystem",
+      "biomed_ai_timeout",
+      "biomed_ai_full_pipeline",
+      "ae350_cosim",
+      "healthcare_soc_smoke",
+      "vendor_boundary"
+    ],
+    "COV_DUTS": [
+      "threshold_proc",
+      "decision_layer",
+      "fft_radix2_64",
+      "severity_mapper",
+      "stft_top",
+      "cnn_engine",
+      "cnn_top",
+      "weight_boot_loader",
+      "ddr3_weight_prefetcher",
+      "weight_cache",
+      "biomed_ai_subsystem",
+      "biomed_ai_full_pipeline",
+      "ae350_cosim",
+      "osd_overlay",
+      "text_renderer",
+      "waveform_display",
+      "vga_timing",
+      "spi_slave",
+      "uart_top",
+      "i2c_slave",
+      "cdc_bus_handshake",
+      "acq_queue",
+      "acq_core",
+      "ddr_burst_writer",
+      "ddr_prefetch_contract",
+      "ddr_cdc_adapter",
+      "weight_boot_contract",
+      "cdc_protocol",
+      "decision_contract",
+      "video_pipeline",
+      "video_timing",
+      "healthcare_soc_smoke",
+      "telemetry_framing",
+      "video_epoch",
+      "top_health",
+      "weight_cache_contract"
+    ],
+    "SVA_DUTS": [
+      "decision_layer",
+      "weight_boot_loader",
+      "ddr3_weight_prefetcher",
+      "biomed_ai_subsystem",
+      "stft_top",
+      "cnn_top",
+      "uart_top",
+      "i2c_slave",
+      "threshold_proc",
+      "cdc_protocol",
+      "decision_contract",
+      "acq_core",
+      "acq_faults",
+      "serial_i2c",
+      "serial_uart",
+      "ddr_prefetch_contract",
+      "weight_boot_contract"
+    ],
+    "SEED_DUTS": [
+      "threshold_proc",
+      "decision_layer",
+      "stft_top",
+      "cnn_engine",
+      "fft_radix2_64"
+    ],
+    "SEEDS": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10"
+    ],
+    "FORMAL_HARNESSES": [
+      "threshold_proc",
+      "decision_layer",
+      "cdc_bus_handshake",
+      "acq_queue",
+      "ddr_adapter_dynamic32",
+      "ddr_prefetch_dynamic",
+      "scheduler_safety",
+      "scheduler_liveness"
+    ]
+  }
+}

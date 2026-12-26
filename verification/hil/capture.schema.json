@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HealthCare normalized capture v1",
+  "type": "object",
+  "description": "Offline format, not proof of measurement authenticity. Runtime also checks roster/order/raw file hashes.",
+  "required": [
+    "schema",
+    "evidence_kind",
+    "stimulus_sha256",
+    "source_snapshot_sha256",
+    "provenance",
+    "frames"
+  ],
+  "properties": {
+    "schema": {
+      "const": "healthcare.capture.v1"
+    },
+    "evidence_kind": {
+      "enum": [
+        "BOARD_CAPTURE",
+        "SIMULATION_CAPTURE",
+        "TEST_FIXTURE"
+      ]
+    },
+    "stimulus_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "source_snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "modality",
+          "epoch",
+          "frame_id",
+          "model_id",
+          "weights_sha256",
+          "samples",
+          "spectrogram",
+          "class"
+        ],
+        "properties": {
+          "modality": {
+            "enum": [
+              "EEG",
+              "ECG",
+              "EMG"
+            ]
+          },
+          "epoch": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "frame_id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "model_id": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned CRC-32/ISO-HDLC of all 2048 decoded TinyCNN-v2 model tile bytes in address order, including padding. Matches core result_model_id and telemetry last_result_model_id; not modality index. Comparator requires exact equality with the independently generated software oracle tag."
+          },
+          "weights_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "samples": {
+            "type": "array",
+            "minItems": 2048,
+            "maxItems": 2048,
+            "items": {
+              "type": "integer",
+              "minimum": -32768,
+              "maximum": 32767
+            }
+          },
+          "spectrogram": {
+            "type": "array",
+            "minItems": 1024,
+            "maxItems": 1024,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          },
+          "class": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "modality": {
+                  "enum": [
+                    "EEG",
+                    "ECG"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "samples": {
+                  "items": {
+                    "type": "integer",
+                    "minimum": -2048,
+                    "maximum": 2047
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "capture_method",
+        "raw_artifacts"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capture_method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "board_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "captured_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "bitstream_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "board_profile_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "board_profile_status": {
+          "const": "VERIFIED"
+        },
+        "raw_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "evidence_kind": {
+            "const": "BOARD_CAPTURE"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "board_id",
+              "operator",
+              "captured_at_utc",
+              "bitstream_sha256",
+              "board_profile_sha256",
+              "board_profile_status"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

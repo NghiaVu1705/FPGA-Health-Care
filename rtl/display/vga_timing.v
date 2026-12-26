@@ -103,20 +103,19 @@ begin
 	else
 		h_cnt <= h_cnt + 12'd1;
 end
-//đếm điểm ảnh
-always@(posedge clk)
-begin
-	if(h_cnt >= H_FP + H_SYNC + H_BP)//vùng video tích cực theo ngang
-		active_x <= h_cnt - (H_FP[11:0] + H_SYNC[11:0] + H_BP[11:0]);
-	else
-		active_x <= active_x;
+// Coordinates and DE must describe the SAME pixel after a rising edge.
+// h_active asserts when the pre-edge count is blank-1; therefore x=0 must
+// register on that edge too. The baseline registered x one edge later, showing
+// the previous line's x=1279 on the first active pixel and blanking its last.
+always @(posedge clk or posedge rst) begin
+    if (rst) active_x <= 12'd0;
+    else if (h_cnt >= H_FP + H_SYNC + H_BP - 1 && h_cnt < H_TOTAL - 1)
+        active_x <= h_cnt - (H_FP[11:0] + H_SYNC[11:0] + H_BP[11:0]) + 12'd1;
 end
-always@(posedge clk)
-begin	
-	if(v_cnt >= V_FP + V_SYNC + V_BP)//vùng video tích cực theo ngang
-		active_y <= v_cnt - (V_FP[11:0] + V_SYNC[11:0] + V_BP[11:0]);
-	else
-		active_y <= active_y;
+always @(posedge clk or posedge rst) begin
+    if (rst) active_y <= 12'd0;
+    else if (v_cnt >= V_FP + V_SYNC + V_BP)
+        active_y <= v_cnt - (V_FP[11:0] + V_SYNC[11:0] + V_BP[11:0]);
 end
 //đếm hàng
 always@(posedge clk or posedge rst)

@@ -2,9 +2,12 @@ name: Healthcare System CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, auto-improvement]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, auto-improvement]
+
+env:
+  RUN_ROOT: ${{ runner.temp }}/healthcare-ci-run
 
 jobs:
   verify:
@@ -15,7 +18,11 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y iverilog verilator yosys z3 python3 python3-pip python3-venv python3-click
+          sudo apt-get install -y \
+            iverilog verilator yosys z3 clang g++ \
+            python3 python3-pip python3-venv python3-click
+          # Best-effort RV32 cross-compiler (host co-sim tests always run)
+          sudo apt-get install -y gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf || true
 
       - name: Install SymbiYosys
         run: |
@@ -32,37 +39,76 @@ jobs:
           pip install --upgrade pip setuptools wheel
           pip install -r verification/requirements.txt
 
-      - name: Regression (Icarus)
+      - name: Python ML, weight-image & HIL verification
         run: |
           . .venv-ci/bin/activate
-          make -C verification regression SIM=icarus WAVES=0
+          python3 ml/quantization/pack_weight_image.py --check
+          pytest -v ml/tests/ verification/hil/tests/
 
-      - name: Lint
+      - name: ESP32-S3 stimulus host checks
         run: |
           . .venv-ci/bin/activate
-          make -C verification lint
+          mkdir -p "$RUN_ROOT"
+          python3 firmware/esp32_stimulus/run_checks.py --out "$RUN_ROOT/esp32_checks"
 
-      - name: Code coverage
+      - name: AE350 firmware build & host co-sim tests
         run: |
           . .venv-ci/bin/activate
-          make -C verification coverage_code
+          if command -v riscv64-unknown-elf-gcc >/dev/null 2>&1 || command -v riscv64-elf-gcc >/dev/null 2>&1; then
+            make -C firmware/ae350 all
+          else
+            make -C firmware/ae350 host
+          fi
+          pytest -v firmware/ae350/tests/
 
-      - name: Functional coverage merge
+      - name: RTL Verilator lint
         run: |
           . .venv-ci/bin/activate
-          make -C verification coverage_merge
+          mkdir -p "$RUN_ROOT"
+          make -C verification lint RUN_ROOT="$RUN_ROOT"
 
-      - name: Assertions (SVA)
+      - name: RTL cocotb regression (Icarus)
         run: |
           . .venv-ci/bin/activate
-          make -C verification assertions
+          make -C verification regression SIM=icarus WAVES=0 RUN_ROOT="$RUN_ROOT"
 
-      - name: Formal bounded proofs
+      - name: AE350 C-firmware + RTL APB3 co-sim (Verilator)
         run: |
           . .venv-ci/bin/activate
-          make -C verification formal REQUIRE_FORMAL=1
+          make -C verification run_test DUT=ae350_cosim SIM=verilator WAVES=0 RUN_ROOT="$RUN_ROOT"
 
-      - name: Coverage gate
+      - name: RTL SVA assertions (Verilator)
         run: |
           . .venv-ci/bin/activate
-          make -C verification coverage_gate
+          make -C verification assertions RUN_ROOT="$RUN_ROOT"
+
+      - name: pyuvm UVM Regression + Passive-Monitor Cross/Transition Coverage (Verilator + SVA)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification uvm_regression RUN_ROOT="$RUN_ROOT"
+
+      - name: Executable RTL Mutation Sanity Gate (6/6 Kill Gate)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification mutation_gate RUN_ROOT="$RUN_ROOT"
+
+      - name: RTL code coverage (Verilator Line)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification coverage_code RUN_ROOT="$RUN_ROOT"
+
+      - name: Core RTL Line + Toggle code coverage (Verilator + SVA)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification coverage_toggle RUN_ROOT="$RUN_ROOT"
+
+      - name: Functional coverage merge & coverage gate
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification coverage_merge RUN_ROOT="$RUN_ROOT"
+          make -C verification coverage_gate RUN_ROOT="$RUN_ROOT"
+
+      - name: Formal bounded proofs (SymbiYosys)
+        run: |
+          . .venv-ci/bin/activate
+          make -C verification formal REQUIRE_FORMAL=1 RUN_ROOT="$RUN_ROOT"

@@ -1,0 +1,328 @@
+{
+  "scope": "SIMULATION_ONLY lint exceptions only; no SVA/formal/STA/physical waiver",
+  "reviews": [
+    {
+      "id": "LINT-INTENT-1",
+      "code": "PINCONNECTEMPTY",
+      "path": "rtl/common/frame_sample_queue.v",
+      "line": 55,
+      "column": 44,
+      "message": "Instance pin connected by name with empty reference: 'Count'",
+      "reviewer": "parent authorized exact four diagnostics; acquisition/CDC owner rationale",
+      "reason": "Count and RdValid are intentional unused FIFO observations; wrapper tracks occupancy including held registered output and its own response ownership. Reviewed acquisition/lint_intent.md by Raman and parent.",
+      "required_flags": [],
+      "source_sha256": {
+        "rtl/common/frame_sample_queue.v": "2fc3484d9392ddcd4f98420628c785bfd397a87510625bb832b2c14253c7106d"
+      }
+    },
+    {
+      "id": "LINT-INTENT-2",
+      "code": "PINCONNECTEMPTY",
+      "path": "rtl/common/frame_sample_queue.v",
+      "line": 55,
+      "column": 54,
+      "message": "Instance pin connected by name with empty reference: 'RdValid'",
+      "reviewer": "parent authorized exact four diagnostics; acquisition/CDC owner rationale",
+      "reason": "Count and RdValid are intentional unused FIFO observations; wrapper tracks occupancy including held registered output and its own response ownership. Reviewed acquisition/lint_intent.md by Raman and parent.",
+      "required_flags": [],
+      "source_sha256": {
+        "rtl/common/frame_sample_queue.v": "2fc3484d9392ddcd4f98420628c785bfd397a87510625bb832b2c14253c7106d"
+      }
+    },
+    {
+      "id": "LINT-INTENT-3",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/top/healthcare_soc_top.v",
+      "line": 34,
+      "column": 28,
+      "message": "Signal flopped as both synchronous and async: 'ddr_reset_n'",
+      "reviewer": "parent authorized exact four diagnostics; acquisition/CDC owner rationale",
+      "reason": "SIMULATION_ONLY model O_ddr_reset_n=rst_n aliases pin reset to modeled global reset; warning is this behavioral alias. It is not a vendor DDR/RDC or timing waiver.",
+      "required_flags": [
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "source_sha256": {
+        "rtl/top/healthcare_soc_top.v": "9fa61f07605bbd0e70d44f7f9b03af14641110f47dd00a1c1dfb4f4e1eac12db"
+      }
+    },
+    {
+      "id": "LINT-INTENT-4",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/reset_sync.v",
+      "line": 12,
+      "column": 18,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_rst_pix.sync_ff'",
+      "reviewer": "parent authorized exact four diagnostics; acquisition/CDC owner rationale",
+      "reason": "u_rst_pix local reset asserts asynchronously and releases after two pixel-clock edges; waveform tests release synchronously, other pixel logic uses async reset. Reviewed by parent/CDC owner; physical RDC/SDC remains separate.",
+      "required_flags": [
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "source_sha256": {
+        "rtl/common/reset_sync.v": "eb452940697f4d6662f23dc8bf1fa50dd0b22448f9ddeec80830c9fdf2ea57e3"
+      }
+    },
+    {
+      "id": "DEMO-CDC-LOCAL-src_release",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 82,
+      "message": "Signal flopped as both synchronous and async: 'cdc_bus_handshake.src_release'",
+      "reviewer": "DV source review + CDC owner20260911 scoped simulation/SVA/BMC evidence",
+      "reason": "Stage1 of the local two-edge release chain asynchronously resets local control and guards same-domain unreset storage. Stage0 shifts synchronously. Either raw reset asserts the chain; release follows local clock edges. This exact mixed-use vector diagnostic is intended. No metastability/STA/RDC/physical waiver.",
+      "required_flags": [
+        "--top-module",
+        "cdc_bus_handshake"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-CDC-LOCAL-dst_release",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 95,
+      "message": "Signal flopped as both synchronous and async: 'cdc_bus_handshake.dst_release'",
+      "reviewer": "DV source review + CDC owner20260911 scoped simulation/SVA/BMC evidence",
+      "reason": "Stage1 of the local two-edge release chain asynchronously resets local control and guards same-domain unreset storage. Stage0 shifts synchronously. Either raw reset asserts the chain; release follows local clock edges. This exact mixed-use vector diagnostic is intended. No metastability/STA/RDC/physical waiver.",
+      "required_flags": [
+        "--top-module",
+        "cdc_bus_handshake"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-3",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/top/healthcare_soc_top.v",
+      "line": 45,
+      "column": 28,
+      "message": "Signal flopped as both synchronous and async: 'ddr_reset_n'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "SIMULATION_ONLY DDR model directly aliases O_ddr_reset_n=rst_n; mixed synchronous/asynchronous use is the modeled reset alias, not a physical DDR pin timing waiver.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/top/healthcare_soc_top.v": "9fa61f07605bbd0e70d44f7f9b03af14641110f47dd00a1c1dfb4f4e1eac12db"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-4",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/reset_sync.v",
+      "line": 17,
+      "column": 89,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_rst_pix.sync_ff'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "Pixel local reset asserts asynchronously and releases on the second pixel edge. waveform storage guards read it synchronously; VGA, OSD, text and mailbox controls consume async reset. Intentional reset distribution; local Q-to-CLR recovery/removal still requires physical timing.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/reset_sync.v": "eb452940697f4d6662f23dc8bf1fa50dd0b22448f9ddeec80830c9fdf2ea57e3"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-5",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/ddr_native_cdc_adapter.v",
+      "line": 31,
+      "column": 76,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_ddr_bridge.sys_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "Raw coordinated reset asynchronously asserts this two-stage local release chain. Stage0 shifts one; stage1 drives same-domain functional async reset and eligibility guards. Operational payload control is separately synchronized. DDR owner source review confirms these two exact nets only; no recovery/removal or physical CDC waiver.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/ddr_native_cdc_adapter.v": "de63c65ca6a20c46da75c0675a75b15e0b534ac44eb5a1aad44035d7fc6c6be1"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-6",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 95,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_wave.g_metadata.u_generation_ack.dst_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "This mailbox local stage1 release bit asynchronously resets control and synchronously guards unreset same-domain payload storage. Both raw resets cancel the chain; local release takes two edges and fresh operation begins on the third. Exact top instance of tested pending-latest contract. Physical recovery/removal, bundled-data timing and RDC remain separate.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-7",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 82,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_wave.g_metadata.u_descriptor.src_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "This mailbox local stage1 release bit asynchronously resets control and synchronously guards unreset same-domain payload storage. Both raw resets cancel the chain; local release takes two edges and fresh operation begins on the third. Exact top instance of tested pending-latest contract. Physical recovery/removal, bundled-data timing and RDC remain separate.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-8",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 82,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_cdc_decision.src_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "This mailbox local stage1 release bit asynchronously resets control and synchronously guards unreset same-domain payload storage. Both raw resets cancel the chain; local release takes two edges and fresh operation begins on the third. Exact top instance of tested pending-latest contract. Physical recovery/removal, bundled-data timing and RDC remain separate.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-9",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 82,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_wave.g_metadata.u_generation_ack.src_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "This mailbox local stage1 release bit asynchronously resets control and synchronously guards unreset same-domain payload storage. Both raw resets cancel the chain; local release takes two edges and fresh operation begins on the third. Exact top instance of tested pending-latest contract. Physical recovery/removal, bundled-data timing and RDC remain separate.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-10",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 95,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_wave.g_metadata.u_descriptor.dst_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "This mailbox local stage1 release bit asynchronously resets control and synchronously guards unreset same-domain payload storage. Both raw resets cancel the chain; local release takes two edges and fresh operation begins on the third. Exact top instance of tested pending-latest contract. Physical recovery/removal, bundled-data timing and RDC remain separate.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-11",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/cdc_bus_handshake.v",
+      "line": 40,
+      "column": 95,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_cdc_decision.dst_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "This mailbox local stage1 release bit asynchronously resets control and synchronously guards unreset same-domain payload storage. Both raw resets cancel the chain; local release takes two edges and fresh operation begins on the third. Exact top instance of tested pending-latest contract. Physical recovery/removal, bundled-data timing and RDC remain separate.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/cdc_bus_handshake.v": "7ce92065e906c6505d63f8f478f54f6405cda390f849640aedd1ba6b250fa914"
+      }
+    },
+    {
+      "id": "DEMO-TOP-RESET-12",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/common/ddr_native_cdc_adapter.v",
+      "line": 31,
+      "column": 88,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_ddr_bridge.ui_release'",
+      "reviewer": "DV actual source review20260911; CDC/DDR owner conditioned-reset contracts",
+      "reason": "Raw coordinated reset asynchronously asserts this two-stage local release chain. Stage0 shifts one; stage1 drives same-domain functional async reset and eligibility guards. Operational payload control is separately synchronized. DDR owner source review confirms these two exact nets only; no recovery/removal or physical CDC waiver.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/common/ddr_native_cdc_adapter.v": "de63c65ca6a20c46da75c0675a75b15e0b534ac44eb5a1aad44035d7fc6c6be1"
+      }
+    },
+    {
+      "id": "DEMO-CORE-PIPE-STFT-RESET",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/soc/biomed_ai_subsystem.v",
+      "line": 295,
+      "column": 28,
+      "message": "Signal flopped as both synchronous and async: 'biomed_ai_subsystem.pipe_run_stft'",
+      "reviewer": "RTL timing-closure review 2026-12-01",
+      "reason": "Preserved 1-bit registered pipeline reset tree pipe_run_stft drives stft_top async reset and fft_radix2_64 sync reset (synchronous in FFT for Gowin BSRAM inference). All consumers share sys_clk; no CDC or physical STA waiver.",
+      "required_flags": [
+        "--top-module",
+        "biomed_ai_subsystem"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/soc/biomed_ai_subsystem.v": "683f4fe7229c9edbc3ee6c6b51d60e4ee2c8f15f55961679bdc1131be4557f2f"
+      }
+    },
+    {
+      "id": "DEMO-TOP-PIPE-STFT-RESET",
+      "code": "SYNCASYNCNET",
+      "path": "rtl/soc/biomed_ai_subsystem.v",
+      "line": 295,
+      "column": 28,
+      "message": "Signal flopped as both synchronous and async: 'healthcare_soc_top.u_shared_ai.pipe_run_stft'",
+      "reviewer": "RTL timing-closure review 2026-12-01",
+      "reason": "Top-level instance of preserved 1-bit registered STFT pipeline reset tree pipe_run_stft (async in stft_top, sync in fft_radix2_64 for BSRAM inference). Single sys_clk domain; no physical STA waiver.",
+      "required_flags": [
+        "--top-module",
+        "healthcare_soc_top",
+        "-DUSE_GOWIN_IP_STUBS"
+      ],
+      "max_count": 1,
+      "source_sha256": {
+        "rtl/soc/biomed_ai_subsystem.v": "683f4fe7229c9edbc3ee6c6b51d60e4ee2c8f15f55961679bdc1131be4557f2f"
+      }
+    }
+  ]
+}

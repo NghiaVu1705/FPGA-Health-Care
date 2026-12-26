@@ -1,0 +1,18 @@
+# Reduced1-beat control abstraction, actual512-byte default separately simulated.
+[options]
+mode bmc
+depth 64
+
+[engines]
+abc bmc3
+
+[script]
+read -formal -sv ddr3_weight_prefetcher.v ddr_prefetch_formal.sv
+prep -top ddr_prefetch_formal
+flatten
+memory_map
+opt -full
+
+[files]
+../../rtl/memory/ddr3_weight_prefetcher.v
+ddr_prefetch_formal.sv

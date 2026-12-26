@@ -4,13 +4,16 @@ import cocotb
 import numpy as np
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
-from scipy import signal
+try:
+    from scipy import signal as _scipy_signal
+except ImportError:
+    _scipy_signal = None
 from coverage.functional_coverage import cover
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-HAMMING_HEX = PROJECT_ROOT / "rtl/gowin_bsram/hamming_coeff_rom.hex"
-TWIDDLE_HEX = PROJECT_ROOT / "rtl/gowin_bsram/fft_twiddle_rom.hex"
+HAMMING_HEX = PROJECT_ROOT / "rtl/roms/hamming_coeff_rom.hex"
+TWIDDLE_HEX = PROJECT_ROOT / "rtl/roms/fft_twiddle_rom.hex"
 
 
 def _read_hex(path):
@@ -49,17 +52,21 @@ async def _drive_sync_roms(dut, hamming, twiddle):
 
 def _golden_spectrogram(samples, hamming):
     window = np.array(hamming, dtype=np.float64) / 256.0
-    _, _, zxx = signal.stft(
-        samples.astype(np.float64),
-        window=window,
-        nperseg=64,
-        noverlap=0,
-        nfft=64,
-        boundary=None,
-        padded=False,
-        return_onesided=False,
-    )
-    mag = np.abs(zxx[:32, :].T)
+    if _scipy_signal is not None:
+        _, _, zxx = _scipy_signal.stft(
+            samples.astype(np.float64),
+            window=window,
+            nperseg=64,
+            noverlap=0,
+            nfft=64,
+            boundary=None,
+            padded=False,
+            return_onesided=False,
+        )
+        mag = np.abs(zxx[:32, :].T)
+    else:
+        frames = samples.astype(np.float64).reshape(32, 64) * window[np.newaxis, :]
+        mag = np.abs(np.fft.fft(frames, n=64, axis=1)[:, :32])
     peak = np.maximum(mag.max(axis=1, keepdims=True), 1.0)
     return np.rint((mag / peak) * 127.0).astype(np.uint8)
 

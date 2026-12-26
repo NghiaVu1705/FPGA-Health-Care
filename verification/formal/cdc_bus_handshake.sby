@@ -1,19 +1,17 @@
-# SymbiYosys bounded model check for cdc_bus_handshake (cross-domain data transfer).
-# Prepared, requires sby (oss-cad-suite) to run.
-# Run: sby -f verification/formal/cdc_bus_handshake.sby
-
+# Run through scripts/run_formal.py: inserts the internal checker into an
+# immutable run-local source copy before invoking SBY.
 [options]
 mode bmc
-depth 16
+depth 32
+multiclock on
 
 [engines]
 smtbmc z3
 
 [script]
-read -formal -sv cdc_bus_handshake.v sync_2ff.v cdc_bus_handshake_formal.sv
+read -formal -sv cdc_bus_handshake.v cdc_bus_handshake_formal.sv
 prep -top cdc_bus_handshake_formal
 
 [files]
 ../../rtl/common/cdc_bus_handshake.v
-../../rtl/common/sync_2ff.v
 cdc_bus_handshake_formal.sv

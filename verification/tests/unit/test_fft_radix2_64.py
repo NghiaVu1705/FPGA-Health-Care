@@ -9,7 +9,7 @@ from coverage.functional_coverage import cover
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-TWIDDLE_HEX = PROJECT_ROOT / "rtl/gowin_bsram/fft_twiddle_rom.hex"
+TWIDDLE_HEX = PROJECT_ROOT / "rtl/roms/fft_twiddle_rom.hex"
 sys.path.insert(0, str(PROJECT_ROOT / "software"))
 from preprocess.stft_transform import fft64  # noqa: E402
 

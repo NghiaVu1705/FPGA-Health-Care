@@ -2,7 +2,7 @@
 // Prepared, requires sby (oss-cad-suite) to run.
 //
 // Properties:
-//   - Both classifiers exactly implement the clinical threshold table in config.py.
+//   - Both classifiers exactly implement the repository demo threshold table.
 
 module threshold_proc_formal (
     input [7:0]  spo2_raw,
