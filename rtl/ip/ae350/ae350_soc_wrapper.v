@@ -11,14 +11,14 @@
 //   - Split 32-bit GPIO (GPIO_IN / GPIO_OE / GPIO_OUT)
 //   - JTAG TAP and unused UART modem control signals tied to safe idle levels
 //
-// Synthesis files required alongside this wrapper:
-//   - $IDE/ipcore/RiscV_AE350_SOC/data/riscv_ae350_top.v
-//   - $IDE/ipcore/RiscV_AE350_SOC/data/riscv_ae350_soc.v
-//   - $IDE/ipcore/RiscV_AE350_SOC/data/gw_itcm.v
-//   - $IDE/ipcore/RiscV_AE350_SOC/data/gw_dtcm.v
-//   - rtl/gowin_ip/pll_init.v
-//   - rtl/gowin_ip/ae350/ae350_pll.v
-//   - include_path: rtl/gowin_ip/ae350;$IDE/ipcore/RiscV_AE350_SOC/data
+// Synthesis files bundled alongside this wrapper (in rtl/ip/ae350/):
+//   - rtl/ip/ae350/riscv_ae350_top.v
+//   - rtl/ip/ae350/riscv_ae350_soc.v
+//   - rtl/ip/ae350/gw_itcm.v
+//   - rtl/ip/ae350/gw_dtcm.v
+//   - rtl/ip/ae350/ae350_pll.v
+//   - rtl/ip/pll/pll_init.v
+//   - include_path: rtl/ip/ae350
 
 module ae350_soc_wrapper (
     input  wire        clk_50m,      // 50 MHz board oscillator (P16)

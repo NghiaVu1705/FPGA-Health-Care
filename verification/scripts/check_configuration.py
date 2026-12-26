@@ -63,6 +63,14 @@ def configuration(root=ROOT):
         raise EvidenceError("continuous demo target requires declared Pro Dock FPG676 package")
     if "rtl/ip/ddr3/ddr3_memory_interface.v" not in tcl_rtl:
         raise EvidenceError("Pro Dock vendor DDR source missing from deployment")
+    required_ae350 = {
+        "rtl/ip/ae350/riscv_ae350_top.v",
+        "rtl/ip/ae350/riscv_ae350_soc.v",
+        "rtl/ip/ae350/gw_itcm.v",
+        "rtl/ip/ae350/gw_dtcm.v",
+    }
+    if not required_ae350 <= tcl_rtl:
+        raise EvidenceError("Bundled Gowin AE350 IP sources missing from deployment")
     for path in enabled:
         nonempty(path)
     if not {x["path"] for x in owned["owned_sources"]} <= tcl_rtl:

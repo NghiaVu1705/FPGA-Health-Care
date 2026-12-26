@@ -49,7 +49,9 @@ verification/formal/*/
 **/*.ghw
 
 # Gowin-generated output and machine-local project state
-fpga/impl/
+# Keep fpga/impl/healthcare_soc_process_config.json tracked for Gowin IDE GUI builds
+fpga/impl/*
+!fpga/impl/healthcare_soc_process_config.json
 fpga/*.gprj.user
 build_gowin/
 

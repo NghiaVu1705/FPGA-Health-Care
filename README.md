@@ -57,7 +57,8 @@ HealthCare_System/
 │   └── roms/                          # Single canonical ROM home (biomed_weights, font8x16, replay_{eeg,ecg,emg}, STFT & CNN ROMs)
 │
 ├── fpga/                              # [Pillar 2] Gowin V1.9.12.03 Pro Dock project, constraints & scripts
-│   ├── healthcare_soc.gprj            # Gowin IDE project (1:1 lockstep with build_gowin.tcl)
+│   ├── healthcare_soc.gprj            # Gowin IDE GUI project (builds directly out-of-the-box; 1:1 lockstep with build_gowin.tcl)
+│   ├── impl/healthcare_soc_process_config.json  # Tracked GUI process config (TopModule, IncludePath, CPU=true for N16, STA/PnR)
 │   ├── constraints/                   # tang_mega_138k_pro.cst (FPG676A pins + INS_LOC), tang_mega_138k_pro.sdc
 │   └── scripts/                       # build_gowin.tcl & build_gowin.sh (prepare | syn | all)
 │
@@ -351,7 +352,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -v ml/tests/
 
 ### 6.2 Final Gowin V1.9.12.03 Pro Dock PPA & STA Comparison (`GW5AST-LV138FPG676AC1/I0` Dev B)
 
-Built via `GOWIN_RUN_STAGE=all ./fpga/scripts/build_gowin.sh` on frozen real-PhysioNet `rtl/roms/` (`EX3988=0`, `IF0007=0`, `IF0005=0`, `EX3791=0`, 0 Non-Actived SDC constraints):
+Built identically via **Gowin IDE GUI** (open `fpga/healthcare_soc.gprj` directly and run Synthesis + PnR out-of-the-box with bundled `rtl/ip/ae350/` IP, portable `ITCM_INIT_PATH`, and tracked `fpga/impl/healthcare_soc_process_config.json`) or CLI (`GOWIN_RUN_STAGE=all ./fpga/scripts/build_gowin.sh`) on frozen real-PhysioNet `rtl/roms/` (`EX3988=0`, `IF0007=0`, `IF0005=0`, `EX3791=0`, 0 Non-Actived SDC constraints):
 
 | Metric | Baseline (`gowin_pro_v2`) | Final Optimized (`gowin_pro_final`) | Delta / Engineering Impact |
 |---|---|---|---|
@@ -417,7 +418,7 @@ make -C verification formal REQUIRE_FORMAL=1 RUN_ROOT="$RUN_ROOT"
 python3 verification/tests/native/run_native_top.py \
   --root "$PWD" --out "$RUN_ROOT/native_accel" --profile accelerated --seed 1 --provisional
 
-# 5. Reproducible Gowin V1.9.12.03 Pro Dock FPGA flow (prepare | syn | all)
+# 5. Reproducible Gowin V1.9.12.03 Pro Dock FPGA flow (CLI or open fpga/healthcare_soc.gprj directly in Gowin IDE GUI)
 make -C firmware/ae350 all
 GOWIN_BUILD_ROOT="/tmp/hc_gowin_$(date -u +%Y%m%dT%H%M%S)" GOWIN_RUN_STAGE=all ./fpga/scripts/build_gowin.sh
 ```

@@ -19,6 +19,10 @@
         <File path="../rtl/display/waveform_display.v" type="file.verilog" enable="1"/>
         <File path="../rtl/ip/ae350/ae350_pll.v" type="file.verilog" enable="1"/>
         <File path="../rtl/ip/ae350/ae350_soc_wrapper.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ae350/riscv_ae350_top.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ae350/riscv_ae350_soc.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ae350/gw_itcm.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/ip/ae350/gw_dtcm.v" type="file.verilog" enable="1"/>
         <File path="../rtl/ip/ddr3/ddr3_memory_interface.v" type="file.verilog" enable="1"/>
         <File path="../rtl/ip/dvi_tx/DVI_TX_Top.v" type="file.verilog" enable="1"/>
         <File path="../rtl/ip/bsram/gowin_bsram_hamming.v" type="file.verilog" enable="1"/>
