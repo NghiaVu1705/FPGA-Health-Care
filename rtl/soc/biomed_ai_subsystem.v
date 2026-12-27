@@ -1,20 +1,21 @@
 `default_nettype none
 // =============================================================================
-// biomed_ai_subsystem.v — Shared STFT + TinyCNN Accelerator Fabric &
+// biomed_ai_subsystem.v — Shared STFT + BioTF-MinGRU Accelerator Fabric &
 //                             Locked APB3 CSR Slave (0xF800_0000)
 // =============================================================================
 //
 // Time-multiplexed biomedical AI core sharing one BSRAM-backed `stft_top` and
-// one compact `cnn_top` (`TinyCNN-v2`, 2,048 B weight tile, 6 INT8 logits)
-// across EEG, ECG, and EMG.
+// one `cnn_top` (`BioTF-MinGRU`, compact 26,624 B weight tile, 6 INT8 logits,
+// 48 UINT8 `fc1` features, 1-ch & 4-ch stem modes) across EEG, ECG, and EMG.
 //
 // Dual scheduling modes controlled by `SYS_CTRL[0]` (`AUTO_SCHED_EN`, reset=1):
 //   - AUTO_SCHED_EN = 1 (default on reset): Hardware round-robin scheduler
-//     autonomously prefetches 2,048 B tiles from DDR3, checks CRC32, runs
-//     STFT+TinyCNN-v2, and feeds `decision_layer` (100% standalone-capable).
+//     autonomously prefetches 26,624 B tiles from DDR3 (832 x 32 B beats),
+//     checks CRC32, runs STFT+BioTF-MinGRU, and feeds `decision_layer`.
 //   - AUTO_SCHED_EN = 0 (AE350 supervisor mode): RV32IMAC firmware controls
 //     DDR3 prefetch / APB3 weight upload, hardware CRC32 verification, frame
-//     dispatch, 6-logit fusion, OSD mailbox publication, and telemetry.
+//     dispatch, `fc1[48]` & raw waveform co-processing, 6-logit fusion, OSD
+//     mailbox publication, and telemetry.
 //
 // APB3 Timing Rule:
 //   - `apb_prdata` is registered on the APB SETUP cycle (`apb_psel && !apb_penable
@@ -235,10 +236,12 @@ reg [2:0]  last_class_r;
 reg signed [7:0] last_max_score_r;
 reg [47:0] last_logits_r;
 reg [19:0] last_cycles_r;
-reg [15:0] last_raw_mav_r;
-reg [15:0] last_spec_ac_q4_r;
-reg [11:0] last_rail_cnt_r;
-reg [7:0]  last_margin_r;
+reg [15:0]  last_raw_mav_r;
+reg [15:0]  last_spec_ac_q4_r;
+reg [11:0]  last_rail_cnt_r;
+reg [7:0]   last_margin_r;
+reg [383:0] last_fc1_r;
+reg [7:0]   last_tile_mode_r;
 
 assign sw_auto_sched_en = sys_ctrl_r[0];
 assign sw_mode_override = sys_ctrl_r[1];
@@ -255,11 +258,12 @@ assign apb_pready  = 1'b1;
 assign apb_pslverr = 1'b0;
 assign ext_irq     = {11'd0, (irq_stat_r & irq_en_r)};
 
-wire apb_en_cfg    = (ENABLE_APB != 0);
-wire apb_setup_rd  = apb_en_cfg && apb_psel && !apb_penable && !apb_pwrite;
-wire apb_write_en  = apb_en_cfg && apb_psel && apb_penable && apb_pwrite;
+wire apb_en_cfg     = (ENABLE_APB != 0);
+wire apb_setup_rd   = apb_en_cfg && apb_psel && !apb_penable && !apb_pwrite;
+wire apb_write_en   = apb_en_cfg && apb_psel && apb_penable && apb_pwrite;
 wire [15:0] apb_off = apb_paddr[15:0];
-wire apb_is_wgt_win = apb_off[15]; // 0x8000..0xFFFF (32,768 B = 8192 x 32b)
+wire apb_is_wgt_win = apb_off[15];                      // 0x8000..0xFFFF (32,768 B = 8192 x 32b)
+wire apb_is_raw_win = (apb_off[15:13] == 3'b010);       // 0x4000..0x5FFF (2048 x 32b RO sample view)
 
 // ── Core State & Weight Cache Interconnect ────────────────────────────────────
 reg [3:0]  state;
@@ -440,9 +444,9 @@ function [28:0] weight_base_for_channel;
     end
 endfunction
 
-// ── DDR3 32,768-Byte Weight Prefetcher & Dual-Access BSRAM Weight Cache ───────
+// ── DDR3 26,624-Byte Weight Prefetcher & Dual-Access BSRAM Weight Cache ───────
 ddr3_weight_prefetcher #(
-    .BEATS  (1024),
+    .BEATS  (832),
     .ADDR_W (15)
 ) u_weight_prefetch (
     .sys_clk           (sys_clk),
@@ -520,12 +524,28 @@ wire       spec_shared_ready;
 reg        spec_shared_valid_d;
 wire       spec_shared_start = spec_shared_valid && !spec_shared_valid_d;
 
-wire               raw_shared_rd_en;
-wire [10:0]        raw_shared_rd_addr;
+wire               raw_cnn_rd_en;
+wire [10:0]        raw_cnn_rd_addr;
 wire signed [15:0] raw_shared_rd_data;
 wire [15:0]        stft_raw_mav_counts;
 wire [15:0]        stft_spec_ac_mean_q4;
 wire [11:0]        stft_adc_rail_count;
+
+wire [CLASS_BITS-1:0] cnn_class;
+wire signed [7:0]     cnn_max_score;
+wire [47:0]           cnn_logits_flat;
+wire [7:0]            cnn_margin;
+wire [383:0]          cnn_fc1_flat;
+wire [7:0]            cnn_tile_mode;
+wire                  cnn_done;
+wire                  cnn_busy_w;
+wire [19:0]           cnn_cycle_count;
+
+// H4: Read-only APB3 window into stft_top.u_sample_buf (0x4000..0x5FFF) when idle
+wire        raw_buf_busy_w   = cnn_busy_w || pipe_run_stft;
+wire        apb_raw_re       = apb_setup_rd && apb_is_raw_win && !raw_buf_busy_w;
+wire        raw_shared_rd_en = raw_buf_busy_w ? raw_cnn_rd_en : apb_raw_re;
+wire [10:0] raw_shared_rd_addr = raw_buf_busy_w ? raw_cnn_rd_addr : apb_off[12:2];
 
 stft_top u_shared_stft (
     .sys_clk          (sys_clk),
@@ -547,24 +567,14 @@ stft_top u_shared_stft (
     .adc_rail_count   (stft_adc_rail_count)
 );
 
-wire [CLASS_BITS-1:0] cnn_class;
-wire signed [7:0]     cnn_max_score;
-wire [47:0]           cnn_logits_flat;
-wire [7:0]            cnn_margin;
-wire                  cnn_done;
-/* verilator lint_off UNUSEDSIGNAL */
-wire                  cnn_busy_unused;
-/* verilator lint_on UNUSEDSIGNAL */
-wire [19:0]           cnn_cycle_count;
-
 cnn_top #(
     .NUM_CLASSES (NUM_CLASSES),
     .CLASS_BITS  (CLASS_BITS)
 ) u_shared_cnn (
     .sys_clk          (sys_clk),
     .rst_n            (pipe_run_cnn),
-    .raw_rd_en        (raw_shared_rd_en),
-    .raw_rd_addr      (raw_shared_rd_addr),
+    .raw_rd_en        (raw_cnn_rd_en),
+    .raw_rd_addr      (raw_cnn_rd_addr),
     .raw_rd_data      (raw_shared_rd_data),
     .spec_in          (spec_shared),
     .spec_valid       (spec_shared_valid),
@@ -577,8 +587,10 @@ cnn_top #(
     .max_score        (cnn_max_score),
     .logits_flat      (cnn_logits_flat),
     .top1_top2_margin (cnn_margin),
+    .fc1_flat         (cnn_fc1_flat),
+    .tile_mode        (cnn_tile_mode),
     .done             (cnn_done),
-    .busy             (cnn_busy_unused),
+    .busy             (cnn_busy_w),
     .cycle_count      (cnn_cycle_count)
 );
 
@@ -892,6 +904,8 @@ always @(posedge sys_clk or negedge rst_n) begin
         last_spec_ac_q4_r       <= 16'd0;
         last_rail_cnt_r         <= 12'd0;
         last_margin_r           <= 8'd0;
+        last_fc1_r              <= 384'd0;
+        last_tile_mode_r        <= 8'd0;
     end else begin
         prefetch_start      <= 1'b0;
         result_valid        <= 1'b0;
@@ -910,7 +924,7 @@ always @(posedge sys_clk or negedge rst_n) begin
             sw_accel_done           <= 1'b0;
         end
 
-        if (apb_wgt_we && (apb_off[14:2] == 13'd8191)) begin
+        if (apb_wgt_we && ((apb_off[14:2] == 13'd6655) || (apb_off[14:2] == 13'd8191))) begin
             sw_wgt_ready <= 1'b1;
         end
 
@@ -1051,6 +1065,8 @@ always @(posedge sys_clk or negedge rst_n) begin
                         last_spec_ac_q4_r <= stft_spec_ac_mean_q4;
                         last_rail_cnt_r   <= stft_adc_rail_count;
                         last_margin_r     <= cnn_margin;
+                        last_fc1_r        <= cnn_fc1_flat;
+                        last_tile_mode_r  <= cnn_tile_mode;
                         sw_accel_done    <= 1'b1;
                         case (channel)
                             CH_EEG: begin
@@ -1281,6 +1297,19 @@ always @(*) begin
         16'h0220: csr_rd_mux = expected_model_crc_valid ? expected_emg_crc : 32'd0;
         16'h0224: csr_rd_mux = {last_raw_mav_r, last_spec_ac_q4_r};
         16'h0228: csr_rd_mux = {12'd0, last_margin_r, last_rail_cnt_r};
+        16'h0230: csr_rd_mux = last_fc1_r[ 31:  0];
+        16'h0234: csr_rd_mux = last_fc1_r[ 63: 32];
+        16'h0238: csr_rd_mux = last_fc1_r[ 95: 64];
+        16'h023C: csr_rd_mux = last_fc1_r[127: 96];
+        16'h0240: csr_rd_mux = last_fc1_r[159:128];
+        16'h0244: csr_rd_mux = last_fc1_r[191:160];
+        16'h0248: csr_rd_mux = last_fc1_r[223:192];
+        16'h024C: csr_rd_mux = last_fc1_r[255:224];
+        16'h0250: csr_rd_mux = last_fc1_r[287:256];
+        16'h0254: csr_rd_mux = last_fc1_r[319:288];
+        16'h0258: csr_rd_mux = last_fc1_r[351:320];
+        16'h025C: csr_rd_mux = last_fc1_r[383:352];
+        16'h0260: csr_rd_mux = {24'd0, last_tile_mode_r};
 
         16'h2000: csr_rd_mux = {31'd0, osd_ctrl_override_r};
         16'h2004: csr_rd_mux = osd_summary_shadow;
@@ -1294,19 +1323,24 @@ always @(*) begin
 end
 
 reg        apb_rd_is_wgt_r;
+reg        apb_rd_is_raw_r;
 reg [31:0] apb_prdata_csr_r;
 
 always @(posedge sys_clk or negedge rst_n) begin
     if (!rst_n) begin
         apb_rd_is_wgt_r  <= 1'b0;
+        apb_rd_is_raw_r  <= 1'b0;
         apb_prdata_csr_r <= 32'd0;
     end else if (apb_setup_rd) begin
         apb_rd_is_wgt_r  <= apb_is_wgt_win && !wgt_rd_en;
-        apb_prdata_csr_r <= apb_is_wgt_win ? 32'd0 : csr_rd_mux;
+        apb_rd_is_raw_r  <= apb_raw_re;
+        apb_prdata_csr_r <= (apb_is_wgt_win || apb_is_raw_win) ? 32'd0 : csr_rd_mux;
     end
 end
 
-assign apb_prdata = apb_rd_is_wgt_r ? wgt_apb_rdata : apb_prdata_csr_r;
+assign apb_prdata = apb_rd_is_wgt_r ? wgt_apb_rdata :
+                    apb_rd_is_raw_r ? {{16{raw_shared_rd_data[15]}}, raw_shared_rd_data} :
+                                      apb_prdata_csr_r;
 
 endmodule
 `default_nettype wire

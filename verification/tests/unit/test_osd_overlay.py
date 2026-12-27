@@ -174,7 +174,7 @@ async def test_osd_cards_labels(dut):
         assert int(dut.eeg_cls_idx.value) == exp_idx, f"EEG cls={eeg_cls} color idx mismatch"
     cover("display.osd_per_channel_critical")
 
-    # - ECG (PTB-XL): 0:NORM -> green, 1:MI -> red (CRITICAL), 2..4 & 7:ABSTAIN -> amber
+    # - ECG (250 Hz Rhythm): 0:NORM -> green, 1:AFIB AFL -> red (CRITICAL), 2..4 & 7:ABSTAIN -> amber
     for ecg_cls, exp_idx in ((0, IDX["NORMAL"]), (1, IDX["CRITICAL"]), (2, IDX["ABNORMAL"]), (7, IDX["ABNORMAL"])):
         dut.eeg_class.value = 0
         dut.ecg_class.value = ecg_cls

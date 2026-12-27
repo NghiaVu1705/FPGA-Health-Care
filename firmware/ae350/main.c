@@ -16,11 +16,15 @@
 #include "ae350_periph.h"
 #include "apb_regs.h"
 #include "cli.h"
+#include "coproc.h"
 #include "fusion.h"
 #include "hal_mmio.h"
 #include "telemetry.h"
 
 #include <stddef.h>
+
+/* Shared 4 KB raw waveform staging buffer in DTCM .bss (read from REG_RAW_BUF_WIN) */
+static int16_t g_raw_win_buf[COPROC_RAW_LEN];
 
 #ifndef HOST_SIM
 /* Freestanding memset/memcpy for GCC -O2 -nostdlib codegen safety */
@@ -245,6 +249,7 @@ void fw_apply_mode(fw_context_t *ctx, uint8_t sw_override, uint8_t replay_case)
     }
     record_all_flushes(ctx);
     fusion_epoch_clear(&ctx->fusion);
+    coproc_epoch_clear(&ctx->coproc);
     ctx->sched_state = SCHED_IDLE;
     fw_commit_osd(ctx);
 }
@@ -267,6 +272,7 @@ void fw_trigger_soft_reset(fw_context_t *ctx)
     ctx->sched_state       = SCHED_IDLE;
     ctx->fusion.fault_mask = 0u;
     fusion_epoch_clear(&ctx->fusion);
+    coproc_epoch_clear(&ctx->coproc);
     fw_commit_osd(ctx);
 }
 
@@ -278,6 +284,32 @@ static void unpack_logits(uint32_t l03, uint32_t l45, int8_t out[6])
     out[3] = (int8_t)((l03 >> 24) & 0xFFu);
     out[4] = (int8_t)(l45 & 0xFFu);
     out[5] = (int8_t)((l45 >> 8) & 0xFFu);
+}
+
+static void read_accel_fc1(uint8_t out[COPROC_FC1_DIM])
+{
+    uint32_t i;
+    for (i = 0u; i < 12u; i++) {
+        uint32_t w = mmio_read32(REG_ACCEL_FC1(i));
+        out[(i * 4u) + 0u] = (uint8_t)(w & 0xFFu);
+        out[(i * 4u) + 1u] = (uint8_t)((w >> 8) & 0xFFu);
+        out[(i * 4u) + 2u] = (uint8_t)((w >> 16) & 0xFFu);
+        out[(i * 4u) + 3u] = (uint8_t)((w >> 24) & 0xFFu);
+    }
+}
+
+static uint8_t read_raw_buf_window(int16_t out[COPROC_RAW_LEN])
+{
+    uint32_t i;
+    uint32_t nz = 0u;
+    for (i = 0u; i < COPROC_RAW_LEN; i++) {
+        int16_t s = (int16_t)(mmio_read32(REG_RAW_BUF_SAMPLE(i)) & 0xFFFFu);
+        out[i] = s;
+        if (s != 0) {
+            nz++;
+        }
+    }
+    return (nz != 0u) ? 1u : 0u;
 }
 
 static void update_leds(fw_context_t *ctx)
@@ -319,6 +351,7 @@ void fw_init(fw_context_t *ctx)
     }
 
     fusion_init(&ctx->fusion);
+    coproc_init(&ctx->coproc);
     cli_init(&ctx->cli, AE350_UART1_BASE);
 
     ctx->loaded_wgt_ch = 0xFFu;
@@ -402,6 +435,7 @@ void fw_step(fw_context_t *ctx)
         ctx->mode_epoch   += (uint32_t)delta;
         record_all_flushes(ctx);
         fusion_epoch_clear(&ctx->fusion);
+        coproc_epoch_clear(&ctx->coproc);
         ctx->sched_state = SCHED_IDLE;
         osd_dirty = 1;
     }
@@ -525,7 +559,7 @@ void fw_step(fw_context_t *ctx)
                 ctx->fusion.fault_mask &= (uint8_t)(~FAULT_MODEL_INTEGRITY);
                 ctx->loaded_wgt_ch      = ctx->active_ch;
 
-                /* Read CRC-verified 16-byte validation OOD envelope from 0xF800_FFF0..0xFFFC */
+                /* Read CRC-verified 16-byte validation OOD envelope from 0xF800_E7F0..0xE7FC */
                 ood_words[0] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 0u);
                 ood_words[1] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 4u);
                 ood_words[2] = mmio_read32(REG_CNN_WGT_OOD_ENV_BASE + 8u);
@@ -572,17 +606,58 @@ void fw_step(fw_context_t *ctx)
             uint16_t ac_q4   = (uint16_t)(sig_e & ACCEL_ENERGY_SPEC_AC_Q4_MASK);
             uint16_t rail_c  = (uint16_t)(clip_s & ACCEL_CLIP_RAIL_CNT_MASK);
             uint8_t  hw_mrg  = (uint8_t)((clip_s & ACCEL_CLIP_MARGIN_MASK) >> ACCEL_CLIP_MARGIN_SHIFT);
-            int8_t   logits[6];
+            int8_t   hw_logits[6];
+            int8_t   eff_logits[6];
+            uint8_t  eff_cls = cls;
 
-            ctx->last_cycles = mmio_read32(REG_ACCEL_CYCLES);
+            ctx->last_cycles    = mmio_read32(REG_ACCEL_CYCLES);
+            ctx->last_tile_mode = (uint8_t)(mmio_read32(REG_ACCEL_TILE_MODE) & 0xFFu);
+            read_accel_fc1(ctx->last_fc1);
             mmio_write32(REG_IRQ_STAT, IRQ_BIT_ACCEL_DONE);
 
-            unpack_logits(l03, l45, logits);
+            unpack_logits(l03, l45, hw_logits);
+            {
+                uint32_t k;
+                for (k = 0u; k < 6u; k++) {
+                    eff_logits[k] = hw_logits[k];
+                }
+            }
+
+            /* Run modality-specific AE350 co-processor on valid HW class (< 6) */
+            if (cls < NUM_AI_CLASSES) {
+                if (ctx->active_ch == CH_ECG) {
+                    uint8_t has_raw = read_raw_buf_window(g_raw_win_buf);
+                    if (has_raw != 0u) {
+                        eff_cls = coproc_ecg_process(&ctx->coproc.ecg, g_raw_win_buf, 1u, hw_logits, eff_logits);
+                        fusion_set_ecg_clinical_flags(&ctx->fusion,
+                                                      ctx->coproc.ecg.crit_override,
+                                                      ctx->coproc.ecg.sqi_ood);
+                    } else {
+                        fusion_set_ecg_clinical_flags(&ctx->fusion, 0u, 0u);
+                    }
+                } else if (ctx->active_ch == CH_EEG) {
+                    uint8_t has_raw = read_raw_buf_window(g_raw_win_buf);
+                    if (has_raw != 0u) {
+                        uint8_t eeg_cls;
+                        (void)coproc_eeg_rms_update(&ctx->coproc.eeg, g_raw_win_buf);
+                        eeg_cls = coproc_eeg_process(&ctx->coproc.eeg, ctx->last_fc1, hw_logits, eff_logits);
+                        if (ctx->coproc.eeg.decoder_mode != EEG_DEC_RAW) {
+                            eff_cls = eeg_cls;
+                        }
+                    }
+                } else if (ctx->active_ch == CH_EMG) {
+                    uint8_t emg_cls = coproc_emg_process(&ctx->coproc.emg, ctx->last_fc1, hw_logits, eff_logits);
+                    if (ctx->coproc.emg.mode != EMG_CAL_OFF) {
+                        eff_cls = emg_cls;
+                    }
+                }
+            }
+
             (void)fusion_record_channel_ex(
                 &ctx->fusion,
                 ctx->active_ch,
-                cls,
-                logits,
+                eff_cls,
+                eff_logits,
                 raw_mav,
                 ac_q4,
                 rail_c,
@@ -714,5 +789,29 @@ void fw_host_get_logits(int8_t out[18])
             out[(ch * 6u) + k] = g_host_ctx.fusion.logits[ch][k];
         }
     }
+}
+
+void fw_host_get_fc1(uint8_t out[48])
+{
+    uint32_t i;
+    for (i = 0u; i < COPROC_FC1_DIM; i++) {
+        out[i] = g_host_ctx.last_fc1[i];
+    }
+}
+
+void fw_host_get_coproc_info(uint32_t out[12])
+{
+    out[0]  = g_host_ctx.coproc.ecg.hr_bpm_x10;
+    out[1]  = g_host_ctx.coproc.ecg.n_beats;
+    out[2]  = g_host_ctx.coproc.ecg.sqi_x10;
+    out[3]  = g_host_ctx.coproc.ecg.sqi_ood;
+    out[4]  = g_host_ctx.coproc.ecg.crit_override;
+    out[5]  = g_host_ctx.coproc.eeg.last_rms_scale_q12;
+    out[6]  = g_host_ctx.coproc.eeg.live_class;
+    out[7]  = g_host_ctx.coproc.eeg.hypno_class;
+    out[8]  = g_host_ctx.coproc.eeg.hypno_valid;
+    out[9]  = g_host_ctx.coproc.emg.mode;
+    out[10] = g_host_ctx.coproc.emg.cal_count;
+    out[11] = g_host_ctx.coproc.emg.fitted;
 }
 #endif

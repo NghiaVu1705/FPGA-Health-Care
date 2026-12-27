@@ -135,7 +135,7 @@ async def readiness_masks_and_simultaneous_fairness(d):
                 assert int(d.u_core.state.value)==0
                 await Timer(95000*popcnt*20,unit='ns')
                 assert observed[start:]==expected
-                assert int(d.read_commands.value)==1024*popcnt
+                assert int(d.read_commands.value)==832*popcnt
             else:
                 await Timer(2000,unit='ns')
                 assert int(d.read_commands.value)==0

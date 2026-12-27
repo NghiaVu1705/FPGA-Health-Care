@@ -28,7 +28,7 @@ HOST_CC ?= clang
 PYTHON  ?= python3
 
 RV_CFLAGS  := -march=rv32imac_zicsr -mabi=ilp32 -mcmodel=medlow -ffreestanding -nostdlib \
-              -O2 -Wall -Wextra -Werror -fno-builtin -ffunction-sections -fdata-sections -std=c99
+              -Os -Wall -Wextra -Werror -fno-builtin -ffunction-sections -fdata-sections -std=c99
 RV_LDFLAGS := -march=rv32imac_zicsr -mabi=ilp32 -nostdlib -T link.ld -Wl,--gc-sections \
               -Wl,-Map=$(BUILD_DIR)/$(TARGET).map
 
@@ -42,7 +42,7 @@ else
   HOST_LDFLAGS    := -shared
 endif
 
-C_SRCS := uart.c gpio.c wdt.c fusion.c telemetry.c cli.c main.c
+C_SRCS := uart.c gpio.c wdt.c fusion.c coproc.c telemetry.c cli.c main.c
 RV_OBJS := $(BUILD_DIR)/start.o $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SRCS))
 HOST_OBJS := $(patsubst %.c,$(BUILD_DIR)/%.host.o,$(C_SRCS)) $(BUILD_DIR)/hal_mmio_host.host.o
 HOST_LIB  := $(BUILD_DIR)/libae350_fw.$(HOST_SHARED_EXT)
@@ -61,7 +61,7 @@ $(BUILD_DIR):
 $(BUILD_DIR)/start.o: start.S | $(BUILD_DIR)
 	$(CC) $(RV_CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/%.o: %.c apb_regs.h ae350_periph.h hal_mmio.h fusion.h telemetry.h cli.h app.h | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: %.c apb_regs.h ae350_periph.h hal_mmio.h fusion.h coproc.h coproc_weights.h telemetry.h cli.h app.h | $(BUILD_DIR)
 	$(CC) $(RV_CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/$(TARGET).elf: $(RV_OBJS) link.ld
@@ -77,7 +77,7 @@ $(BUILD_DIR)/$(TARGET).dis: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/itcm0: $(BUILD_DIR)/$(TARGET).bin elf2itcm.py
 	$(PYTHON) elf2itcm.py $< $(BUILD_DIR)
 
-$(BUILD_DIR)/%.host.o: %.c apb_regs.h ae350_periph.h hal_mmio.h fusion.h telemetry.h cli.h app.h | $(BUILD_DIR)
+$(BUILD_DIR)/%.host.o: %.c apb_regs.h ae350_periph.h hal_mmio.h fusion.h coproc.h coproc_weights.h telemetry.h cli.h app.h | $(BUILD_DIR)
 	$(HOST_CC) $(HOST_CFLAGS) -c $< -o $@
 
 $(HOST_LIB): $(HOST_OBJS)

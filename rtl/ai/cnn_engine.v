@@ -15,10 +15,11 @@
 //
 // Hardware Discipline:
 //   - Exactly 8 parallel `signed [15:0] x signed [7:0] -> signed [23:0]` DSP
-//     multiplier lanes (reused across 1D Stem, DWS-TCN, Bi-MinGRU projections
-//     & convex lerp recurrence, 2D-CNN, and FC1/FC2). Zero LUT ROMs.
+//     multiplier lanes (reused across 1D 1-ch/4-ch Stem, DWS-TCN, Bi-MinGRU
+//     projections & convex lerp recurrence, 2D-CNN, and FC1/FC2). Zero LUT ROMs.
 //   - 2 x 8 KB (`1024 x 64-bit` = 4 + 4 = 8 BSRAMs) ping-pong feature-map RAMs
-//     + 1 bias BSRAM (`32 x 64-bit`) + 1 kernel scratch BSRAM (`16 x 64-bit`).
+//     + 1 bias BSRAM (`32 x 64-bit`) + 128 B FF-register kernel scratchpad.
+//   - Exposes `fc1_flat[383:0]` (48 x uint8) and `tile_mode[7:0]` (zero BSRAMs).
 //   - Demand-gated BSRAM `re`/`we`, zero latches, zero reset on datapath FFs.
 // =============================================================================
 module cnn_engine (
@@ -39,16 +40,18 @@ module cnn_engine (
     output reg  [9:0]         spec_rd_addr,
     input  wire [7:0]         spec_rd_data,
 
-    // External 32 KB weight tile BSRAM read port (4096x64, 1-cycle sync read)
+    // External 26,624 B (in 32 KB cache) weight tile BSRAM read port (1-cycle sync read)
     output reg                wgt_rd_en,
     output reg  [14:0]        wgt_rd_addr,
     input  wire [63:0]        wgt_rd_data,
 
-    // Classification & OOD confidence outputs (latched on done)
+    // Classification, OOD confidence, and AE350 co-processing outputs
     output reg  [2:0]         class_out,
     output reg  signed [7:0]  max_score,
     output reg  [47:0]        logits_flat,
-    output reg  [7:0]         top1_top2_margin
+    output reg  [7:0]         top1_top2_margin,
+    output wire [383:0]       fc1_flat,
+    output wire [7:0]         tile_mode
 );
 
 // ── Sequential Operation Table (0..18) ────────────────────────────────────────
@@ -202,8 +205,17 @@ reg wb_we_b;
 assign busy = (state != S_IDLE);
 
 // ── Datapath Registers (NO reset — optimal LUT/FF/DSP packing) ────────────────
-reg [4:0] shift_tbl [0:19];
-reg [2:0] active_classes_r;
+reg [4:0]  shift_tbl [0:19];
+reg [2:0]  active_classes_r;
+reg [1:0]  mode_in_ch_r;
+reg        ch_pool_2d_r;
+reg [4:0]  flag_active_classes_r;
+reg [63:0] fc1_r [0:5];
+
+wire stem_4ch_w = (mode_in_ch_r == 2'd2);
+
+assign fc1_flat  = {fc1_r[5], fc1_r[4], fc1_r[3], fc1_r[2], fc1_r[1], fc1_r[0]};
+assign tile_mode = {2'b00, active_classes_r, ch_pool_2d_r, mode_in_ch_r};
 
 // Per-operation configuration decoded in S_SETUP_OP
 reg        op_is_spatial;
@@ -301,7 +313,7 @@ reg signed [7:0] best_val_r;
 reg signed [8:0] top1_r;
 reg signed [8:0] top2_r;
 
-// ── Internal BSRAMs (4 + 4 + 1 + 1 = 10 BSRAMs total, 0 storage FFs) ──────────
+// ── Internal BSRAMs (4 + 4 + 2 = 10 BSRAMs; 128 B kernel scratch in FFs) ─────
 reg         fm_a_re;
 reg  [9:0]  fm_a_raddr;
 wire [63:0] fm_a_rdata;
@@ -339,10 +351,19 @@ sdp_ram #(.DATA_W(64), .DEPTH(32), .ADDR_W(5)) u_bias_ram (
     .re(bias_re), .raddr(bias_raddr), .rdata(bias_rdata)
 );
 
-sdp_ram #(.DATA_W(64), .DEPTH(16), .ADDR_W(4)) u_kbuf_ram (
-    .clk(sys_clk), .we(kbuf_we), .waddr(kbuf_waddr), .wdata(kbuf_wdata),
-    .re(kbuf_re), .raddr(kbuf_raddr), .rdata(kbuf_rdata)
-);
+// H3: 16 x 64 (128 B) kernel scratchpad in registers (-2 SDPB BSRAMs)
+(* syn_ramstyle = "registers" *) reg [63:0] kbuf_mem [0:15];
+reg [63:0] kbuf_rdata_r;
+assign kbuf_rdata = kbuf_rdata_r;
+
+always @(posedge sys_clk) begin
+    if (kbuf_we) begin
+        kbuf_mem[kbuf_waddr] <= kbuf_wdata;
+    end
+    if (kbuf_re) begin
+        kbuf_rdata_r <= kbuf_mem[kbuf_raddr];
+    end
+end
 
 // ── Spatial Coordinate & Address Helpers (multiplier-free) ────────────────────
 function [9:0] mul6_add3;
@@ -371,12 +392,14 @@ always @(*) begin
 end
 
 wire [9:0] sp_ts_stem_w = {sp_p[8:0], sp_d[0]};
-wire signed [12:0] stem0_inx_w = $signed({2'b00, sp_ts_stem_w, 1'b0}) + $signed({9'd0, sp_k}) - 13'sd3;
-wire signed [12:0] stem1_inx_w = $signed({2'b00, sp_ts_stem_w, 1'b0}) + $signed({9'd0, sp_k}) - 13'sd7;
-wire signed [12:0] dw1_inx_w   = $signed({4'd0, sp_p[8:0]}) + $signed({9'd0, sp_k})          - 13'sd3;
-wire signed [12:0] dw2_inx_w   = $signed({5'd0, sp_p[7:0]}) + $signed({8'd0, sp_k, 1'b0})    - 13'sd6;
-wire signed [12:0] dw3_inx_w   = $signed({6'd0, sp_p[6:0]}) + $signed({7'd0, sp_k, 2'b00})   - 13'sd12;
-wire signed [12:0] dw4_inx_w   = $signed({7'd0, sp_p[5:0]}) + $signed({6'd0, sp_k, 3'b000})  - 13'sd16;
+wire signed [12:0] stem0_inx_w     = $signed({2'b00, sp_ts_stem_w, 1'b0}) + $signed({9'd0, sp_k}) - 13'sd3;
+wire signed [12:0] stem1_inx_w     = $signed({2'b00, sp_ts_stem_w, 1'b0}) + $signed({9'd0, sp_k}) - 13'sd7;
+wire signed [12:0] stem0_4ch_inx_w = $signed({4'd0, sp_p[8:0]}) + $signed({11'd0, sp_k[3:2]}) - 13'sd1;
+wire signed [12:0] stem1_4ch_inx_w = $signed({4'd0, sp_p[8:0]}) + $signed({10'd0, sp_k[3:2], 1'b0}) - 13'sd2;
+wire signed [12:0] dw1_inx_w       = $signed({4'd0, sp_p[8:0]}) + $signed({9'd0, sp_k})          - 13'sd3;
+wire signed [12:0] dw2_inx_w       = $signed({5'd0, sp_p[7:0]}) + $signed({8'd0, sp_k, 1'b0})    - 13'sd6;
+wire signed [12:0] dw3_inx_w       = $signed({6'd0, sp_p[6:0]}) + $signed({7'd0, sp_k, 2'b00})   - 13'sd12;
+wire signed [12:0] dw4_inx_w       = $signed({7'd0, sp_p[5:0]}) + $signed({6'd0, sp_k, 3'b000})  - 13'sd16;
 
 wire signed [5:0] c2d1_iny_w   = $signed({1'b0, sp_p[7:4], sp_d[1]}) + $signed({4'd0, sp_ky_w}) - 6'sd1;
 wire signed [5:0] c2d1_inx_w   = $signed({1'b0, sp_p[3:0], sp_d[0]}) + $signed({4'd0, sp_kx_w}) - 6'sd1;
@@ -398,13 +421,15 @@ always @(*) begin
 
     case (op_id)
         OP_STEM_G0: begin
-            sp_oob_w      = stem0_inx_w[12] || (|stem0_inx_w[11]);
-            sp_raw_addr_w = stem0_inx_w[10:0];
+            sp_oob_w      = stem_4ch_w ? (stem0_4ch_inx_w[12] || (|stem0_4ch_inx_w[11:9])) :
+                                         (stem0_inx_w[12] || (|stem0_inx_w[11]));
+            sp_raw_addr_w = stem_4ch_w ? {sp_k[1:0], stem0_4ch_inx_w[8:0]} : stem0_inx_w[10:0];
             sp_dst_addr_w = {sp_p[8:0], 1'b0};
         end
         OP_STEM_G1: begin
-            sp_oob_w      = stem1_inx_w[12] || (|stem1_inx_w[11]);
-            sp_raw_addr_w = stem1_inx_w[10:0];
+            sp_oob_w      = stem_4ch_w ? (stem1_4ch_inx_w[12] || (|stem1_4ch_inx_w[11:9])) :
+                                         (stem1_inx_w[12] || (|stem1_inx_w[11]));
+            sp_raw_addr_w = stem_4ch_w ? {sp_k[1:0], stem1_4ch_inx_w[8:0]} : stem1_inx_w[10:0];
             sp_dst_addr_w = {sp_p[8:0], 1'b1};
         end
         OP_DW1: begin
@@ -487,7 +512,7 @@ reg [14:0] kb_addr_w;
 always @(*) begin
     kb_zero_w = 1'b0;
     kb_addr_w = kb_l_ptr_r;
-    if (op_id == OP_STEM_G0) begin
+    if ((op_id == OP_STEM_G0) && !stem_4ch_w) begin
         if (kb_l < 3'd4) begin
             if ((kb_k >= 4'd2) && (kb_k <= 4'd4)) begin
                 kb_zero_w = 1'b0;
@@ -529,10 +554,10 @@ always @(*) begin
     case (state)
         S_INIT: begin
             case (sub_cnt[2:0])
-                3'd0: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26504; end
-                3'd1: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26512; end
-                3'd2: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26520; end
-                3'd3: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd32760; end
+                3'd0: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26536; end
+                3'd1: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26544; end
+                3'd2: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26552; end
+                3'd3: begin wgt_rd_en = 1'b1; wgt_rd_addr = 15'd26616; end
                 default: ;
             endcase
         end
@@ -629,7 +654,9 @@ always @(*) begin
                     fm_a_raddr = mul6_add3(ps_step[5:0], ps_grp);
                 end else if ((op_id == OP_POOL_2D) && !ps_step[4]) begin
                     fm_a_re    = 1'b1;
-                    fm_a_raddr = {3'd0, ps_step[3:1], ps_grp[2:1], ps_step[0], ps_grp[0]};
+                    fm_a_raddr = ch_pool_2d_r ?
+                                 {3'd0, ps_grp[2:1], ps_step[3:0], ps_grp[0]} :
+                                 {3'd0, ps_step[3:1], ps_grp[2:1], ps_step[0], ps_grp[0]};
                 end
             end
         end
@@ -671,7 +698,7 @@ wire        [7:0]  lerp_relu_w   = lerp_shift_w[31] ? 8'd0 : lerp_shift_w[7:0];
 wire [7:0] sp_pooled_w [0:7];
 generate
     for (ml = 0; ml < 8; ml = ml + 1) begin : g_sp_post
-        wire [4:0] lane_sh_w = ((op_id == OP_STEM_G0) && (ml < 4)) ? sp_shift_k3_r : sp_shift_r;
+        wire [4:0] lane_sh_w = ((op_id == OP_STEM_G0) && !stem_4ch_w && (ml < 4)) ? sp_shift_k3_r : sp_shift_r;
         wire [7:0] rv_w      = relu_u8(sp_acc4_r[ml], lane_sh_w);
         assign sp_pooled_w[ml] = sp_pf_4 ? rv_w : ((rv_w > sp_pool_r[ml]) ? rv_w : sp_pool_r[ml]);
     end
@@ -1080,7 +1107,7 @@ always @(posedge sys_clk) begin
     bias_we <= 1'b0;
     kbuf_we <= 1'b0;
 
-    // 1. Capture 20 layer shifts & active_classes in S_INIT
+    // 1. Capture 20 layer shifts, tile_mode_flags (0x67BC), & active_classes (0x67FE) in S_INIT
     if (state == S_INIT) begin
         case (sub_cnt[2:0])
             3'd1: begin
@@ -1096,120 +1123,134 @@ always @(posedge sys_clk) begin
                 shift_tbl[14] <= wgt_rd_data[52:48]; shift_tbl[15] <= wgt_rd_data[60:56];
             end
             3'd3: begin
-                shift_tbl[16] <= wgt_rd_data[ 4: 0]; shift_tbl[17] <= wgt_rd_data[12: 8];
-                shift_tbl[18] <= wgt_rd_data[20:16]; shift_tbl[19] <= wgt_rd_data[28:24];
+                shift_tbl[16]         <= wgt_rd_data[ 4: 0];
+                shift_tbl[17]         <= wgt_rd_data[12: 8];
+                shift_tbl[18]         <= wgt_rd_data[20:16];
+                shift_tbl[19]         <= wgt_rd_data[28:24];
+                mode_in_ch_r          <= wgt_rd_data[33:32];
+                ch_pool_2d_r          <= wgt_rd_data[34];
+                flag_active_classes_r <= wgt_rd_data[39:35];
             end
             3'd4: begin
-                active_classes_r <= ((wgt_rd_data[55:48] >= 8'd2) && (wgt_rd_data[55:48] <= 8'd6)) ?
-                                    wgt_rd_data[50:48] : 3'd6;
+                if ((wgt_rd_data[55:48] >= 8'd2) && (wgt_rd_data[55:48] <= 8'd6)) begin
+                    active_classes_r <= wgt_rd_data[50:48];
+                end else if ((flag_active_classes_r >= 5'd2) && (flag_active_classes_r <= 5'd6)) begin
+                    active_classes_r <= flag_active_classes_r[2:0];
+                end else begin
+                    active_classes_r <= 3'd6;
+                end
             end
             default: ;
         endcase
     end
 
-    // 2. Per-operation parameter decode in S_SETUP_OP
+    // 2. Per-operation parameter decode in S_SETUP_OP (BMEDWGT1 v5 uniform 192 B stem slot)
     if (state == S_SETUP_OP) begin
         sp_shift_k3_r <= shift_tbl[0];
         case (op_id)
             OP_STEM_G0: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
-                op_num_grps <= 3'd1; op_t_last <= 9'd511; op_pool_last <= 2'd1; op_k_last <= 4'd6;
+                op_num_grps <= 3'd1; op_t_last <= 9'd511;
+                op_pool_last <= stem_4ch_w ? 2'd0 : 2'd1;
+                op_k_last <= stem_4ch_w ? 4'd11 : 4'd6;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
                 sp_shift_r <= shift_tbl[1]; op_w_base <= 15'd0;
             end
             OP_STEM_G1: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
-                op_num_grps <= 3'd1; op_t_last <= 9'd511; op_pool_last <= 2'd1; op_k_last <= 4'd14;
+                op_num_grps <= 3'd1; op_t_last <= 9'd511;
+                op_pool_last <= stem_4ch_w ? 2'd0 : 2'd1;
+                op_k_last <= stem_4ch_w ? 4'd11 : 4'd14;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[2]; op_w_base <= 15'd40;
+                sp_shift_r <= shift_tbl[2]; op_w_base <= stem_4ch_w ? 15'd96 : 15'd40;
             end
             OP_DW1: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
                 op_num_grps <= 3'd2; op_t_last <= 9'd511; op_pool_last <= 2'd0; op_k_last <= 4'd6;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[3]; op_w_base <= 15'd160;
+                sp_shift_r <= shift_tbl[3]; op_w_base <= 15'd192;
             end
             OP_PW1: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd4; op_t_last <= 9'd255; op_pool_last <= 2'd1; op_k_last <= 4'd0;
                 op_gin_last <= 6'd1; op_lane_last <= 3'd7; op_bias_qwords <= 6'd16;
-                dt_shift_r <= shift_tbl[4]; op_w_base <= 15'd272;
+                dt_shift_r <= shift_tbl[4]; op_w_base <= 15'd304;
             end
             OP_DW2: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
                 op_num_grps <= 3'd4; op_t_last <= 9'd255; op_pool_last <= 2'd0; op_k_last <= 4'd6;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[5]; op_w_base <= 15'd784;
+                sp_shift_r <= shift_tbl[5]; op_w_base <= 15'd816;
             end
             OP_PW2_RES: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b1; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd4; op_t_last <= 9'd127; op_pool_last <= 2'd1; op_k_last <= 4'd0;
                 op_gin_last <= 6'd3; op_lane_last <= 3'd7; op_bias_qwords <= 6'd16;
-                dt_shift_r <= shift_tbl[6]; op_w_base <= 15'd1008;
+                dt_shift_r <= shift_tbl[6]; op_w_base <= 15'd1040;
             end
             OP_DW3: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
                 op_num_grps <= 3'd4; op_t_last <= 9'd127; op_pool_last <= 2'd0; op_k_last <= 4'd6;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[7]; op_w_base <= 15'd2032;
+                sp_shift_r <= shift_tbl[7]; op_w_base <= 15'd2064;
             end
             OP_PW3: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd6; op_t_last <= 9'd63; op_pool_last <= 2'd1; op_k_last <= 4'd0;
                 op_gin_last <= 6'd3; op_lane_last <= 3'd7; op_bias_qwords <= 6'd24;
-                dt_shift_r <= shift_tbl[8]; op_w_base <= 15'd2256;
+                dt_shift_r <= shift_tbl[8]; op_w_base <= 15'd2288;
             end
             OP_DW4: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
                 op_num_grps <= 3'd6; op_t_last <= 9'd63; op_pool_last <= 2'd0; op_k_last <= 4'd4;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[9]; op_w_base <= 15'd3792;
+                sp_shift_r <= shift_tbl[9]; op_w_base <= 15'd3824;
             end
             OP_PW4_RES: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b1; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd6; op_t_last <= 9'd63; op_pool_last <= 2'd0; op_k_last <= 4'd0;
                 op_gin_last <= 6'd5; op_lane_last <= 3'd7; op_bias_qwords <= 6'd24;
-                dt_shift_r <= shift_tbl[10]; op_w_base <= 15'd4032;
+                dt_shift_r <= shift_tbl[10]; op_w_base <= 15'd4064;
             end
             OP_MINGRU_FWD: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
-                op_bias_qwords <= 6'd24; op_w_base <= 15'd6336;
-                mg_wz_ptr_r <= 15'd6336; mg_wh_ptr_r <= 15'd7488;
+                op_bias_qwords <= 6'd24; op_w_base <= 15'd6368;
+                mg_wz_ptr_r <= 15'd6368; mg_wh_ptr_r <= 15'd7520;
             end
             OP_MINGRU_BWD: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
-                op_bias_qwords <= 6'd24; op_w_base <= 15'd8640;
-                mg_wz_ptr_r <= 15'd8640; mg_wh_ptr_r <= 15'd9792;
+                op_bias_qwords <= 6'd24; op_w_base <= 15'd8672;
+                mg_wz_ptr_r <= 15'd8672; mg_wh_ptr_r <= 15'd9824;
             end
             OP_C2D1: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd1; op_t_last <= 9'd255; op_pool_last <= 2'd3; op_k_last <= 4'd8;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[15]; op_w_base <= 15'd10944;
+                sp_shift_r <= shift_tbl[15]; op_w_base <= 15'd10976;
             end
             OP_DW2D2: begin
                 op_is_spatial <= 1'b1; op_is_res <= 1'b0; op_wb_to_b <= 1'b1;
                 op_num_grps <= 3'd1; op_t_last <= 9'd255; op_pool_last <= 2'd0; op_k_last <= 4'd8;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd4;
-                sp_shift_r <= shift_tbl[16]; op_w_base <= 15'd11016;
+                sp_shift_r <= shift_tbl[16]; op_w_base <= 15'd11048;
             end
             OP_PW2D2: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd2; op_t_last <= 9'd63; op_pool_last <= 2'd3; op_k_last <= 4'd0;
                 op_gin_last <= 6'd0; op_lane_last <= 3'd7; op_bias_qwords <= 6'd8;
-                dt_shift_r <= shift_tbl[17]; op_w_base <= 15'd11088;
+                dt_shift_r <= shift_tbl[17]; op_w_base <= 15'd11120;
             end
             OP_FC1: begin
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd6; op_t_last <= 9'd0; op_pool_last <= 2'd0; op_k_last <= 4'd0;
                 op_gin_last <= 6'd33; op_lane_last <= 3'd7; op_bias_qwords <= 6'd24;
-                dt_shift_r <= shift_tbl[18]; op_w_base <= 15'd11216;
+                dt_shift_r <= shift_tbl[18]; op_w_base <= 15'd11248;
             end
             default: begin // OP_FC2 / pool ops
                 op_is_spatial <= 1'b0; op_is_res <= 1'b0; op_wb_to_b <= 1'b0;
                 op_num_grps <= 3'd1; op_t_last <= 9'd0; op_pool_last <= 2'd0; op_k_last <= 4'd0;
                 op_gin_last <= 6'd5; op_lane_last <= 3'd5; op_bias_qwords <= 6'd3;
-                dt_shift_r <= shift_tbl[19]; op_w_base <= 15'd24272;
+                dt_shift_r <= shift_tbl[19]; op_w_base <= 15'd24304;
             end
         endcase
     end
@@ -1217,23 +1258,23 @@ always @(posedge sys_clk) begin
     // Initialize bias & weight base pointers when entering S_LOAD_BIAS from S_SETUP_OP
     if ((state == S_SETUP_OP) && (op_id != OP_POOL_TCN) && (op_id != OP_POOL_2D)) begin
         case (op_id)
-            OP_STEM_G0:    begin b_ptr_r <= 15'd24560; kb_g_base_r <= 15'd0; end
-            OP_STEM_G1:    begin b_ptr_r <= 15'd24592; kb_g_base_r <= 15'd40; end
-            OP_DW1:        begin b_ptr_r <= 15'd24624; kb_g_base_r <= 15'd160; end
-            OP_PW1:        begin b_ptr_r <= 15'd24688; w_og_base_r <= 15'd272;   w_ptr_r <= 15'd272; end
-            OP_DW2:        begin b_ptr_r <= 15'd24816; kb_g_base_r <= 15'd784; end
-            OP_PW2_RES:    begin b_ptr_r <= 15'd24944; w_og_base_r <= 15'd1008;  w_ptr_r <= 15'd1008; end
-            OP_DW3:        begin b_ptr_r <= 15'd25072; kb_g_base_r <= 15'd2032; end
-            OP_PW3:        begin b_ptr_r <= 15'd25200; w_og_base_r <= 15'd2256;  w_ptr_r <= 15'd2256; end
-            OP_DW4:        begin b_ptr_r <= 15'd25392; kb_g_base_r <= 15'd3792; end
-            OP_PW4_RES:    begin b_ptr_r <= 15'd25584; w_og_base_r <= 15'd4032;  w_ptr_r <= 15'd4032; end
-            OP_MINGRU_FWD: begin b_ptr_r <= 15'd25776; end
-            OP_MINGRU_BWD: begin b_ptr_r <= 15'd25968; end
-            OP_C2D1:       begin b_ptr_r <= 15'd26160; kb_g_base_r <= 15'd10944; end
-            OP_DW2D2:      begin b_ptr_r <= 15'd26192; kb_g_base_r <= 15'd11016; end
-            OP_PW2D2:      begin b_ptr_r <= 15'd26224; w_og_base_r <= 15'd11088; w_ptr_r <= 15'd11088; end
-            OP_FC1:        begin b_ptr_r <= 15'd26288; w_og_base_r <= 15'd11216; w_ptr_r <= 15'd11216; end
-            default:       begin b_ptr_r <= 15'd26480; w_og_base_r <= 15'd24272; w_ptr_r <= 15'd24272; end
+            OP_STEM_G0:    begin b_ptr_r <= 15'd24592; kb_g_base_r <= 15'd0; end
+            OP_STEM_G1:    begin b_ptr_r <= 15'd24624; kb_g_base_r <= stem_4ch_w ? 15'd96 : 15'd40; end
+            OP_DW1:        begin b_ptr_r <= 15'd24656; kb_g_base_r <= 15'd192; end
+            OP_PW1:        begin b_ptr_r <= 15'd24720; w_og_base_r <= 15'd304;   w_ptr_r <= 15'd304; end
+            OP_DW2:        begin b_ptr_r <= 15'd24848; kb_g_base_r <= 15'd816; end
+            OP_PW2_RES:    begin b_ptr_r <= 15'd24976; w_og_base_r <= 15'd1040;  w_ptr_r <= 15'd1040; end
+            OP_DW3:        begin b_ptr_r <= 15'd25104; kb_g_base_r <= 15'd2064; end
+            OP_PW3:        begin b_ptr_r <= 15'd25232; w_og_base_r <= 15'd2288;  w_ptr_r <= 15'd2288; end
+            OP_DW4:        begin b_ptr_r <= 15'd25424; kb_g_base_r <= 15'd3824; end
+            OP_PW4_RES:    begin b_ptr_r <= 15'd25616; w_og_base_r <= 15'd4064;  w_ptr_r <= 15'd4064; end
+            OP_MINGRU_FWD: begin b_ptr_r <= 15'd25808; end
+            OP_MINGRU_BWD: begin b_ptr_r <= 15'd26000; end
+            OP_C2D1:       begin b_ptr_r <= 15'd26192; kb_g_base_r <= 15'd10976; end
+            OP_DW2D2:      begin b_ptr_r <= 15'd26224; kb_g_base_r <= 15'd11048; end
+            OP_PW2D2:      begin b_ptr_r <= 15'd26256; w_og_base_r <= 15'd11120; w_ptr_r <= 15'd11120; end
+            OP_FC1:        begin b_ptr_r <= 15'd26320; w_og_base_r <= 15'd11248; w_ptr_r <= 15'd11248; end
+            default:       begin b_ptr_r <= 15'd26512; w_og_base_r <= 15'd24304; w_ptr_r <= 15'd24304; end
         endcase
     end
 
@@ -1466,6 +1507,17 @@ always @(posedge sys_clk) begin
                     dt_pooled5_w,  out_pack_r[6], out_pack_r[5], out_pack_r[4],
                     out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]
                 };
+                if (op_id == OP_FC1) begin
+                    case (dt_wa_5[2:0])
+                        3'd0: fc1_r[0] <= {dt_pooled5_w, out_pack_r[6], out_pack_r[5], out_pack_r[4], out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]};
+                        3'd1: fc1_r[1] <= {dt_pooled5_w, out_pack_r[6], out_pack_r[5], out_pack_r[4], out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]};
+                        3'd2: fc1_r[2] <= {dt_pooled5_w, out_pack_r[6], out_pack_r[5], out_pack_r[4], out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]};
+                        3'd3: fc1_r[3] <= {dt_pooled5_w, out_pack_r[6], out_pack_r[5], out_pack_r[4], out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]};
+                        3'd4: fc1_r[4] <= {dt_pooled5_w, out_pack_r[6], out_pack_r[5], out_pack_r[4], out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]};
+                        3'd5: fc1_r[5] <= {dt_pooled5_w, out_pack_r[6], out_pack_r[5], out_pack_r[4], out_pack_r[3], out_pack_r[2], out_pack_r[1], out_pack_r[0]};
+                        default: ;
+                    endcase
+                end
             end
         end
     end

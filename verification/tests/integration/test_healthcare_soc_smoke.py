@@ -74,12 +74,12 @@ async def test_real_top_boot_loads_ddr_and_releases_ai(dut):
     )
     cover("system.real_top_weight_boot")
 
-    # ── DDR payload correctness: per-channel 32,768 B weight image landed at its base ──
+    # ── DDR payload correctness: per-channel 26,624 B weight image landed at its base ──
     for channel, path in ((0, EEG_WEIGHTS), (1, ECG_WEIGHTS), (2, EMG_WEIGHTS)):
         expected = _read_weight_hex(path)
-        assert len(expected) == 32768, f"{path} len={len(expected)} != 32768"
+        assert len(expected) == 26624, f"{path} len={len(expected)} != 26624"
         base = WEIGHT_BASE[channel]
-        observed = [int(dut.u_ddr3.mem[base + i].value) for i in range(32768)]
+        observed = [int(dut.u_ddr3.mem[base + i].value) for i in range(26624)]
         assert observed == expected, (
             f"DDR payload mismatch for channel {channel} at base {base}: "
             f"{observed[:8]} != {expected[:8]}"

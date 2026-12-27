@@ -7,26 +7,32 @@ inside Verilator / Icarus Verilog!
 
 Verifies end-to-end BioTF-MinGRU HW/SW parity:
   1. `test_ae350_c_firmware_rtl_apb3_cosim`:
-     - Real `BMEDWGT1` v4 (112 KB, 3x32 KB tiles) boot into DDR3 with verified CRCs.
-     - Firmware schedules EEG, ECG, EMG replay window 2 (Critical: EEG c3=N3, ECG c1=MI,
-       EMG c5=HND CLOS) over APB3 (1024-beat DDR3 prefetch + HW CRC32 + 16 B OOD envelope
-       read at `0xF800_FFF0..0xFFFC` + cache hit + `ACCEL_CTRL.START`).
-     - Bit-exact 6 signed INT8 logits, class, `REG_ACCEL_SIG_ENERGY (0x0224)` and
-       `REG_ACCEL_CLIP_STAT (0x0228)` match `stft_transform.py` + `cnn_reference.py`.
-     - Atomic OSD HUD commit (`AE350 CRIT ...`), interactive UART1 CLI (`status` & `logits`),
-       and byte-exact 133-byte UART2 `healthcare.telemetry.v1` decode.
+     - Real `BMEDWGT1` v5 (80 KB Boot ROM, 3x26,624 B tiles) boot into DDR3 with verified CRCs.
+     - Firmware schedules EEG, ECG, EMG replay window 2 (Critical: EEG c3=STAGE N3, ECG c1=AFIB AFL,
+       EMG c5=HND CLOS 4-ch) over APB3 (832-beat DDR3 prefetch + HW CRC32 + 16 B OOD envelope
+       read at `0xF800_E7F0..0xE7FC` + cache hit + `ACCEL_CTRL.START`).
+     - Bit-exact 6 signed INT8 HW logits (`0x0210..0x0214`), 48 UINT8 `fc1` features
+       (`0x0230..0x025C`), `REG_ACCEL_TILE_MODE` (`0x0260`: `0x28` 1-ch / `0x36` 4-ch + `ch_pool_2d`),
+       `REG_ACCEL_SIG_ENERGY` (`0x0224`), `REG_ACCEL_CLIP_STAT` (`0x0228`), and `REG_RAW_BUF_WIN`
+       (`0x4000..0x5FFF`) match `stft_transform.py` + `cnn_reference.py`.
+     - AE350 Pan-Tompkins RR/MLP ECG fusion (`hr_bpm_x10`, `n_beats`, `sqi_ood == 0`, `AFIB AFL`
+       Critical escalation) + EEG Causal GRU/RMS co-processor + atomic OSD HUD commit
+       (`AE350 CRIT ...`), interactive UART1 CLI (`status`, `logits`, `cal status`), and byte-exact
+       133-byte UART2 `healthcare.telemetry.v1` decode.
   2. `test_ae350_honest_clinical_severity_normal`:
-     - Proves EEG Sleep (`STAGE N3`, class 3) + EMG Gesture (`HND CLOS`, class 5) + Normal ECG
+     - Proves EEG Sleep (`STAGE N3`, class 3) + 4-ch EMG Gesture (`HND CLOS`, class 5) + Normal ECG
        (`NORM`, class 0) + Normal Vitals stay `final_class == 0 (Normal)`, `triggered_sensors == 0`,
        and OSD `"AE350 NORM ..."`.
-     - Proves switching ONLY ECG to `MI` (class 1) escalates `final_class == 2 (Critical)` with
-       ONLY ECG bit `[3]` set in `triggered_sensors`.
+     - Exercises live EMG `fc1[48]` adaptation over APB3 + CLI (`cal capture 0/1/5`, `cal fit`,
+       `RIDGE` and `PROTO` modes on live HW `fc1[48]` features) while preserving Normal severity.
+     - Proves switching ONLY ECG to `AFIB AFL` (class 1) escalates `final_class == 2 (Critical)`
+       with ONLY ECG bit `[3]` set in `triggered_sensors`.
   3. `test_ae350_live_ood_abstention_flatline_rail_lowmargin`:
      - Proves live on-chip OOD abstention (`HEALTH_ABSTAIN = 8`, OSD `"AE350 ABSTAIN   "`,
        `CLS_DISPLAY_ABSTAIN = 7` on OSD & UART2 telemetry, CLI `ABSTAIN=1`, vote-window hold,
        persistent 3-frame `decision_valid=0` drop, and clean in-distribution recovery) across
        all 3 live fault modes: Flatline (zero energy/MAV), ADC Rail Clipping (`rail_cnt=2048`),
-       and Low Logit Margin (`margin=0 < margin_min=1` inside energy/MAV/rail envelope).
+       and Low Logit Margin (`margin < margin_min=5` inside energy/MAV/rail/SQI envelope).
 """
 
 from __future__ import annotations
@@ -76,8 +82,13 @@ APB_EXT_BASE = 0xF8000000
 APB_EXT_END = 0xFC000000
 
 REG_SYS_CTRL = APB_EXT_BASE + 0x0004
+REG_ACCEL_LOGITS_0_3 = APB_EXT_BASE + 0x0208
+REG_ACCEL_LOGITS_4_5 = APB_EXT_BASE + 0x020C
+REG_ACCEL_CYCLES = APB_EXT_BASE + 0x0210
 REG_ACCEL_SIG_ENERGY = APB_EXT_BASE + 0x0224
 REG_ACCEL_CLIP_STAT = APB_EXT_BASE + 0x0228
+REG_ACCEL_FC1_0 = APB_EXT_BASE + 0x0230
+REG_ACCEL_TILE_MODE = APB_EXT_BASE + 0x0260
 REG_OSD_CTRL = APB_EXT_BASE + 0x2000
 REG_OSD_SUMMARY = APB_EXT_BASE + 0x2004
 REG_OSD_VITALS = APB_EXT_BASE + 0x2008
@@ -85,7 +96,11 @@ REG_OSD_BANNER_0 = APB_EXT_BASE + 0x200C
 REG_OSD_BANNER_1 = APB_EXT_BASE + 0x2010
 REG_OSD_BANNER_2 = APB_EXT_BASE + 0x2014
 REG_OSD_BANNER_3 = APB_EXT_BASE + 0x2018
+REG_RAW_BUF_BASE = APB_EXT_BASE + 0x4000
+REG_RAW_BUF_END = APB_EXT_BASE + 0x6000
+REG_OOD_ENV_BASE = APB_EXT_BASE + 0xE7F0
 
+TILE_BEATS = 832
 HEALTH_ABSTAIN = 8
 CLS_DISPLAY_ABSTAIN = 7
 
@@ -106,7 +121,21 @@ def _load_fw_library() -> ctypes.CDLL:
     lib.fw_host_get_metrics.argtypes = [ctypes.c_uint32 * 22]
     lib.fw_host_get_banner.argtypes = [ctypes.c_char * 17]
     lib.fw_host_get_logits.argtypes = [ctypes.c_int8 * 18]
+    lib.fw_host_get_fc1.argtypes = [ctypes.c_uint8 * 48]
+    lib.fw_host_get_coproc_info.argtypes = [ctypes.c_uint32 * 12]
     return lib
+
+
+def _unpack_hw_logits(l03: int, l45: int) -> list[int]:
+    raw = [
+        (l03 >> 0) & 0xFF,
+        (l03 >> 8) & 0xFF,
+        (l03 >> 16) & 0xFF,
+        (l03 >> 24) & 0xFF,
+        (l45 >> 0) & 0xFF,
+        (l45 >> 8) & 0xFF,
+    ]
+    return [b - 256 if b >= 128 else b for b in raw]
 
 
 def _read_i16_window(path: Path, window: int) -> list[int]:
@@ -137,6 +166,8 @@ class Ae350CosimDriver:
         self.gpio_out = 0
         self.apb_reads = 0
         self.apb_writes = 0
+        self.raw_buf_reads = 0
+        self.ood_env_reads = 0
         self.apb_shadow: dict[int, int] = {}
         self.apb_last_read: dict[int, int] = {}
         self.osd_commits: list[dict[str, object]] = []
@@ -254,7 +285,12 @@ class Ae350CosimDriver:
                         )
                 else:
                     self.apb_reads += 1
-                    self.apb_last_read[addr] = rdata
+                    if REG_RAW_BUF_BASE <= addr < REG_RAW_BUF_END:
+                        self.raw_buf_reads += 1
+                    else:
+                        if REG_OOD_ENV_BASE <= addr < REG_OOD_ENV_BASE + 16:
+                            self.ood_env_reads += 1
+                        self.apb_last_read[addr] = rdata
                 return rdata
         raise AssertionError(f"APB transaction timed out on addr=0x{addr:08x}")
 
@@ -306,6 +342,29 @@ class Ae350CosimDriver:
         buf = (ctypes.c_int8 * 18)()
         self.lib.fw_host_get_logits(buf)
         return [[int(buf[ch * 6 + k]) for k in range(6)] for ch in range(3)]
+
+    def get_fc1(self) -> list[int]:
+        buf = (ctypes.c_uint8 * 48)()
+        self.lib.fw_host_get_fc1(buf)
+        return [int(buf[i]) for i in range(48)]
+
+    def get_coproc_info(self) -> dict[str, int]:
+        out = (ctypes.c_uint32 * 12)()
+        self.lib.fw_host_get_coproc_info(out)
+        return {
+            "hr_bpm_x10": int(out[0]),
+            "n_beats": int(out[1]),
+            "sqi_x10": int(out[2]),
+            "sqi_ood": int(out[3]),
+            "crit_override": int(out[4]),
+            "eeg_rms_scale_q12": int(out[5]),
+            "eeg_live_cls": int(out[6]),
+            "eeg_hypno_cls": int(out[7]),
+            "eeg_hypno_valid": int(out[8]),
+            "emg_mode": int(out[9]),
+            "emg_cal_count": int(out[10]),
+            "emg_fitted": int(out[11]),
+        }
 
     def close(self) -> None:
         self._cmd_q.put(None)
@@ -369,7 +428,7 @@ async def _boot_weights(dut) -> None:
         if idx == len(image) or int(dut.weight_load_error.value) == 1:
             break
     dut.flash_valid.value = 0
-    assert idx == len(image), f"BMEDWGT1 v4 flash boot stalled at byte {idx}"
+    assert idx == len(image), f"BMEDWGT1 v5 flash boot stalled at byte {idx}"
 
     if int(dut.weight_load_done.value) == 0 and int(dut.weight_load_error.value) == 0:
         await First(RisingEdge(dut.weight_load_done), RisingEdge(dut.weight_load_error), Timer(8, unit="ms"))
@@ -431,17 +490,17 @@ async def _dispatch_one_frame(
     if m[17] == 1:
         started = False
         for _ in range(25):
-            await Timer(200, unit="us")  # 10,000 cycles @ 50 MHz (1024-beat tile ~= 35k cycles = 700 us)
+            await Timer(200, unit="us")  # 10,000 cycles @ 50 MHz (832-beat tile ~= 28k cycles = 560 us)
             dut.timestamp_now.value = now_ms
             await drv.step_fw()
             m = drv.get_metrics()
-            assert m[11] == 0, f"Fault during 32 KB prefetch/CRC check ch={ch}: fault_mask=0x{m[11]:02x}"
+            assert m[11] == 0, f"Fault during 26 KB prefetch/CRC check ch={ch}: fault_mask=0x{m[11]:02x}"
             if m[17] == 2:
                 started = True
                 break
         assert started, f"Firmware did not transition to SCHED_WAIT_INFER for ch={ch} (state={m[17]})"
         beats = int(dut.ai_read_count.value) - prev_ai_reads
-        assert beats == 1024, f"Expected 1024 DDR3 beats (32768 B) for ch={ch}, got {beats}"
+        assert beats == TILE_BEATS, f"Expected {TILE_BEATS} DDR3 beats (26624 B) for ch={ch}, got {beats}"
     else:
         beats = int(dut.ai_read_count.value) - prev_ai_reads
         assert beats == 0, f"Cache-hit dispatch issued {beats} redundant DDR3 reads"
@@ -466,12 +525,12 @@ async def _dispatch_one_frame(
 
 @cocotb.test()
 async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
-    """Critical ECG MI end-to-end C-firmware + BioTF-MinGRU RTL APB3 co-sim (cache hit, OOD CSRs, OSD, CLI, UART2)."""
+    """Critical ECG AFIB AFL end-to-end C-firmware + BioTF-MinGRU RTL APB3 co-sim (cache hit, fc1/raw coproc, OOD CSRs, OSD, CLI, UART2)."""
     cocotb.start_soon(Clock(dut.sys_clk, 20, unit="ns").start())
     await _reset_dut(dut)
     await _boot_weights(dut)
 
-    # Window 2 (Critical): EEG c3=STAGE N3 (Normal), ECG c1=MI (Critical), EMG c5=HND CLOS (Normal)
+    # Window 2 (Critical): EEG c3=STAGE N3 (Normal), ECG c1=AFIB AFL (Critical), EMG c5=HND CLOS (Normal)
     samples = {ch: _read_i16_window(REPLAY_HEX[ch], 2) for ch in range(3)}
     golden = {}
     for ch in range(3):
@@ -482,12 +541,15 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
         golden[ch] = {
             "class": int(ref["class"]),
             "logits": [int(x) for x in ref["logits"]],
+            "fc1": [int(x) for x in ref["fc1"]],
+            "tile_mode": int(params.tile_mode_flags),
             "margin": int(ref["top1_top2_margin"]),
             "raw_mav": int(stats["raw_mav_counts"]),
             "ac_q4": int(stats["spec_ac_mean_q4"]),
             "rail": int(stats["adc_rail_count"]),
         }
     assert (golden[0]["class"], golden[1]["class"], golden[2]["class"]) == (3, 1, 5)
+    assert (golden[0]["tile_mode"], golden[1]["tile_mode"], golden[2]["tile_mode"]) == (0x28, 0x28, 0x36)
 
     lib = _load_fw_library()
     drv = Ae350CosimDriver(dut, lib)
@@ -509,11 +571,27 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
         schedule_seq = [0, 1, 2, 2, 0, 1, 2]
         now_ms = 100
         for step_idx, ch in enumerate(schedule_seq):
-            expect_prefetch = step_idx != 3  # step 3 repeats EMG (32 KB weight cache hit!)
+            expect_prefetch = step_idx != 3  # step 3 repeats EMG (26 KB weight cache hit!)
+            prev_raw_reads = drv.raw_buf_reads
             now_ms, _ = await _dispatch_one_frame(
                 dut, drv, ch, samples[ch], now_ms, expect_prefetch=expect_prefetch
             )
-            # Check exact RTL OOD CSRs read by AE350 firmware on every completed inference
+            # Check exact RTL HW logits, fc1[48], tile_mode, raw_buf reads, and OOD CSRs on every inference
+            hw_logits = _unpack_hw_logits(
+                drv.apb_last_read[REG_ACCEL_LOGITS_0_3],
+                drv.apb_last_read[REG_ACCEL_LOGITS_4_5],
+            )
+            assert hw_logits == golden[ch]["logits"], f"HW logits mismatch ch={ch}: {hw_logits} vs {golden[ch]['logits']}"
+            assert drv.get_fc1() == golden[ch]["fc1"], f"HW fc1[48] mismatch ch={ch}"
+            assert (drv.apb_last_read[REG_ACCEL_TILE_MODE] & 0xFF) == golden[ch]["tile_mode"]
+            exp_cyc = 246613 if ch == 2 else 256837
+            assert drv.apb_last_read[REG_ACCEL_CYCLES] == exp_cyc, (
+                f"Cycle count mismatch ch={ch}: got {drv.apb_last_read[REG_ACCEL_CYCLES]}, exp {exp_cyc}"
+            )
+            if ch in (0, 1):
+                assert (drv.raw_buf_reads - prev_raw_reads) == 2048, (
+                    f"Expected 2048 REG_RAW_BUF_WIN reads for ch={ch}, got {drv.raw_buf_reads - prev_raw_reads}"
+                )
             sig_e = drv.apb_last_read[REG_ACCEL_SIG_ENERGY]
             clip_s = drv.apb_last_read[REG_ACCEL_CLIP_STAT]
             assert ((sig_e >> 16) & 0xFFFF) == golden[ch]["raw_mav"]
@@ -522,7 +600,15 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
             assert ((clip_s >> 12) & 0xFF) == golden[ch]["margin"]
             now_ms += 100
 
-        # Exercise interactive USB-UART1 CLI (`status` & `logits`) over live RTL
+        # Verify AE350 Pan-Tompkins RR/MLP ECG fusion + EEG Causal GRU/RMS co-processors ran over live RTL
+        cp_info = drv.get_coproc_info()
+        assert cp_info["hr_bpm_x10"] == 940, f"Unexpected ECG Pan-Tompkins HRx10: {cp_info}"
+        assert cp_info["n_beats"] == 13, f"Unexpected ECG Pan-Tompkins n_beats: {cp_info}"
+        assert cp_info["sqi_x10"] > 0 and cp_info["sqi_ood"] == 0 and cp_info["crit_override"] == 0
+        assert cp_info["eeg_rms_scale_q12"] > 0 and cp_info["eeg_live_cls"] == 3
+        assert drv.ood_env_reads >= 6 * 4, f"Expected OOD envelope reads at 0xE7F0..0xE7FC, got {drv.ood_env_reads}"
+
+        # Exercise interactive USB-UART1 CLI (`status`, `logits`, `cal status`) over live RTL
         status_out = await drv.send_cli("status", now_ms)
         assert (
             "BUILD=0x48435632" in status_out
@@ -537,10 +623,15 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
         logits_out = await drv.send_cli("logits", now_ms)
         assert (
             "EEG[STAGE N3]:" in logits_out
-            and "ECG[MI]:" in logits_out
+            and "ECG[AFIB AFL]:" in logits_out
             and "EMG[HND CLOS]:" in logits_out
             and f"mav={golden[1]['raw_mav']} ac_q4={golden[1]['ac_q4']} rail={golden[1]['rail']}" in logits_out
         ), f"Unexpected CLI logits:\n{logits_out}"
+
+        cal_out = await drv.send_cli("cal status", now_ms)
+        assert "EMG_CAL mode=off" in cal_out and "ECG_HRx10=940 BEATS=13" in cal_out, (
+            f"Unexpected CLI cal status:\n{cal_out}"
+        )
 
         metrics = drv.get_metrics()
         fw_logits = drv.get_logits()
@@ -548,14 +639,18 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
         assert metrics[11] == 0
         assert metrics[5] == 1 and metrics[6] == 5
         assert metrics[2] == 2 and metrics[3] == 2
-        # Honest clinical severity: ECG MI (bit 3) + SpO2 (bit 0) + Temp (bit 1); EEG (bit 2) & EMG (bit 4) CLEAR!
+        # Honest clinical severity: ECG AFIB AFL (bit 3) + SpO2 (bit 0) + Temp (bit 1); EEG (bit 2) & EMG (bit 4) CLEAR!
         assert (metrics[7] & 0b11100) == 0b01000, f"EEG/EMG falsely triggered severity: 0b{metrics[7]:05b}"
-        assert int(dut.ai_read_count.value) == 6 * 1024, (
-            f"Expected 6144 DDR3 beats (6 misses, 1 cache hit), got {int(dut.ai_read_count.value)}"
+        assert int(dut.ai_read_count.value) == 6 * TILE_BEATS, (
+            f"Expected {6 * TILE_BEATS} DDR3 beats (6 misses, 1 cache hit), got {int(dut.ai_read_count.value)}"
         )
         for ch in range(3):
             assert metrics[12 + ch] == golden[ch]["class"]
-            assert fw_logits[ch] == golden[ch]["logits"]
+        # EMG co-processor defaults to OFF so firmware logits match raw HW logits bit-exact;
+        # ECG/EEG carry live Pan-Tompkins/MLP & Causal GRU fused logits peaking at their class.
+        assert fw_logits[2] == golden[2]["logits"]
+        assert max(range(5), key=lambda k: fw_logits[0][k]) == 3
+        assert max(range(5), key=lambda k: fw_logits[1][k]) == 1
 
         await RisingEdge(dut.sys_clk)
         assert len(drv.osd_commits) >= 8
@@ -582,9 +677,11 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
         assert fields["emg_class_core"] == 5
 
         dut._log.info(
-            "AE350 CRIT COSIM PASS: apb_txns=%d ddr_beats=%d osd_commits=%d banner='%s' telem_pkts=%d",
+            "AE350 CRIT COSIM PASS: apb_txns=%d ddr_beats=%d ecg_hr=%.1fbpm(%d beats) osd_commits=%d banner='%s' telem_pkts=%d",
             int(dut.apb_txn_count.value),
             int(dut.ai_read_count.value),
+            cp_info["hr_bpm_x10"] / 10.0,
+            cp_info["n_beats"],
             int(dut.osd_commit_count.value),
             rtl_banner,
             len(packets),
@@ -595,15 +692,24 @@ async def test_ae350_c_firmware_rtl_apb3_cosim(dut):
 
 @cocotb.test()
 async def test_ae350_honest_clinical_severity_normal(dut):
-    """EEG Sleep (N3) + EMG Gesture (HND CLOS) + Normal ECG stay Normal; ECG MI alone escalates Critical."""
+    """EEG Sleep (N3) + 4-ch EMG Gesture + fc1[48] adaptation + Normal ECG stay Normal; ECG AFIB AFL escalates Critical."""
     cocotb.start_soon(Clock(dut.sys_clk, 20, unit="ns").start())
     await _reset_dut(dut)
     await _boot_weights(dut)
 
     eeg_n3 = _read_i16_window(REPLAY_HEX[0], 2)       # EEG class 3 (STAGE N3 -> Normal)
     ecg_norm = _read_i16_window(REPLAY_HEX[1], 0)     # ECG class 0 (NORM -> Normal)
-    ecg_mi = _read_i16_window(REPLAY_HEX[1], 2)       # ECG class 1 (MI -> Critical)
+    ecg_afib = _read_i16_window(REPLAY_HEX[1], 2)     # ECG class 1 (AFIB AFL -> Critical)
+    emg_rest = _read_i16_window(REPLAY_HEX[2], 0)     # EMG class 0 (REST -> Normal)
+    emg_ext = _read_i16_window(REPLAY_HEX[2], 1)      # EMG class 1 (WRST EXT -> Normal)
     emg_close = _read_i16_window(REPLAY_HEX[2], 2)    # EMG class 5 (HND CLOS -> Normal)
+
+    emg_params = decode_weight_image(read_hex_image(WEIGHT_TILE_HEX[2]), n_classes=6)
+    emg_fc1_gold = {
+        0: [int(x) for x in cnn_forward(spectrogram(emg_rest), emg_params)["fc1"]],
+        1: [int(x) for x in cnn_forward(spectrogram(emg_ext), emg_params)["fc1"]],
+        5: [int(x) for x in cnn_forward(spectrogram(emg_close), emg_params)["fc1"]],
+    }
 
     lib = _load_fw_library()
     drv = Ae350CosimDriver(dut, lib)
@@ -614,41 +720,61 @@ async def test_ae350_honest_clinical_severity_normal(dut):
         dut.vitals_updated.value = 1
 
         now_ms = 100
-        # 7 frames: populate EEG=3, ECG=0, EMG=5 then repeat EMG (cache hit) x4 for fast 5-event warmup
-        frames = [
-            (0, eeg_n3),
-            (1, ecg_norm),
-            (2, emg_close),
-            (2, emg_close),
-            (2, emg_close),
-            (2, emg_close),
-            (2, emg_close),
-        ]
-        for ch, wav in frames:
+        # Populate EEG=3, ECG=0, then run 4-ch EMG (cache hit after first load) while capturing live HW fc1[48]
+        for ch, wav in [(0, eeg_n3), (1, ecg_norm)]:
             now_ms, _ = await _dispatch_one_frame(dut, drv, ch, wav, now_ms)
             now_ms += 100
+
+        # Capture 3 live EMG classes from RTL REG_ACCEL_FC1_0..11 + warm up 5-event fusion window
+        for idx, (cls_id, wav) in enumerate([(0, emg_rest), (1, emg_ext), (5, emg_close)]):
+            now_ms, _ = await _dispatch_one_frame(dut, drv, 2, wav, now_ms, expect_prefetch=(idx == 0))
+            assert drv.get_fc1() == emg_fc1_gold[cls_id], f"EMG fc1[48] mismatch for cls={cls_id}"
+            cap_out = await drv.send_cli(f"cal capture {cls_id}", now_ms)
+            assert f"OK cal_capture cls={cls_id} total={idx + 1}" in cap_out, f"Unexpected cal capture:\n{cap_out}"
+            now_ms += 100
+
+        # Fit Cholesky dual-ridge & cosine-prototype heads on live HW fc1[48] features!
+        fit_out = await drv.send_cli("cal fit", now_ms)
+        assert "OK cal=fitted mode=ridge" in fit_out, f"Unexpected cal fit:\n{fit_out}"
+        cp_emg = drv.get_coproc_info()
+        assert cp_emg["emg_mode"] == 3 and cp_emg["emg_cal_count"] == 3 and cp_emg["emg_fitted"] == 1
+
+        # Complete 5-event warmup with live RIDGE (mode=3) and PROTO (mode=2) EMG adaptation!
+        now_ms, _ = await _dispatch_one_frame(dut, drv, 2, emg_ext, now_ms, expect_prefetch=False)
+        assert drv.get_metrics()[14] == 1, f"EMG RIDGE expected cls=1, got {drv.get_metrics()[14]}"
+        now_ms += 100
+
+        proto_out = await drv.send_cli("cal mode proto", now_ms)
+        assert "OK cal_mode=proto" in proto_out
+        now_ms, _ = await _dispatch_one_frame(dut, drv, 2, emg_close, now_ms, expect_prefetch=False)
+        assert drv.get_metrics()[14] == 5, f"EMG PROTO expected cls=5, got {drv.get_metrics()[14]}"
+        now_ms += 100
+
+        cal_st = await drv.send_cli("cal status", now_ms)
+        assert "EMG_CAL mode=proto samples=3 fitted=1" in cal_st, f"Unexpected cal status:\n{cal_st}"
 
         m = drv.get_metrics()
         assert m[5] == 1 and m[6] == 5, f"Expected warmed-up valid decision: {m[5:7]}"
         assert (m[12], m[13], m[14]) == (3, 0, 5), f"Unexpected classes: {m[12:15]}"
-        assert m[2] == 0, f"EEG Sleep + EMG Gesture MUST stay Normal (0), got final_class={m[2]}"
+        assert m[2] == 0, f"EEG Sleep + 4-ch EMG Gesture MUST stay Normal (0), got final_class={m[2]}"
         assert m[7] == 0, f"Expected triggered_sensors=0, got 0b{m[7]:05b}"
         assert drv.get_banner().startswith("AE350 NORM"), f"Expected Normal banner, got '{drv.get_banner()}'"
 
-        # Now inject ECG MI (class 1) while keeping vitals Normal and EEG/EMG at Sleep/Gesture:
-        # 3 consecutive MI frames shift 5-event majority vote (3 Critical vs 2 Normal) -> Critical!
+        # Now inject ECG AFIB AFL (class 1) while keeping vitals Normal and EEG/EMG at Sleep/Gesture:
+        # 3 consecutive AFIB AFL frames shift 5-event majority vote (3 Critical vs 2 Normal) -> Critical!
         for _ in range(3):
-            now_ms, _ = await _dispatch_one_frame(dut, drv, 1, ecg_mi, now_ms)
+            now_ms, _ = await _dispatch_one_frame(dut, drv, 1, ecg_afib, now_ms)
             now_ms += 100
 
         m2 = drv.get_metrics()
-        assert m2[13] == 1, f"Expected ECG class 1 (MI), got {m2[13]}"
-        assert m2[2] == 2, f"ECG MI must escalate to Critical (2), got {m2[2]}"
+        assert m2[13] == 1, f"Expected ECG class 1 (AFIB AFL), got {m2[13]}"
+        assert m2[2] == 2, f"ECG AFIB AFL must escalate to Critical (2), got {m2[2]}"
         assert m2[7] == 0b01000, f"Expected ONLY ECG bit [3] triggered, got 0b{m2[7]:05b}"
-        assert drv.get_banner().startswith("AE350 CRIT"), f"Expected Critical banner on ECG MI, got '{drv.get_banner()}'"
+        assert drv.get_banner().startswith("AE350 CRIT"), f"Expected Critical banner on ECG AFIB AFL, got '{drv.get_banner()}'"
 
         dut._log.info(
-            "AE350 HONEST SEVERITY PASS: sleep(c3)+gesture(c5)+norm_ecg(c0) -> NORM(trig=0), ecg_mi(c1) -> CRIT(trig=0x08)"
+            "AE350 HONEST SEVERITY + EMG FC1 ADAPTATION PASS: sleep(c3)+4ch_emg_adapted(c5)+norm_ecg(c0) -> "
+            "NORM(trig=0), ecg_afib(c1) -> CRIT(trig=0x08)"
         )
     finally:
         drv.close()
@@ -663,25 +789,25 @@ async def test_ae350_live_ood_abstention_flatline_rail_lowmargin(dut):
 
     eeg_w0 = _read_i16_window(REPLAY_HEX[0], 0)
     ecg_w0 = _read_i16_window(REPLAY_HEX[1], 0)
-    ecg_w1 = _read_i16_window(REPLAY_HEX[1], 1)
+    ecg_w2 = _read_i16_window(REPLAY_HEX[1], 2)
     emg_w0 = _read_i16_window(REPLAY_HEX[2], 0)
 
-    # Construct the 3 live OOD fault waveforms for ECG:
-    # 1) Flatline: zero amplitude -> raw_mav=0 (<7), spec_ac_q4=0 (<74)
+    # Construct the 3 live OOD fault waveforms for ECG (v5 envelope: margin [5..159], ac_q4 [97..367], mav [7..186], rail<=64):
+    # 1) Flatline: zero amplitude -> raw_mav=0 (<7), spec_ac_q4=0 (<97)
     ood_flatline = [0] * 2048
     # 2) ADC Rail Clipping: alternating +/-2047 -> adc_rail_count=2048 (> max_rail_cnt=64)
     ood_rail = [2047 if (i & 1) == 0 else -2047 for i in range(2048)]
-    # 3) Low Margin (inside MAV [7..123], AC_Q4 [74..235], Rail <= 64, ONLY margin=0 < margin_min=1)
-    ood_low_margin = [int(round((30 * a + 70 * b) / 100.0)) for a, b in zip(ecg_w0, ecg_w1)]
+    # 3) Low Margin (inside MAV [7..186], AC_Q4 [97..367], Rail <= 64, sqi_ood=0; ONLY margin=2 < margin_min=5)
+    ood_low_margin = [int(round((57 * a + 43 * b) / 100.0)) for a, b in zip(ecg_w0, ecg_w2)]
 
     # Pre-verify low-margin vector isolates the margin OOD condition
     lm_spec = spectrogram(ood_low_margin)
     lm_stats = signal_quality_stats(ood_low_margin, lm_spec)
     lm_ref = cnn_forward(lm_spec, decode_weight_image(read_hex_image(WEIGHT_TILE_HEX[1]), 6), raw_samples=ood_low_margin)
-    assert 7 <= lm_stats["raw_mav_counts"] <= 123
-    assert 74 <= lm_stats["spec_ac_mean_q4"] <= 235
+    assert 7 <= lm_stats["raw_mav_counts"] <= 186
+    assert 97 <= lm_stats["spec_ac_mean_q4"] <= 367
     assert lm_stats["adc_rail_count"] == 0
-    assert int(lm_ref["top1_top2_margin"]) == 0
+    assert 0 <= int(lm_ref["top1_top2_margin"]) < 5
 
     lib = _load_fw_library()
     drv = Ae350CosimDriver(dut, lib)
@@ -691,7 +817,7 @@ async def test_ae350_live_ood_abstention_flatline_rail_lowmargin(dut):
         dut.temp_raw.value = 73
         dut.vitals_updated.value = 1
 
-        # Establish valid Normal baseline ending with ECG cached (ch=1 loaded in 32 KB weight cache)
+        # Establish valid Normal baseline ending with ECG cached (ch=1 loaded in 26 KB weight cache)
         now_ms = 100
         for ch, wav in [(0, eeg_w0), (2, emg_w0), (1, ecg_w0), (1, ecg_w0), (1, ecg_w0), (1, ecg_w0), (1, ecg_w0)]:
             now_ms, _ = await _dispatch_one_frame(dut, drv, ch, wav, now_ms)
@@ -732,10 +858,13 @@ async def test_ae350_live_ood_abstention_flatline_rail_lowmargin(dut):
         now_ms, _ = await _dispatch_one_frame(dut, drv, 1, ood_low_margin, now_ms, expect_prefetch=False)
         clip_lm = drv.apb_last_read[REG_ACCEL_CLIP_STAT]
         sig_lm = drv.apb_last_read[REG_ACCEL_SIG_ENERGY]
-        assert ((clip_lm >> 12) & 0xFF) == 0, f"Expected top1_top2_margin=0, got {(clip_lm >> 12) & 0xFF}"
+        assert ((clip_lm >> 12) & 0xFF) == int(lm_ref["top1_top2_margin"]), (
+            f"Expected top1_top2_margin={int(lm_ref['top1_top2_margin'])}, got {(clip_lm >> 12) & 0xFF}"
+        )
         assert (clip_lm & 0xFFF) == 0
         assert ((sig_lm >> 16) & 0xFFFF) == lm_stats["raw_mav_counts"]
         assert (sig_lm & 0xFFFF) == lm_stats["spec_ac_mean_q4"]
+        assert drv.get_coproc_info()["sqi_ood"] == 0, "Low-margin vector must isolate margin OOD (sqi_ood=0)"
         m3 = drv.get_metrics()
         assert m3[1] == HEALTH_ABSTAIN
         assert (m3[8] & 0x08) == 0, f"3rd consecutive OOD must clear ECG source_valid bit: mask=0x{m3[8]:02x}"
@@ -768,8 +897,9 @@ async def test_ae350_live_ood_abstention_flatline_rail_lowmargin(dut):
         assert drv.get_banner().startswith("AE350 NORM"), f"Recovery banner mismatch: '{drv.get_banner()}'"
 
         dut._log.info(
-            "AE350 LIVE OOD ABSTENTION PASS: flatline(mav=0,ac=0) + rail(2048) + low_margin(0) -> "
-            "HEALTH_ABSTAIN(8) + 3-frame drop(dval=0) + clean recovery(NORM)"
+            "AE350 LIVE OOD ABSTENTION PASS: flatline(mav=0,ac=0) + rail(2048) + low_margin(%d) -> "
+            "HEALTH_ABSTAIN(8) + 3-frame drop(dval=0) + clean recovery(NORM)",
+            int(lm_ref["top1_top2_margin"]),
         )
     finally:
         drv.close()

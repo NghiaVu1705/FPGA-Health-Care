@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Pack biomedical AI weights (BioTF-MinGRU, BMEDWGT1) into a 112 KB ROM image.
+"""Pack biomedical AI weights (BioTF-MinGRU, BMEDWGT1 v5) into an 80 KB ROM image.
 
-Binary container layout (BMEDWGT1 container version 4):
-  - 64-byte image header (magic="BMEDWGT1", version=4, entry_count=6, ...)
+Binary container layout (BMEDWGT1 container version 5):
+  - 64-byte image header (magic="BMEDWGT1", version=5, entry_count=6, ...)
   - 6 * 64-byte entry table:
-      eeg_cnn    @ DDR 0x0000_0000 (32,768 B, flash_offset=512)
-      ecg_cnn    @ DDR 0x0001_0000 (32,768 B, flash_offset=33,280)
-      emg_cnn    @ DDR 0x0002_0000 (32,768 B, flash_offset=66,048)
-      hamming    @ DDR 0x0003_0000 (64 B,     flash_offset=98,816)
-      twiddle    @ DDR 0x0003_1000 (128 B,    flash_offset=99,072, LE32)
-      image_meta @ DDR 0x0003_2000 (1..256 B, flash_offset=99,328)
+      eeg_cnn    @ DDR 0x0000_0000 (26,624 B, flash_offset=512)
+      ecg_cnn    @ DDR 0x0001_0000 (26,624 B, flash_offset=27,136)
+      emg_cnn    @ DDR 0x0002_0000 (26,624 B, flash_offset=53,760)
+      hamming    @ DDR 0x0003_0000 (64 B,     flash_offset=80,384)
+      twiddle    @ DDR 0x0003_1000 (128 B,    flash_offset=80,640, LE32)
+      image_meta @ DDR 0x0003_2000 (1..256 B, flash_offset=80,896)
   - 256-byte aligned payload blobs
-  - Zero-padded to 114,688 bytes (112 KB = 56 BSRAMs) for on-chip boot ROM mirrors.
+  - Zero-padded to 81,920 bytes (80 KB = 40 pROM BSRAMs, -16 vs v4 112 KB) for on-chip boot ROM mirrors.
 """
 
 from __future__ import annotations
@@ -32,13 +32,13 @@ if str(SOFTWARE) not in sys.path:
 
 
 MAGIC = b"BMEDWGT1"
-VERSION = 4
-PAYLOAD_REPRESENTATION_VERSION = 4
+VERSION = 5
+PAYLOAD_REPRESENTATION_VERSION = 5
 ENTRY_SIZE = 64
 IMAGE_HEADER_SIZE = 64
 PAYLOAD_ALIGN = 256
-BOOT_ROM_DEPTH = 114688
-CNN_TILE_BYTES = 32768
+BOOT_ROM_DEPTH = 81920
+CNN_TILE_BYTES = 26624
 
 KIND_ID = {
     "cnn": 1,
@@ -126,8 +126,10 @@ def provenance(project_root: Path) -> dict:
     if dataset_source == "real_physionet":
         dataset_status = (
             "real open-access PhysioNet patient-disjoint clinical datasets "
-            "(PTB-XL v1.0.3 + NSTDB + CinC17 ECG, HMC Sleep Staging v1.1 256 Hz EEG, "
-            "GRABMyo v1.1.0 Full 3-Session EMG); research/prototype benchmark, not a cleared clinical medical device"
+            "(ecg-arrhythmia v1.0.0 + PTB-XL v1.0.3 + NSTDB + Zero-Shot CinC 2017 ECG @ 250 Hz, "
+            "Unified HMC Sleep Staging v1.1 151-pt + Sleep-EDF Expanded 78-subj EEG @ 64 Hz, "
+            "GRABMyo v1.1.0 4-ch @ 500 Hz + External EMG-EPN-612 EMG); "
+            "research/prototype benchmark, not a cleared clinical medical device"
         )
     else:
         dataset_status = (
@@ -142,8 +144,10 @@ def provenance(project_root: Path) -> dict:
         "cnn_tile_bytes": CNN_TILE_BYTES,
         "preprocessing_version": "stft64-aclog",
         "arithmetic": (
-            "Dual-branch Tap-1 raw INT16 TCN + Q0.7 shift-convex Bi-MinGRU + Tap-2 AC-Sqrt/Log2-Gain 2D CNN; "
-            "exact signed INT32 MAC + INT32 bias; 20 dynamic 5-bit shifts (0..23); 16 B hardware OOD envelope"
+            "Dual-branch Tap-1 raw INT16 1-ch/4-ch TCN + Q0.7 shift-convex Bi-MinGRU + "
+            "Tap-2 AC-Sqrt/Log2-Gain 2D CNN (freq/channel-preserving pool); "
+            "exact signed INT32 MAC + INT32 bias; 20 dynamic 5-bit shifts (0..23); "
+            "4 B tile_mode_flags (0x67BC) + 16 B hardware OOD envelope (0x67F0)"
         ),
         "dataset_source": dataset_source,
         "patient_disjoint_verified": patient_disjoint_verified,

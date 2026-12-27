@@ -107,7 +107,7 @@
 #define FINFO_EPOCH_MASK                0xFFFF0000u
 
 /* =========================================================================
- * 0x0200 .. 0x0228 : STFT + BioTF-MinGRU Accelerator & Signal-Quality CSRs
+ * 0x0200 .. 0x0260 : STFT + BioTF-MinGRU Accelerator, FC1 & Co-Proc CSRs
  * ========================================================================= */
 #define REG_ACCEL_CTRL                  (APB_BASE + 0x0200u)
 #define REG_ACCEL_STATUS                (APB_BASE + 0x0204u)
@@ -120,8 +120,36 @@
 #define REG_BOOT_MODEL_CRC_EMG          (APB_BASE + 0x0220u)
 #define REG_ACCEL_SIG_ENERGY            (APB_BASE + 0x0224u)
 #define REG_ACCEL_CLIP_STAT             (APB_BASE + 0x0228u)
+#define REG_ACCEL_FC1_0                 (APB_BASE + 0x0230u)
+#define REG_ACCEL_FC1_1                 (APB_BASE + 0x0234u)
+#define REG_ACCEL_FC1_2                 (APB_BASE + 0x0238u)
+#define REG_ACCEL_FC1_3                 (APB_BASE + 0x023Cu)
+#define REG_ACCEL_FC1_4                 (APB_BASE + 0x0240u)
+#define REG_ACCEL_FC1_5                 (APB_BASE + 0x0244u)
+#define REG_ACCEL_FC1_6                 (APB_BASE + 0x0248u)
+#define REG_ACCEL_FC1_7                 (APB_BASE + 0x024Cu)
+#define REG_ACCEL_FC1_8                 (APB_BASE + 0x0250u)
+#define REG_ACCEL_FC1_9                 (APB_BASE + 0x0254u)
+#define REG_ACCEL_FC1_10                (APB_BASE + 0x0258u)
+#define REG_ACCEL_FC1_11                (APB_BASE + 0x025Cu)
+#define REG_ACCEL_TILE_MODE             (APB_BASE + 0x0260u)
 
+#define REG_ACCEL_FC1(idx)              (REG_ACCEL_FC1_0 + ((uint32_t)(idx) * 4u))
 #define REG_BOOT_MODEL_CRC(ch)          (REG_BOOT_MODEL_CRC_EEG + ((uint32_t)(ch) * 4u))
+
+/* REG_ACCEL_TILE_MODE bitfields */
+#define TILE_MODE_IN_CH_MASK            0x00000003u
+#define TILE_MODE_CH_POOL_2D            (1u << 2)
+#define TILE_MODE_ACTIVE_CLS_SHIFT      3u
+#define TILE_MODE_ACTIVE_CLS_MASK       (0x1Fu << TILE_MODE_ACTIVE_CLS_SHIFT)
+
+/* =========================================================================
+ * 0x4000 .. 0x5FFF : Read-Only Raw Waveform Buffer Window (2048 x 32b SE16)
+ *   Returns sign-extended INT16 sample[i] when !cnn_busy && !stft_busy, else 0
+ * ========================================================================= */
+#define REG_RAW_BUF_WIN_BASE            (APB_BASE + 0x4000u)
+#define REG_RAW_BUF_WIN_SAMPLES         2048u
+#define REG_RAW_BUF_SAMPLE(idx)         (REG_RAW_BUF_WIN_BASE + ((uint32_t)(idx) * 4u))
 
 /* REG_ACCEL_SIG_ENERGY bitfields: {RAW_MAV_COUNTS[31:16], SPEC_AC_MEAN_Q4[15:0]} */
 #define ACCEL_ENERGY_SPEC_AC_Q4_MASK    0x0000FFFFu
@@ -156,13 +184,15 @@
 #define ACCEL_STAT_ACTIVE_CH_MASK       (0x3u << ACCEL_STAT_ACTIVE_CH_SHIFT)
 
 /* =========================================================================
- * 0x8000 .. 0xFFFF : 32 KB BioTF-MinGRU Weight Tile Window (8192 x 32b)
- *   Last 16 bytes (0xFFF0 .. 0xFFFF) hold the CRC-protected OOD Envelope
+ * 0x8000 .. 0xFFFF : 32 KB Weight Cache Window holding compact 26,624 B v5 Tile
+ *   Bytes 0x67F0..0x67FF (APB 0xE7F0..0xE7FF) hold CRC-protected OOD Envelope
  * ========================================================================= */
 #define REG_CNN_WGT_WINDOW_BASE         (APB_BASE + 0x8000u)
 #define REG_CNN_WGT_WINDOW_WORDS        8192u
 #define REG_CNN_WGT_WINDOW_BYTES        32768u
-#define REG_CNN_WGT_OOD_ENV_BASE        (APB_BASE + 0xFFF0u)
+#define REG_CNN_WGT_TILE_BYTES          26624u
+#define REG_CNN_WGT_TILE_WORDS          6656u
+#define REG_CNN_WGT_OOD_ENV_BASE        (APB_BASE + 0xE7F0u)
 #define OOD_ENV_MAGIC                   0x4F44u
 
 /* =========================================================================

@@ -1,5 +1,5 @@
 // P-DDR-02: real prefetch RTL with legal BEATS=1 / ADDR_W=15 / TIMEOUT=4 abstraction.
-// Single sys-clock 64-edge bounded control/data proof; simulation covers 1024 beats (32,768 B).
+// Single sys-clock 64-edge bounded control/data proof; simulation covers 832 beats (26,624 B).
 // One start after initial reset. Ready, response valid/end/data are arbitrary;
 // no assumption requires a response to belong to a request (faults permitted).
 module ddr_prefetch_formal(input clk);

@@ -196,10 +196,10 @@ threshold_proc u_thr_osd (
 // Màu thẻ sinh tồn 3 mức (Normal=tối, Abnormal=hổ phách, Critical=đỏ)
 wire [4:0] spo2_card_idx = (REQUIRE_METADATA && !source_valid[1]) ? IDX_GRAY : (spo2_cls==2'd2) ? IDX_CRITICAL : (spo2_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
 wire [4:0] temp_card_idx = (REQUIRE_METADATA && !source_valid[0]) ? IDX_GRAY : (temp_cls==2'd2) ? IDX_CRITICAL : (temp_cls==2'd1) ? IDX_ABNORMAL : IDX_DARK;
-// Honest PhysioNet clinical & physiological label color coding:
-//   - EEG (HMC Sleep 0..4): physiological sleep stages -> Normal (green); 7 (ABSTAIN) -> Abnormal (amber).
-//   - ECG (PTB-XL): 0:NORM -> Normal (green); 1:MI -> Critical (red); 2..4 (STTC/CD/HYP) & 7 (ABSTAIN) -> Abnormal (amber).
-//   - EMG (GRABMyo): 0:REST -> Normal (green); 1..5 motor gestures -> Active (cyan); 7 (ABSTAIN) -> Abnormal (amber).
+// Honest real-world clinical & physiological label color coding:
+//   - EEG (HMC-151 + Sleep-EDF-78 0..4): physiological sleep stages -> Normal (green); 7 (ABSTAIN) -> Abnormal (amber).
+//   - ECG (250 Hz Rhythm/Arrhythmia): 0:NORM -> Normal (green); 1:AFIB AFL -> Critical (red); 2..4 (BRADY/TACHY/ECTOPIC) & 7 (ABSTAIN) -> Abnormal (amber).
+//   - EMG (4-ch GRABMyo gestures): 0:REST -> Normal (green); 1..5 motor gestures -> Active (cyan); 7 (ABSTAIN) -> Abnormal (amber).
 wire [4:0] eeg_cls_idx = (eeg_class==3'd7) ? IDX_ABNORMAL : (eeg_class<=3'd4) ? IDX_NORMAL : IDX_GRAY;
 wire [4:0] ecg_cls_idx = (ecg_class==3'd0) ? IDX_NORMAL   : (ecg_class==3'd1) ? IDX_CRITICAL :
                          ((ecg_class<=3'd4) || (ecg_class==3'd7)) ? IDX_ABNORMAL : IDX_GRAY;
@@ -483,10 +483,10 @@ function [7:0] temp_value_char;
     end
 endfunction
 
-// ── Per-channel honest PhysioNet clinical & physiological 8-char labels ───────
-//   ch=0 EEG (HMC Sleep Staging): WAKE, STAGE N1, STAGE N2, STAGE N3, REM, RESERVED (+7:ABSTAIN)
-//   ch=1 ECG (PTB-XL):            NORM, MI, STTC, CD, HYP, RESERVED (+7:ABSTAIN)
-//   ch=2 EMG (GRABMyo):           REST, WRST EXT, WRST FLX, SUPINAT, HND OPEN, HND CLOS (+7:ABSTAIN)
+// ── Per-channel honest real-world clinical & physiological 8-char labels ──────
+//   ch=0 EEG (64 Hz Sleep Staging):    WAKE, STAGE N1, STAGE N2, STAGE N3, REM, RESERVED (+7:ABSTAIN)
+//   ch=1 ECG (250 Hz Rhythm):          NORM, AFIB AFL, BRADY, TACHY, ECTOPIC, RESERVED (+7:ABSTAIN)
+//   ch=2 EMG (4-ch Forearm Gestures):  REST, WRST EXT, WRST FLX, SUPINAT, HND OPEN, HND CLOS (+7:ABSTAIN)
 function [63:0] class_name8;   // 8 ASCII chars packed MSB-first
     input [1:0] ch;            // 0=EEG, 1=ECG, 2=EMG
     input [2:0] cls;
@@ -500,10 +500,10 @@ function [63:0] class_name8;   // 8 ASCII chars packed MSB-first
             {2'd0,3'd5}: class_name8 = "RESERVED";
             {2'd0,3'd7}: class_name8 = "ABSTAIN ";
             {2'd1,3'd0}: class_name8 = "NORM    ";
-            {2'd1,3'd1}: class_name8 = "MI      ";
-            {2'd1,3'd2}: class_name8 = "STTC    ";
-            {2'd1,3'd3}: class_name8 = "CD      ";
-            {2'd1,3'd4}: class_name8 = "HYP     ";
+            {2'd1,3'd1}: class_name8 = "AFIB AFL";
+            {2'd1,3'd2}: class_name8 = "BRADY   ";
+            {2'd1,3'd3}: class_name8 = "TACHY   ";
+            {2'd1,3'd4}: class_name8 = "ECTOPIC ";
             {2'd1,3'd5}: class_name8 = "RESERVED";
             {2'd1,3'd7}: class_name8 = "ABSTAIN ";
             {2'd2,3'd0}: class_name8 = "REST    ";

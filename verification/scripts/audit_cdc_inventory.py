@@ -179,13 +179,17 @@ def check_contracts(sources):
         'ECG_CRITICAL_CLASS=8\'d1',
         'EMG_CRITICAL_CLASS=8\'hFF',
         'apb_is_wgt_win=apb_off[15]',
-        'ddr3_weight_prefetcher#(.BEATS(1024),.ADDR_W(15))u_weight_prefetch',
+        'apb_is_raw_win=(apb_off[15:13]==3\'b010)',
+        'ddr3_weight_prefetcher#(.BEATS(832),.ADDR_W(15))u_weight_prefetch',
         '16\'h0224:csr_rd_mux={last_raw_mav_r,last_spec_ac_q4_r}',
-        '16\'h0228:csr_rd_mux={12\'d0,last_margin_r,last_rail_cnt_r}'])
-    contains('top_boot_v4_contract', TOP, [
-        'WEIGHT_IMAGE_BYTES=114688',
-        '.EXPECTED_VERSION(4)',
-        '.CNN_TILE_BYTES(32768)'])
+        '16\'h0228:csr_rd_mux={12\'d0,last_margin_r,last_rail_cnt_r}',
+        '16\'h0230:csr_rd_mux=last_fc1_r[31:0]',
+        '16\'h025C:csr_rd_mux=last_fc1_r[383:352]',
+        '16\'h0260:csr_rd_mux={24\'d0,last_tile_mode_r}'])
+    contains('top_boot_v5_contract', TOP, [
+        'WEIGHT_IMAGE_BYTES=81920',
+        '.EXPECTED_VERSION(5)',
+        '.CNN_TILE_BYTES(26624)'])
     binding('core_global_reset_alias', TOP, 'u_shared_ai', {'sys_clk': 'sys_clk', 'rst_n': 'shared_ai_rst_n_r'})
     contains('core_reset_alias', TOP, ['wire shared_ai_rst_n_r = sys_rst_n'])
     # Enforce zero blanket clock-group/clock-level waivers in SDC; every

@@ -34,5 +34,5 @@ async def invalid_class_all_modalities_6_7(d):
             d.u_core.cnn_done.value=Release();d.u_core.cnn_class.value=Release()
             for _ in range(10):await step(d)
             assert int(d.u_core.state.value)==8 and int(d.u_core.cnn_invalid_class_error.value)
-            assert not int(d.result_valid.value) and int(d.read_commands.value)==1024
+            assert not int(d.result_valid.value) and int(d.read_commands.value)==832
             cover(f'completion.acq_class_corners.invalid.{ch}.{invalid}',accepted_samples=2048)

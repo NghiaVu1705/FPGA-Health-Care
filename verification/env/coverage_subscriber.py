@@ -37,11 +37,13 @@ from env.soc_monitor import SocInferenceObs, SocStateObs
 
 # ── Declared Coverage Space (Single, Cross, Transition) ───────────────────────
 MODALITIES = ("eeg", "ecg", "emg")
+MODE_IN_CH_BINS = ("1ch", "4ch")
+CH_POOL_2D_BINS = ("freq_pool", "ch_pool_2d")
 DDR_LAT_BUCKETS = ("fast_1_2", "med_3_6", "slow_7_12")
 DDR_STALL_BUCKETS = ("no_stall", "short_stall_1_3", "heavy_stall_4plus")
 QUEUE_OCC_BUCKETS = ("single_ready", "dual_contention", "triple_contention")
 APB_OPS = ("read", "write")
-CSR_BLOCKS = ("sys", "acq", "accel", "weight_win", "osd", "reserved")
+CSR_BLOCKS = ("sys", "acq", "accel", "raw_win", "weight_win", "osd", "reserved")
 
 SERIAL_PROTO_FAULTS = (
     ("spi", "valid"),
@@ -114,6 +116,8 @@ class BiomedCoverageCollector(uvm_component):
         # Single coverpoints
         self.single: dict[str, dict[str, int]] = {
             "modality": {k: 0 for k in MODALITIES},
+            "mode_in_ch": {k: 0 for k in MODE_IN_CH_BINS},
+            "ch_pool_2d": {k: 0 for k in CH_POOL_2D_BINS},
             "ddr_latency_bucket": {k: 0 for k in DDR_LAT_BUCKETS},
             "ddr_stall_bucket": {k: 0 for k in DDR_STALL_BUCKETS},
             "queue_occupancy_bucket": {k: 0 for k in QUEUE_OCC_BUCKETS},
@@ -205,6 +209,11 @@ class BiomedCoverageCollector(uvm_component):
             if q in self.single["queue_occupancy_bucket"]:
                 self.single["queue_occupancy_bucket"][q] += 1
                 self.cross["modality_x_queue_occupancy"][f"{obs.modality}*{q}"] += 1
+        if obs.has_coproc_stats:
+            m_bin = "4ch" if obs.mode_in_ch == 2 else "1ch"
+            p_bin = "ch_pool_2d" if obs.ch_pool_2d else "freq_pool"
+            self.single["mode_in_ch"][m_bin] += 1
+            self.single["ch_pool_2d"][p_bin] += 1
 
     def _sample_soc_state(self, ev: SocStateObs) -> None:
         self.total_sampled_txns += 1
@@ -328,6 +337,8 @@ def merge_uvm_coverage_files(json_paths: list[Path], out_dir: Path) -> dict[str,
     """Merge multiple passive-monitor `*_uvm_cov.json` files into a unified report."""
     merged_single = {k: {b: 0 for b in bins} for k, bins in {
         "modality": MODALITIES,
+        "mode_in_ch": MODE_IN_CH_BINS,
+        "ch_pool_2d": CH_POOL_2D_BINS,
         "ddr_latency_bucket": DDR_LAT_BUCKETS,
         "ddr_stall_bucket": DDR_STALL_BUCKETS,
         "queue_occupancy_bucket": QUEUE_OCC_BUCKETS,

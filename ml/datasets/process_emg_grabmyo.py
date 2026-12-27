@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Download & preprocess PhysioNet GRABMyo v1.1.0 FULL (43 subjects x 3 sessions x 7 trials x 6 gestures)."""
+"""Preprocess PhysioNet GRABMyo v1.1.0 FULL (43 subjects x 3 sessions x 7 trials x 6 gestures)
+into 4-channel block-packed 4x512 @ 500 Hz (1.024 s) frames [F1-F9, F3-F11, F5-F13, F7-F15]
++ 14-pair offline KD teacher."""
 
 from __future__ import annotations
 
@@ -31,8 +33,9 @@ BIPOLAR_PAIRS = [
     ("W1", "W7"), ("W2", "W8"), ("W3", "W9"), ("W4", "W10"),
     ("W5", "W11"), ("W6", "W12"),
 ]
-PRIMARY_PAIR_IDX = 6  # F7-F15
-DEFAULT_GAIN_COUNTS_PER_MV = 3000.0
+# 4 orthogonal forearm channels spanning flexor + extensor compartments
+FOUR_CH_INDICES = [0, 2, 4, 6]  # F1-F9, F3-F11, F5-F13, F7-F15
+DEFAULT_GAIN_COUNTS_PER_MV = 2000.0
 ADC_MIN, ADC_MAX = -2048, 2047
 SEED = 20261226
 _tls = threading.local()
@@ -126,6 +129,7 @@ def process_one_participant_session(args_tuple):
 
 
 def assemble_splits(cache_dir: Path, out_dir: Path, gain: float = DEFAULT_GAIN_COUNTS_PER_MV) -> None:
+    """Pack centered 1.024 s (512 samples @ 500 Hz) of 4 forearm channels into 2048 int16 + 14-ch teacher."""
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(SEED)
     perm = rng.permutation(np.arange(1, 44, dtype=np.int32))
@@ -146,16 +150,22 @@ def assemble_splits(cache_dir: Path, out_dir: Path, gain: float = DEFAULT_GAIN_C
                 ps.append(np.full(len(y_arr), pid, dtype=np.int32))
                 ss.append(np.full(len(y_arr), sess, dtype=np.int8))
                 trs.append(d["trial"].astype(np.int8))
-        t_out = np.concatenate(ts, axis=0)
-        f7 = t_out[:, PRIMARY_PAIR_IDX, :].astype(np.float64)
-        x_out = np.clip(np.rint(f7 * gain), ADC_MIN, ADC_MAX).astype(np.int16)
+        t_out = np.concatenate(ts, axis=0)  # (N, 14, 2048) @ 1000 Hz
+        # Centered 1.024 s (samples 512..1536 @ 1000 Hz -> ::2 -> 512 samples @ 500 Hz) x 4 channels -> (N, 2048)
+        ch4 = t_out[:, FOUR_CH_INDICES, 512:1536:2].astype(np.float64)
+        ch4 = ch4 - np.mean(ch4, axis=-1, keepdims=True)
+        x_out = np.clip(np.rint(ch4 * gain), ADC_MIN, ADC_MAX).astype(np.int16).reshape(len(t_out), 2048)
+
+        # Teacher matched to centered 1.024 s @ 500 Hz (14, 512) -> compact & aligned!
+        t_500 = t_out[:, :, 512:1536:2].astype(np.float16)
 
         np.save(out_dir / f"emg_{sp}_x.npy", x_out)
-        np.save(out_dir / f"emg_{sp}_teacher.npy", t_out)
+        np.save(out_dir / f"emg_{sp}_teacher.npy", t_500)
         np.save(out_dir / f"emg_{sp}_y.npy", np.concatenate(ys, axis=0))
         np.save(out_dir / f"emg_{sp}_pid.npy", np.concatenate(ps, axis=0))
         np.save(out_dir / f"emg_{sp}_session.npy", np.concatenate(ss, axis=0))
         np.save(out_dir / f"emg_{sp}_trial.npy", np.concatenate(trs, axis=0))
+        print(f"[EMG 4-ch:{sp}] {x_out.shape} (subjects={len(sp_pids)})", flush=True)
 
 
 def main() -> int:

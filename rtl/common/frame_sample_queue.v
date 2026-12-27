@@ -36,14 +36,14 @@ localparam [MW-1:0] META_LAST = META_LAST_I[MW-1:0];
 reg [31:0] timestamps [0:META_DEPTH-1];
 reg [MW-1:0] meta_wr, meta_rd;
 reg [FW-1:0] fill_count, remaining;
-reg held_valid, discontinuity_d;
+reg held_valid, discontinuity_d, occ_full_r;
 wire fifo_empty, fifo_full;
-(* syn_keep = 1 *) wire full_hit_w = sample_valid && (occupancy == CAPACITY);
+(* syn_keep = 1 *) wire full_hit_w = sample_valid && occ_full_r;
 wire overflow_detect = full_hit_w && !flush;
 wire clear_queue = flush || full_hit_w;
 (* syn_keep = 1 *) wire disc_body_w = discontinuity_d || full_hit_w;
 assign discontinuity = flush || disc_body_w;
-assign queue_accept = sample_valid && !clear_queue && !fifo_full && (occupancy < CAPACITY);
+assign queue_accept = sample_valid && !clear_queue && !fifo_full && !occ_full_r;
 assign frame_ready = (occupancy >= FRAME_LEVEL) && !reserved && !clear_queue;
 assign frame_timestamp = frame_ready ? timestamps[meta_rd] : 32'd0;
 assign valid = held_valid && reserved && !clear_queue;
@@ -67,14 +67,14 @@ wire [32:0] flush_sum = {1'b0,flushed_samples} + {1'b0,occupancy32};
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
         frame_id <= 0; epoch <= 0; reserved <= 0; held_valid <= 0;
-        discontinuity_d <= 0; overflow_error <= 0; occupancy <= 0;
+        discontinuity_d <= 0; occ_full_r <= 0; overflow_error <= 0; occupancy <= 0;
         accepted_count <= 0; drop_count <= 0; flush_count <= 0;
         flushed_samples <= 0; high_water <= 0; fill_count <= 0;
         remaining <= 0; meta_wr <= 0; meta_rd <= 0;
     end else begin
         discontinuity_d <= clear_queue;
         if (clear_queue) begin
-            occupancy <= 0; reserved <= 0; held_valid <= 0;
+            occupancy <= 0; occ_full_r <= 0; reserved <= 0; held_valid <= 0;
             remaining <= 0; fill_count <= 0; meta_wr <= 0; meta_rd <= 0;
             epoch <= epoch + 32'd1; // modulo tag, never used without fresh valid
             frame_id <= frame_id + 32'd1;
@@ -96,9 +96,13 @@ always @(posedge clk or negedge rst_n) begin
             case ({queue_accept,sample_fire})
                 2'b10: begin
                     occupancy <= occupancy + {{AW{1'b0}}, 1'b1};
+                    occ_full_r <= (occupancy == (CAPACITY - {{AW{1'b0}}, 1'b1}));
                     if (occupancy32 + 32'd1 > high_water) high_water <= occupancy32 + 32'd1;
                 end
-                2'b01: occupancy <= occupancy - {{AW{1'b0}}, 1'b1};
+                2'b01: begin
+                    occupancy <= occupancy - {{AW{1'b0}}, 1'b1};
+                    occ_full_r <= 1'b0;
+                end
                 default: begin end
             endcase
             if (reserve && frame_ready) begin

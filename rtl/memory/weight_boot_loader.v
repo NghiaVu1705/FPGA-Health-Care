@@ -3,27 +3,27 @@
 // weight_boot_loader.v — Strict BMEDWGT1 Container Parser, DDR3 Loader & CRC
 // =============================================================================
 //
-// Validates BMEDWGT1 container (Header64 + EntryTable 6x64, payload align 256,
-// ROM depth 114,688 B = 112 KB for BioTF-MinGRU 32 KB tiles):
-//   - eeg_cnn    (kind=1, ddr=0x0000_0000, size=32768 B)
-//   - ecg_cnn    (kind=1, ddr=0x0001_0000, size=32768 B)
-//   - emg_cnn    (kind=1, ddr=0x0002_0000, size=32768 B)
+// Validates BMEDWGT1 v5 container (Header64 + EntryTable 6x64, payload align 256,
+// ROM depth 81,920 B = 80 KB for BioTF-MinGRU compact 26,624 B tiles):
+//   - eeg_cnn    (kind=1, ddr=0x0000_0000, size=26624 B)
+//   - ecg_cnn    (kind=1, ddr=0x0001_0000, size=26624 B)
+//   - emg_cnn    (kind=1, ddr=0x0002_0000, size=26624 B)
 //   - hamming    (kind=2, ddr=0x0003_0000, size=64 B)
 //   - twiddle    (kind=2, ddr=0x0003_1000, size=128 B)
 //   - image_meta (kind=4, ddr=0x0003_2000, size=1..256 B)
 //
 // Validates the ENTIRE entry table before any DDR3 write, checks streaming
 // IEEE CRC-32 on every written entry, then reads back all 3 CNN tiles
-// (1024 x 32 B beats each) through DDR3 and verifies each readback IEEE CRC-32
+// (832 x 32 B beats each) through DDR3 and verifies each readback IEEE CRC-32
 // before raising `done` and `model_crc_valid`. Errors are sticky until rst_n.
 // =============================================================================
 module weight_boot_loader #(
     parameter integer MAX_ENTRIES          = 8,
     parameter [2:0]   CMD_WRITE            = 3'b000,
     parameter integer ENFORCE_CRC32        = 1,
-    parameter integer EXPECTED_VERSION     = 4,
-    parameter integer CNN_TILE_BYTES       = 32768,
-    parameter integer ROM_DEPTH            = 114688,
+    parameter integer EXPECTED_VERSION     = 5,
+    parameter integer CNN_TILE_BYTES       = 26624,
+    parameter integer ROM_DEPTH            = 81920,
     parameter integer REQUIRE_THREE_MODELS = 1,
     parameter integer TIMEOUT_CYCLES       = 65536
 )(

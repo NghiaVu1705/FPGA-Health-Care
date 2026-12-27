@@ -5,7 +5,7 @@ Consumes monitor transactions strictly through `uvm_tlm_analysis_fifo` endpoints
       * Verifies every observed STFT+TinyCNN inference bit-exact against
         `ml/preprocess/stft_transform.py` and `ml/common/cnn_reference.py`
         (all 6 INT8 logits, class_out, max_score, cycle_count, and HW CRC-32)
-      * Verifies every 64-beat (2,048 B) DDR3 weight prefetch tile's reconstructed
+      * Verifies every 832-beat (26,624 B) DDR3 weight prefetch tile's reconstructed
         IEEE CRC-32 against the canonical modality tile CRC-32
       * Verifies every APB3 transaction has `slverr == 0`, checks `BUILD_ID`, and
         tracks live CSR mirror consistency
@@ -101,7 +101,7 @@ class BiomedScoreboard(uvm_scoreboard):
                         f"APB BUILD_ID mismatch: observed=0x{txn.rdata:08X}, expected=0x48435632"
                     )
 
-        # 2. Check all DDR3 prefetch beats & reassemble 1024-beat (32,768 B) tiles for CRC-32 check
+        # 2. Check all DDR3 prefetch beats & reassemble 832-beat (26,624 B) tiles for CRC-32 check
         tile_accum: dict[str, bytearray] = {}
         tile_beats_seen: dict[str, int] = {}
         for beat in _drain(self.ddr_fifo):
@@ -110,13 +110,13 @@ class BiomedScoreboard(uvm_scoreboard):
             if mod not in self.tile_bytes:
                 continue
             if beat.beat_idx == 0:
-                tile_accum[mod] = bytearray(32768)
+                tile_accum[mod] = bytearray(26624)
                 tile_beats_seen[mod] = 0
             if mod in tile_accum:
                 off = beat.beat_idx * 32
                 tile_accum[mod][off : off + 32] = beat.data_bytes[:32]
                 tile_beats_seen[mod] += 1
-                if tile_beats_seen[mod] == 1024:
+                if tile_beats_seen[mod] == 832:
                     got_crc = zlib.crc32(bytes(tile_accum[mod])) & 0xFFFFFFFF
                     exp_crc = self.tile_crc32[mod]
                     if got_crc != exp_crc:
@@ -181,6 +181,17 @@ class BiomedScoreboard(uvm_scoreboard):
                 if obs.top1_top2_margin != exp_margin:
                     self.errors.append(
                         f"Inference {obs.get_name()} ({mod}) MARGIN mismatch: rtl={obs.top1_top2_margin} ref={exp_margin}"
+                    )
+            if obs.has_coproc_stats:
+                exp_fc1 = [int(x) for x in ref["fc1"]]
+                exp_tile_mode = int(self.tile_params[mod].tile_mode_flags) & 0xFF
+                if obs.fc1 != exp_fc1:
+                    self.errors.append(
+                        f"Inference {obs.get_name()} ({mod}) FC1[48] mismatch: rtl={obs.fc1[:8]}... ref={exp_fc1[:8]}..."
+                    )
+                if obs.tile_mode != exp_tile_mode:
+                    self.errors.append(
+                        f"Inference {obs.get_name()} ({mod}) TILE_MODE mismatch: rtl=0x{obs.tile_mode:02X} ref=0x{exp_tile_mode:02X}"
                     )
             if not (200_000 <= obs.cycle_count <= 300_000):
                 self.errors.append(

@@ -1,4 +1,4 @@
-"""PyTorch HardwareBioTFMinGRU bit-exact parity, STE gradient scaling, and BN folding tests."""
+"""PyTorch HardwareBioTFMinGRU bit-exact parity (1-ch & 4-ch + fc1[48]), STE scaling, and BN folding tests."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from training.hardware_finetune import (  # noqa: E402
 
 @pytest.mark.parametrize("modality", ["eeg", "ecg", "emg"])
 def test_hardware_training_forward_is_bit_exact(modality: str) -> None:
-    """The differentiable HardwareBioTFMinGRU wrapper must emit 100% bit-exact RTL-domain logits."""
+    """HardwareBioTFMinGRU must emit 100% bit-exact RTL-domain logits and fc1[48] across 1-ch & 4-ch tiles."""
     real_dir = SOFTWARE / "data" / "real"
     x_path = real_dir / f"{modality}_val_x.npy"
     spec_path = real_dir / f"{modality}_val_spec.npy"
@@ -44,11 +44,14 @@ def test_hardware_training_forward_is_bit_exact(modality: str) -> None:
     t_x2d = torch.from_numpy(np.asarray(specs, dtype=np.float32).copy()).unsqueeze(1)
 
     with torch.no_grad():
-        training_logits = model(t_x1d, t_x2d).numpy().astype(np.int8)
+        tr_logits, tr_fc1 = model(t_x1d, t_x2d, return_fc1=True)
+        training_logits = tr_logits.numpy().astype(np.int8)
+        training_fc1 = tr_fc1.numpy().astype(np.uint8)
 
     for idx in range(len(specs)):
-        ref_logits = np.asarray(cnn_forward(specs[idx], params, raw_samples=raw_x[idx])["logits"], dtype=np.int8)
-        np.testing.assert_array_equal(training_logits[idx], ref_logits)
+        ref = cnn_forward(specs[idx], params, raw_samples=raw_x[idx])
+        np.testing.assert_array_equal(training_fc1[idx], np.asarray(ref["fc1"], dtype=np.uint8))
+        np.testing.assert_array_equal(training_logits[idx], np.asarray(ref["logits"], dtype=np.int8))
 
 
 def test_ste_shift_clip_and_gate_q07_gradient_scaling_and_mask() -> None:
@@ -62,7 +65,6 @@ def test_ste_shift_clip_and_gate_q07_gradient_scaling_and_mask() -> None:
     expected_grad = np.array([0.0, 1.0 / scale, 0.0, 0.0], dtype=np.float32)
     np.testing.assert_allclose(x.grad.numpy(), expected_grad, rtol=1e-6, atol=1e-7)
 
-    # Gate Q0.7: clamp(floor(x / 32) + 64, 0, 128)
     xg = torch.tensor([-3000.0, -320.0, 320.0, 3000.0], requires_grad=True)
     yg = ste_gate_q07(xg, shift)
     np.testing.assert_array_equal(yg.detach().numpy(), np.array([0.0, 54.0, 74.0, 128.0], dtype=np.float32))
@@ -72,10 +74,11 @@ def test_ste_shift_clip_and_gate_q07_gradient_scaling_and_mask() -> None:
     )
 
 
-def test_bn_folding_is_exact_across_1d_and_2d_branches() -> None:
+@pytest.mark.parametrize("in_channels,ch_pool_2d", [(1, False), (4, True)])
+def test_bn_folding_is_exact_across_1d_and_2d_branches(in_channels: int, ch_pool_2d: bool) -> None:
     """Verify BioTFMinGRU Conv1d+BN1d and Conv2d+BN2d folding matches unfolded eval forward pass."""
     torch.manual_seed(42)
-    model = BioTFMinGRU(num_classes=6, use_bn=True, dropout=0.0)
+    model = BioTFMinGRU(num_classes=6, in_channels=in_channels, ch_pool_2d=ch_pool_2d, use_bn=True, dropout=0.0)
     model.train()
     for _ in range(3):
         model(torch.randn(6, 1, 2048), torch.rand(6, 1, 32, 32))

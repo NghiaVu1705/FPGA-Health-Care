@@ -41,11 +41,13 @@ module cnn_top #(
     output wire [14:0]           wgt_rd_addr,
     input  wire [63:0]           wgt_rd_data,
 
-    // Classification & OOD confidence outputs
+    // Classification, OOD confidence, and AE350 co-processing outputs
     output reg  [CLASS_BITS-1:0] class_out,
     output reg  signed [7:0]     max_score,
     output reg  [47:0]           logits_flat,
     output reg  [7:0]            top1_top2_margin,
+    output wire [383:0]          fc1_flat,
+    output wire [7:0]            tile_mode,
     output reg                   done,
     output wire                  busy,
     output reg  [19:0]           cycle_count
@@ -112,7 +114,9 @@ cnn_engine u_engine (
     .class_out        (eng_class_out),
     .max_score        (eng_max_score),
     .logits_flat      (eng_logits_flat),
-    .top1_top2_margin (eng_margin)
+    .top1_top2_margin (eng_margin),
+    .fc1_flat         (fc1_flat),
+    .tile_mode        (tile_mode)
 );
 
 // ── Top Ingress & Inference Control FSM (synchronous reset) ───────────────────

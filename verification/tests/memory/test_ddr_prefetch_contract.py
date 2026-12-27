@@ -38,9 +38,9 @@ async def complete_tile_latched_base_and_latency(d):
             assert not b['error']
             if b['done']:break
         else:assert False,'no completion'
-        assert cmds==[base+32*i for i in range(1024)]
-        assert writes==[(i,byte(base+i)) for i in range(32768)]
-        cover(f'completion.ddr_prefetch.base.{base}', bytes_compared=32768)
+        assert cmds==[base+32*i for i in range(832)]
+        assert writes==[(i,byte(base+i)) for i in range(26624)]
+        cover(f'completion.ddr_prefetch.base.{base}', bytes_compared=26624)
 
 @cocotb.test()
 async def framing_timeout_late_response_quarantine(d):

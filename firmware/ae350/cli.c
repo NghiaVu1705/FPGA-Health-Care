@@ -78,6 +78,10 @@ static void cmd_help(const cli_state_t *cli)
         "  logits                 - latest 6 INT8 logits for EEG/ECG/EMG\r\n"
         "  crc                    - boot model CRCs & last hardware tile CRC\r\n"
         "  mode live|norm|abn|crit- select acquisition/replay mode\r\n"
+        "  cal status|reset|fit   - EMG online calibration status/reset/fit\r\n"
+        "  cal mode off|center|proto|ridge - select EMG adaptation mode\r\n"
+        "  cal capture <0..5>     - capture current EMG fc1+logits for gesture\r\n"
+        "  eeg raw|hmm|gru|bigru  - select EEG sequence decoder mode\r\n"
         "  reset                  - soft-reset fabric & clear fusion epoch\r\n");
 }
 
@@ -174,6 +178,31 @@ static void cmd_crc(const cli_state_t *cli, const fw_context_t *ctx)
     cli_puts(cli, "\r\n");
 }
 
+static void cmd_cal_status(const cli_state_t *cli, const fw_context_t *ctx)
+{
+    static const char *const mnames[4] = { "off", "center", "proto", "ridge" };
+    const emg_coproc_state_t *em = &ctx->coproc.emg;
+    uint32_t c;
+    cli_puts(cli, "EMG_CAL mode=");
+    cli_puts(cli, mnames[em->mode & 3u]);
+    cli_puts(cli, " samples=");
+    cli_put_u32(cli, em->cal_count);
+    cli_puts(cli, " fitted=");
+    cli_put_u32(cli, em->fitted);
+    cli_puts(cli, " per_cls=[");
+    for (c = 0u; c < EMG_N_CLASSES; c++) {
+        if (c > 0u) cli_puts(cli, ",");
+        cli_put_u32(cli, em->cal_per_class[c]);
+    }
+    cli_puts(cli, "] ECG_HRx10=");
+    cli_put_u32(cli, ctx->coproc.ecg.hr_bpm_x10);
+    cli_puts(cli, " BEATS=");
+    cli_put_u32(cli, ctx->coproc.ecg.n_beats);
+    cli_puts(cli, " EEG_RMS_Q12=");
+    cli_put_u32(cli, ctx->coproc.eeg.last_rms_scale_q12);
+    cli_puts(cli, "\r\n");
+}
+
 static void cli_exec_line(cli_state_t *cli, fw_context_t *ctx)
 {
     char *s = cli->line;
@@ -218,6 +247,59 @@ static void cli_exec_line(cli_state_t *cli, fw_context_t *ctx)
     } else if (str_eq(s, "mode crit")) {
         fw_apply_mode(ctx, 1u, 3u);
         cli_puts(cli, "OK mode=crit\r\n");
+    } else if (str_eq(s, "cal status")) {
+        cmd_cal_status(cli, ctx);
+    } else if (str_eq(s, "cal reset")) {
+        coproc_emg_cal_reset(&ctx->coproc.emg);
+        cli_puts(cli, "OK cal=reset\r\n");
+    } else if (str_eq(s, "cal mode off")) {
+        ctx->coproc.emg.mode = EMG_CAL_OFF;
+        cli_puts(cli, "OK cal_mode=off\r\n");
+    } else if (str_eq(s, "cal mode center")) {
+        ctx->coproc.emg.mode = EMG_CAL_CENTER;
+        cli_puts(cli, "OK cal_mode=center\r\n");
+    } else if (str_eq(s, "cal mode proto")) {
+        ctx->coproc.emg.mode = EMG_CAL_PROTO;
+        cli_puts(cli, "OK cal_mode=proto\r\n");
+    } else if (str_eq(s, "cal mode ridge")) {
+        ctx->coproc.emg.mode = EMG_CAL_RIDGE;
+        cli_puts(cli, "OK cal_mode=ridge\r\n");
+    } else if (str_eq(s, "cal fit")) {
+        if (coproc_emg_cal_fit(&ctx->coproc.emg) != 0) {
+            ctx->coproc.emg.mode = EMG_CAL_RIDGE;
+            cli_puts(cli, "OK cal=fitted mode=ridge\r\n");
+        } else {
+            cli_puts(cli, "ERR cal fit needs >=2 samples\r\n");
+        }
+    } else if ((s[0] == 'c') && (s[1] == 'a') && (s[2] == 'l') && (s[3] == ' ') &&
+               (s[4] == 'c') && (s[5] == 'a') && (s[6] == 'p') && (s[7] == 't') &&
+               (s[8] == 'u') && (s[9] == 'r') && (s[10] == 'e') && (s[11] == ' ') &&
+               (s[12] >= '0') && (s[12] <= '5') && (s[13] == '\0')) {
+        uint8_t cls_id = (uint8_t)(s[12] - '0');
+        if (ctx->coproc.emg.has_last_frame == 0u) {
+            cli_puts(cli, "ERR no EMG frame captured yet\r\n");
+        } else if (coproc_emg_cal_add(&ctx->coproc.emg, cls_id,
+                                      ctx->coproc.emg.last_fc1, ctx->coproc.emg.last_lg) != 0) {
+            cli_puts(cli, "OK cal_capture cls=");
+            cli_put_u32(cli, cls_id);
+            cli_puts(cli, " total=");
+            cli_put_u32(cli, ctx->coproc.emg.cal_count);
+            cli_puts(cli, "\r\n");
+        } else {
+            cli_puts(cli, "ERR cal buffer full\r\n");
+        }
+    } else if (str_eq(s, "eeg raw")) {
+        ctx->coproc.eeg.decoder_mode = EEG_DEC_RAW;
+        cli_puts(cli, "OK eeg=raw\r\n");
+    } else if (str_eq(s, "eeg hmm")) {
+        ctx->coproc.eeg.decoder_mode = EEG_DEC_HMM;
+        cli_puts(cli, "OK eeg=hmm\r\n");
+    } else if (str_eq(s, "eeg gru")) {
+        ctx->coproc.eeg.decoder_mode = EEG_DEC_CAUSAL_GRU;
+        cli_puts(cli, "OK eeg=gru\r\n");
+    } else if (str_eq(s, "eeg bigru")) {
+        ctx->coproc.eeg.decoder_mode = EEG_DEC_BIGRU_L4;
+        cli_puts(cli, "OK eeg=bigru\r\n");
     } else if (str_eq(s, "reset")) {
         fw_trigger_soft_reset(ctx);
         cli_puts(cli, "OK reset\r\n");

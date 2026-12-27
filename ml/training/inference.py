@@ -46,7 +46,9 @@ def ensure_spectrogram_cache_notorch(data_dir: Path, modality: str, split: str) 
 
     raw = np.load(x_path)
     hamming, twiddle = stft_transform.load_roms()
-    specs = stft_transform.spectrogram_batch(raw, hamming, twiddle)
+    specs = np.empty((len(raw), 32, 32), dtype=np.uint8)
+    for st in range(0, len(raw), 8192):
+        specs[st : st + 8192] = stft_transform.spectrogram_batch(raw[st : st + 8192], hamming, twiddle)
     np.save(spec_path, specs)
     meta_path.write_text(
         json.dumps(
@@ -64,6 +66,17 @@ def ensure_spectrogram_cache_notorch(data_dir: Path, modality: str, split: str) 
         encoding="utf-8",
     )
     return spec_path
+
+
+def _chunked_forward(specs: np.ndarray, params, raw_x: np.ndarray, chunk: int = 2048) -> dict[str, np.ndarray]:
+    if len(specs) <= chunk:
+        return cnn_forward_batch(specs, params, raw_samples=raw_x)
+    parts: dict[str, list[np.ndarray]] = {"fc1": [], "logits": [], "class": [], "top1_top2_margin": []}
+    for st in range(0, len(specs), chunk):
+        r = cnn_forward_batch(specs[st : st + chunk], params, raw_samples=raw_x[st : st + chunk])
+        for k in parts:
+            parts[k].append(r[k])
+    return {k: np.concatenate(v, axis=0) for k, v in parts.items()}
 
 
 def evaluate_modality(args: argparse.Namespace, modality: str) -> dict[str, object]:
@@ -88,18 +101,19 @@ def evaluate_modality(args: argparse.Namespace, modality: str) -> dict[str, obje
 
     print(
         f"[{modality.upper()}] BioTF-MinGRU bit-exact INT8 inference on "
-        f"{len(labels)} {args.dataset}/{args.split} samples",
+        f"{len(labels)} {args.dataset}/{args.split} samples (mode_in_ch={params.mode_in_ch}, ch_pool_2d={params.ch_pool_2d})",
         flush=True,
     )
-    batch_res = cnn_forward_batch(specs, params, raw_samples=raw_x)
+    batch_res = _chunked_forward(specs, params, raw_x)
     preds = batch_res["class"]
     logits = batch_res["logits"]
+    fc1 = batch_res["fc1"]
     margins = batch_res["top1_top2_margin"]
 
-    # Cross-check sample 0 against scalar cnn_forward
     if len(labels) > 0:
         ref0 = cnn_forward(specs[0], params, raw_samples=raw_x[0])
         assert np.array_equal(logits[0], ref0["logits"])
+        assert np.array_equal(fc1[0], ref0["fc1"])
         assert int(preds[0]) == int(ref0["class"])
 
     metrics = compute_classification_metrics(
@@ -109,6 +123,8 @@ def evaluate_modality(args: argparse.Namespace, modality: str) -> dict[str, obje
         active_classes=active_classes,
         class_names=class_names,
     )
+    metrics["mode_in_ch"] = params.mode_in_ch
+    metrics["ch_pool_2d"] = params.ch_pool_2d
     metrics["shifts"] = params.shift_dict()
     metrics["mean_top1_top2_margin"] = float(np.mean(margins))
     if params.ood_envelope.enabled:
@@ -140,7 +156,7 @@ def evaluate_modality(args: argparse.Namespace, modality: str) -> dict[str, obje
         metrics["per_session"] = per_session
 
     pred_path = args.report_dir / f"{modality}_{args.split}_predictions.npz"
-    np.savez_compressed(pred_path, y_true=labels, y_pred=preds, logits=logits, margins=margins)
+    np.savez_compressed(pred_path, y_true=labels, y_pred=preds, logits=logits, fc1=fc1, margins=margins)
     metrics["predictions"] = str(pred_path.relative_to(ROOT) if pred_path.is_relative_to(ROOT) else pred_path)
     return metrics
 

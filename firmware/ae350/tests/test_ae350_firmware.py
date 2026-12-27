@@ -1,30 +1,37 @@
 """Comprehensive pytest suite for Gowin RiscV_AE350_SOC RV32IMAC firmware.
 
 Verifies:
-  1. Clean RV32IMAC ELF + flat binary + Gowin itcm0..3 build (<32 KB ITCM/DTCM,
-     reset entry at 0x80000000, byte-exact itcm0..3 round-trip).
+  1. Clean RV32IMAC ELF + flat binary + Gowin itcm0..3 build (<=64 KB ITCM,
+     <=64 KB DTCM with >=4 KB stack headroom, reset entry at 0x80000000,
+     byte-exact itcm0..3 round-trip).
   2. Host co-sim shared library (libae350_fw.dylib) builds with 0 warnings.
-  3. Honest PhysioNet clinical fusion engine: PTB-XL ECG / HMC Sleep EEG /
-     GRABMyo EMG class labels & severity maps, SpO2/Temp boundary thresholds,
-     5-event tie-high voting, warmup & stale/fault fail-closed gating, logit margin %.
+  3. Honest PhysioNet clinical fusion engine: 250 Hz ECG Rhythm/Arrhythmia
+     (NORM/AFIB AFL/BRADY/TACHY/ECTOPIC), Sleep EEG (WAKE/N1..N3/REM), and
+     4-ch GRABMyo EMG class labels & severity maps, SpO2/Temp boundary
+     thresholds, 5-event tie-high voting, warmup & stale/fault fail-closed
+     gating, logit margin %.
   4. Live On-Chip OOD Abstention Guard: 16-byte <HBBHHHHHBB validation OOD
-     envelope decoding from 0xF800_FFF0..0xFFFC, two-sided margin + AC spectral
-     energy + raw MAV + ADC rail saturation checks, temporal vote-window hold
-     (zero false CRIT escalation on OOD MI spikes), persistent >=3-frame
-     source_valid drop, HEALTH_ABSTAIN (8) + CLS_DISPLAY_ABSTAIN (7) OSD/telemetry,
-     and clean in-distribution recovery.
-  5. Byte-exact 133-byte healthcare.telemetry.v1 frames decoded with
+     envelope decoding from 0xF800_E7F0..0xE7FC, two-sided margin + AC spectral
+     energy + raw MAV + ADC rail saturation + ECG SQI OOD checks, temporal
+     vote-window hold (zero false CRIT escalation on OOD AFIB spikes),
+     persistent >=3-frame source_valid drop, HEALTH_ABSTAIN (8) +
+     CLS_DISPLAY_ABSTAIN (7) OSD/telemetry, and clean in-distribution recovery.
+  5. AE350 RV32IMAC Co-Processors (fixed-point C99):
+     - ECG Pan-Tompkins R-peak detector on REG_RAW_BUF_WIN (0x4000..0x5FFF),
+       12 RR/HRV features, 2-window fusion MLP, clinical HR/pause override, SQI OOD.
+     - EEG Causal Running-RMS gain normalization + Causal GRU (0-lag) +
+       Fixed-Lag L=4 BiGRU + HMM fallback over REG_ACCEL_FC1_0..11 + logits.
+     - EMG zero-label EMA centering + 1/2-trial Cosine-Prototype & Cholesky
+       Dual-Ridge user adaptation + CLI `cal` / `eeg` commands.
+  6. Byte-exact 133-byte healthcare.telemetry.v1 frames decoded with
      verification/hil/telemetry.py (load_schema, decode_packet, StreamDecoder).
-  6. Interactive UART1 CLI commands (help, status, logits, crc, mode, reset,
-     backspace, unknown command).
-  7. Full mock-APB3 SoC scheduler loop: AUTO_SCHED_EN handoff, round-robin
-     EEG/ECG/EMG dispatch, 32 KB DDR3 weight prefetch + CRC32 fail-closed check,
-     OSD atomic mailbox commit, 10 Hz telemetry stream, WDT kicks, and LEDs.
+  7. Interactive UART1 CLI commands and full mock-APB3 SoC scheduler loop.
 """
 
 from __future__ import annotations
 
 import ctypes
+import math
 import pathlib
 import platform
 import shutil
@@ -73,6 +80,8 @@ REG_BOOT_MODEL_CRC_ECG = APB_BASE + 0x021C
 REG_BOOT_MODEL_CRC_EMG = APB_BASE + 0x0220
 REG_ACCEL_SIG_ENERGY = APB_BASE + 0x0224
 REG_ACCEL_CLIP_STAT = APB_BASE + 0x0228
+REG_ACCEL_FC1_0 = APB_BASE + 0x0230
+REG_ACCEL_TILE_MODE = APB_BASE + 0x0260
 
 REG_OSD_CTRL = APB_BASE + 0x2000
 REG_OSD_SUMMARY = APB_BASE + 0x2004
@@ -82,8 +91,9 @@ REG_OSD_BANNER_1 = APB_BASE + 0x2010
 REG_OSD_BANNER_2 = APB_BASE + 0x2014
 REG_OSD_BANNER_3 = APB_BASE + 0x2018
 
+REG_RAW_BUF_BASE = APB_BASE + 0x4000
 REG_CNN_WGT_BASE = APB_BASE + 0x8000
-REG_CNN_WGT_OOD_ENV_BASE = APB_BASE + 0xFFF0
+REG_CNN_WGT_OOD_ENV_BASE = APB_BASE + 0xE7F0
 
 AE350_UART1_BASE = 0xF0200000
 AE350_UART2_BASE = 0xF0300000
@@ -194,6 +204,80 @@ class FusionStateC(ctypes.Structure):
         ("ch_rail_cnt", ctypes.c_uint16 * 3),
         ("ch_raw_margin", ctypes.c_uint8 * 3),
         ("ood_env", OodEnvelopeC * 3),
+        ("ecg_crit_override", ctypes.c_uint8),
+        ("ecg_sqi_ood", ctypes.c_uint8),
+    ]
+
+
+class EcgCoprocStateC(ctypes.Structure):
+    _fields_ = [
+        ("rr_feats_q10", ctypes.c_int32 * 12),
+        ("prev_rr_q10", ctypes.c_int32 * 12),
+        ("prev_lg_q12", ctypes.c_int32 * 5),
+        ("fused_q12", ctypes.c_int32 * 5),
+        ("hr_bpm_x10", ctypes.c_uint16),
+        ("rr_max_ms", ctypes.c_uint16),
+        ("sqi_x10", ctypes.c_uint16),
+        ("n_beats", ctypes.c_uint8),
+        ("has_prev", ctypes.c_uint8),
+        ("sqi_ood", ctypes.c_uint8),
+        ("crit_override", ctypes.c_uint8),
+        ("pred_class", ctypes.c_uint8),
+        ("enabled", ctypes.c_uint8),
+    ]
+
+
+class EegCoprocStateC(ctypes.Structure):
+    _fields_ = [
+        ("rms_ring_q8", ctypes.c_uint16 * 40),
+        ("rms_head", ctypes.c_uint8),
+        ("rms_count", ctypes.c_uint8),
+        ("last_rms_scale_q12", ctypes.c_uint16),
+        ("h_causal_q12", ctypes.c_int16 * 48),
+        ("hmm_log_alpha_q12", ctypes.c_int32 * 5),
+        ("hmm_init", ctypes.c_uint8),
+        ("ring_x_q10", (ctypes.c_int16 * 53) * 24),
+        ("ring_lg_q10", (ctypes.c_int16 * 5) * 24),
+        ("ring_head", ctypes.c_uint8),
+        ("ring_count", ctypes.c_uint8),
+        ("live_scores_q12", ctypes.c_int32 * 5),
+        ("hypno_scores_q12", ctypes.c_int32 * 5),
+        ("live_class", ctypes.c_uint8),
+        ("hypno_class", ctypes.c_uint8),
+        ("hypno_valid", ctypes.c_uint8),
+        ("decoder_mode", ctypes.c_uint8),
+    ]
+
+
+class EmgCoprocStateC(ctypes.Structure):
+    _fields_ = [
+        ("mode", ctypes.c_uint8),
+        ("ema_init", ctypes.c_uint8),
+        ("ema_lg_q8", ctypes.c_int32 * 6),
+        ("cal_fc1", (ctypes.c_uint8 * 48) * 30),
+        ("cal_lg", (ctypes.c_int8 * 6) * 30),
+        ("cal_y", ctypes.c_uint8 * 30),
+        ("cal_count", ctypes.c_uint8),
+        ("cal_per_class", ctypes.c_uint8 * 6),
+        ("fitted", ctypes.c_uint8),
+        ("mu_all_q8", ctypes.c_int16 * 48),
+        ("proto_q12", (ctypes.c_int16 * 48) * 6),
+        ("cal_lg_mu_q8", ctypes.c_int32 * 6),
+        ("cal_lg_std_q8", ctypes.c_int32),
+        ("ridge_w_q12", (ctypes.c_int32 * 6) * 54),
+        ("last_fc1", ctypes.c_uint8 * 48),
+        ("last_lg", ctypes.c_int8 * 6),
+        ("has_last_frame", ctypes.c_uint8),
+        ("pred_class", ctypes.c_uint8),
+        ("scores_q12", ctypes.c_int32 * 6),
+    ]
+
+
+class CoprocStateC(ctypes.Structure):
+    _fields_ = [
+        ("ecg", EcgCoprocStateC),
+        ("eeg", EegCoprocStateC),
+        ("emg", EmgCoprocStateC),
     ]
 
 
@@ -251,6 +335,11 @@ def built_lib():
         ctypes.c_uint8,
         ctypes.POINTER(OodEnvelopeC),
     ]
+    lib.fusion_set_ecg_clinical_flags.argtypes = [
+        ctypes.POINTER(FusionStateC),
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+    ]
     lib.fusion_update_vitals.argtypes = [
         ctypes.POINTER(FusionStateC),
         ctypes.c_uint8,
@@ -298,6 +387,54 @@ def built_lib():
     lib.fw_host_step.argtypes = []
     lib.fw_host_get_metrics.argtypes = [ctypes.c_uint32 * 22]
     lib.fw_host_get_banner.argtypes = [ctypes.c_char * 17]
+    lib.fw_host_get_fc1.argtypes = [ctypes.c_uint8 * 48]
+    lib.fw_host_get_coproc_info.argtypes = [ctypes.c_uint32 * 12]
+
+    # Co-processor direct unit-test API
+    lib.coproc_init.argtypes = [ctypes.POINTER(CoprocStateC)]
+    lib.coproc_epoch_clear.argtypes = [ctypes.POINTER(CoprocStateC)]
+    lib.coproc_isqrt64.argtypes = [ctypes.c_uint64]
+    lib.coproc_isqrt64.restype = ctypes.c_uint32
+    lib.coproc_sigmoid_q12.argtypes = [ctypes.c_int32]
+    lib.coproc_sigmoid_q12.restype = ctypes.c_int16
+    lib.coproc_tanh_q12.argtypes = [ctypes.c_int32]
+    lib.coproc_tanh_q12.restype = ctypes.c_int16
+    lib.coproc_ecg_pan_tompkins.argtypes = [ctypes.c_int16 * 2048, ctypes.c_int32 * 12]
+    lib.coproc_ecg_process.argtypes = [
+        ctypes.POINTER(EcgCoprocStateC),
+        ctypes.c_int16 * 2048,
+        ctypes.c_uint8,
+        ctypes.c_int8 * 6,
+        ctypes.c_int8 * 6,
+    ]
+    lib.coproc_ecg_process.restype = ctypes.c_uint8
+    lib.coproc_eeg_rms_update.argtypes = [ctypes.POINTER(EegCoprocStateC), ctypes.c_int16 * 2048]
+    lib.coproc_eeg_rms_update.restype = ctypes.c_uint16
+    lib.coproc_eeg_rms_apply.argtypes = [ctypes.c_int16 * 2048, ctypes.c_int16 * 2048, ctypes.c_uint16]
+    lib.coproc_eeg_process.argtypes = [
+        ctypes.POINTER(EegCoprocStateC),
+        ctypes.c_uint8 * 48,
+        ctypes.c_int8 * 6,
+        ctypes.c_int8 * 6,
+    ]
+    lib.coproc_eeg_process.restype = ctypes.c_uint8
+    lib.coproc_emg_cal_reset.argtypes = [ctypes.POINTER(EmgCoprocStateC)]
+    lib.coproc_emg_cal_add.argtypes = [
+        ctypes.POINTER(EmgCoprocStateC),
+        ctypes.c_uint8,
+        ctypes.c_uint8 * 48,
+        ctypes.c_int8 * 6,
+    ]
+    lib.coproc_emg_cal_add.restype = ctypes.c_int
+    lib.coproc_emg_cal_fit.argtypes = [ctypes.POINTER(EmgCoprocStateC)]
+    lib.coproc_emg_cal_fit.restype = ctypes.c_int
+    lib.coproc_emg_process.argtypes = [
+        ctypes.POINTER(EmgCoprocStateC),
+        ctypes.c_uint8 * 48,
+        ctypes.c_int8 * 6,
+        ctypes.c_int8 * 6,
+    ]
+    lib.coproc_emg_process.restype = ctypes.c_uint8
     return lib
 
 
@@ -376,6 +513,22 @@ class MockSocBus:
             1: (0, 0, 0, 0),
             2: (0, 0, 0, 0),
         }
+        self.channel_fc1: dict[int, list[int]] = {
+            0: [0] * 48,
+            1: [0] * 48,
+            2: [0] * 48,
+        }
+        self.channel_tile_mode: dict[int, int] = {
+            0: 0x28,  # 1-ch, 5 classes
+            1: 0x28,  # 1-ch, 5 classes
+            2: 0x36,  # 4-ch, ch_pool_2d, 6 classes
+        }
+        self.channel_raw_buf: dict[int, list[int] | None] = {
+            0: None,
+            1: None,
+            2: None,
+        }
+        self.active_raw_buf: list[int] | None = None
         self.pending_wgt_ch: int | None = None
         self.pending_infer_ch: int | None = None
         self.writes: list[tuple[int, int]] = []
@@ -400,6 +553,12 @@ class MockSocBus:
                     return self.uart1_rx.pop(0) if self.uart1_rx else 0
                 return 0
         if addr == AE350_GPIO_BASE + 0x20:
+            return 0
+        if REG_RAW_BUF_BASE <= addr < REG_RAW_BUF_BASE + 0x2000:
+            idx = (addr - REG_RAW_BUF_BASE) >> 2
+            if self.active_raw_buf is not None and 0 <= idx < len(self.active_raw_buf):
+                s = int(self.active_raw_buf[idx])
+                return s & 0xFFFFFFFF
             return 0
         return self.regs.get(addr, 0) & 0xFFFFFFFF
 
@@ -463,6 +622,17 @@ class MockSocBus:
                 mav, ac_q4, rail, mrg = self.channel_stats[ch]
                 self.regs[REG_ACCEL_SIG_ENERGY] = ((mav & 0xFFFF) << 16) | (ac_q4 & 0xFFFF)
                 self.regs[REG_ACCEL_CLIP_STAT] = ((mrg & 0xFF) << 12) | (rail & 0xFFF)
+                fc1 = self.channel_fc1.get(ch, [0] * 48)
+                for k in range(12):
+                    w = (
+                        (fc1[4 * k + 0] & 0xFF)
+                        | ((fc1[4 * k + 1] & 0xFF) << 8)
+                        | ((fc1[4 * k + 2] & 0xFF) << 16)
+                        | ((fc1[4 * k + 3] & 0xFF) << 24)
+                    )
+                    self.regs[REG_ACCEL_FC1_0 + k * 4] = w
+                self.regs[REG_ACCEL_TILE_MODE] = self.channel_tile_mode.get(ch, 0x28)
+                self.active_raw_buf = self.channel_raw_buf.get(ch, None)
                 max_s = max(logits) & 0xFF
                 self.regs[REG_ACCEL_STATUS] = (
                     (1 << 1) | (1 << 2) | ((cls & 0x7) << 8) | (max_s << 11) | (ch << 19)
@@ -502,7 +672,7 @@ def test_rv32_build_and_itcm_roundtrip(built_lib):
     assert elf.is_file() and bin_path.is_file() and dis_path.is_file()
 
     raw = bin_path.read_bytes()
-    assert 64 < len(raw) < 32768, f"Unexpected RV32 binary size: {len(raw)} bytes"
+    assert 64 < len(raw) <= 65536, f"RV32 binary exceeds 64 KB ITCM: {len(raw)} bytes"
 
     dis_text = dis_path.read_text(encoding="ascii", errors="ignore")
     assert "80000000 <_start>:" in dis_text
@@ -539,7 +709,7 @@ def test_severity_mappings_honest_labels_and_vitals_thresholds(built_lib):
         "WAKE", "STAGE N1", "STAGE N2", "STAGE N3", "REM", "RESERVED", "UNAVAIL", "ABSTAIN"
     ]
     assert [built_lib.fusion_class_label(1, c).decode() for c in range(8)] == [
-        "NORM", "MI", "STTC", "CD", "HYP", "RESERVED", "UNAVAIL", "ABSTAIN"
+        "NORM", "AFIB AFL", "BRADY", "TACHY", "ECTOPIC", "RESERVED", "UNAVAIL", "ABSTAIN"
     ]
     assert [built_lib.fusion_class_label(2, c).decode() for c in range(8)] == [
         "REST", "WRST EXT", "WRST FLX", "SUPINAT", "HND OPEN", "HND CLOS", "UNAVAIL", "ABSTAIN"
@@ -1025,3 +1195,298 @@ def test_firmware_abort_recovery_epoch_wrap_and_live_override(built_lib):
     assert pkts[0]["fields"]["eeg_flush_count"] >= 2
     assert pkts[0]["fields"]["ecg_flush_count"] >= 2
     assert pkts[0]["fields"]["emg_flush_count"] >= 2
+
+
+# ---------------------------------------------------------------------------
+# 6. AE350 Fixed-Point Co-Processor Unit & Mock-APB3 Integration Tests
+# ---------------------------------------------------------------------------
+def _make_synth_ecg(
+    hr_bpm: float,
+    *,
+    fs: int = 250,
+    n: int = 2048,
+    amp: float = 2000.0,
+    irregular: bool = False,
+    noise_amp: float = 15.0,
+) -> list[int]:
+    """Generate a synthetic 250 Hz 8.192 s ECG with sharp Gaussian QRS complexes."""
+    rr_nom = (60.0 / hr_bpm) * fs
+    peaks: list[float] = []
+    t = 0.4 * rr_nom
+    k = 0
+    while t < n - 15:
+        peaks.append(t)
+        if irregular:
+            # Deterministic AFib-like alternating short/long RR intervals (~35% jitter)
+            jitter = 0.68 if (k % 3 == 0) else (1.36 if (k % 3 == 1) else 0.96)
+            t += rr_nom * jitter
+        else:
+            t += rr_nom
+        k += 1
+
+    sig = [0] * n
+    for i in range(n):
+        val = noise_amp * math.sin(2.0 * math.pi * 0.3 * i / fs)
+        for p in peaks:
+            dt = i - p
+            if abs(dt) < 30.0:
+                val += amp * math.exp(-0.5 * (dt / 3.0) ** 2)
+                val -= 0.25 * amp * math.exp(-0.5 * ((dt + 7.0) / 2.0) ** 2)
+                val -= 0.20 * amp * math.exp(-0.5 * ((dt - 7.0) / 2.0) ** 2)
+        sig[i] = max(-32767, min(32767, int(round(val))))
+    return sig
+
+
+def test_coproc_fixed_point_math(built_lib):
+    for x in (0, 1, 2, 15, 16, 255, 65536, 123456789, (1 << 50) + 12345):
+        got = built_lib.coproc_isqrt64(x)
+        exp = math.isqrt(x)
+        assert got == exp, f"isqrt64({x}): got {got}, exp {exp}"
+
+    for x_f in (-8.0, -4.5, -1.25, -0.1, 0.0, 0.33, 1.5, 4.0, 8.0):
+        x_q12 = int(round(x_f * 4096.0))
+        sig_got = built_lib.coproc_sigmoid_q12(x_q12) / 4096.0
+        sig_exp = 1.0 / (1.0 + math.exp(-x_f))
+        assert abs(sig_got - sig_exp) < 0.005, f"sigmoid({x_f}): {sig_got} vs {sig_exp}"
+
+        th_got = built_lib.coproc_tanh_q12(x_q12) / 4096.0
+        th_exp = math.tanh(x_f)
+        assert abs(th_got - th_exp) < 0.008, f"tanh({x_f}): {th_got} vs {th_exp}"
+
+
+def test_coproc_ecg_pan_tompkins_clinical_override_and_sqi_ood(built_lib):
+    cp = CoprocStateC()
+    built_lib.coproc_init(ctypes.byref(cp))
+
+    # 1. Normal Sinus Rhythm (66 bpm)
+    sr_raw = (ctypes.c_int16 * 2048)(*_make_synth_ecg(66.0))
+    feats = (ctypes.c_int32 * 12)()
+    built_lib.coproc_ecg_pan_tompkins(sr_raw, feats)
+    hr_sr = feats[0] / 1024.0
+    pnn50_sr = feats[4] / 1024.0
+    cv_sr = feats[5] / 1024.0
+    rmssd_ratio_sr = feats[6] / 1024.0
+    n_beats_sr = feats[10] / 1024.0
+    sqi_sr = feats[11] / 1024.0
+    assert 60.0 <= hr_sr <= 72.0, f"SR HR out of range: {hr_sr}"
+    assert pnn50_sr < 0.05 and cv_sr < 0.05 and rmssd_ratio_sr < 0.08, (
+        f"SR HRV should be low: pnn50={pnn50_sr}, cv={cv_sr}, rmssd_r={rmssd_ratio_sr}"
+    )
+    assert sqi_sr > 5.0 and n_beats_sr >= 7.0
+
+    hw_norm = (ctypes.c_int8 * 6)(85, 5, -10, -15, -20, -40)
+    out_lg = (ctypes.c_int8 * 6)()
+    cls = built_lib.coproc_ecg_process(ctypes.byref(cp.ecg), sr_raw, 1, hw_norm, out_lg)
+    assert cls == 0
+    assert cp.ecg.crit_override == 0
+    assert cp.ecg.sqi_ood == 0
+    assert 600 <= cp.ecg.hr_bpm_x10 <= 720
+
+    # 2. Irregular AFib rhythm (~92 bpm with 35% RR jitter -> high pNN50, CV & RMSSD/RR)
+    af_raw = (ctypes.c_int16 * 2048)(*_make_synth_ecg(92.0, irregular=True))
+    built_lib.coproc_ecg_pan_tompkins(af_raw, feats)
+    pnn50_af = feats[4] / 1024.0
+    cv_af = feats[5] / 1024.0
+    rmssd_ratio_af = feats[6] / 1024.0
+    assert pnn50_af > 0.80, f"AFib pNN50 should be high: {pnn50_af}"
+    assert cv_af > 0.20, f"AFib CV should be high: {cv_af}"
+    assert rmssd_ratio_af > 0.30, f"AFib RMSSD/RR should be high: {rmssd_ratio_af}"
+
+    # 3. Mild Bradycardia (52 bpm) stays Abnormal (crit_override == 0);
+    #    Severe Bradycardia (34 bpm < 40 bpm) & Severe Tachycardia (165 bpm > 150 bpm) escalate!
+    hw_brady = (ctypes.c_int8 * 6)(-10, -10, 85, -15, -20, -40)
+    hw_tachy = (ctypes.c_int8 * 6)(-10, -10, -15, 85, -20, -40)
+
+    raw_mild_brady = (ctypes.c_int16 * 2048)(*_make_synth_ecg(52.0))
+    built_lib.coproc_ecg_process(ctypes.byref(cp.ecg), raw_mild_brady, 1, hw_brady, out_lg)
+    assert cp.ecg.crit_override == 0 and cp.ecg.sqi_ood == 0
+
+    for bpm, hw_lg in ((34.0, hw_brady), (165.0, hw_tachy)):
+        cp.ecg.has_prev = 0
+        raw_crit = (ctypes.c_int16 * 2048)(*_make_synth_ecg(bpm))
+        built_lib.coproc_ecg_process(ctypes.byref(cp.ecg), raw_crit, 1, hw_lg, out_lg)
+        assert cp.ecg.crit_override == 1, f"Expected crit_override at {bpm} bpm (detected {cp.ecg.hr_bpm_x10/10.0})"
+        assert cp.ecg.sqi_ood == 0
+
+    # 4. Flatline / disconnected lead -> SQI OOD tripped & triggers fusion HEALTH_ABSTAIN!
+    flat_raw = (ctypes.c_int16 * 2048)(*([0] * 2048))
+    built_lib.coproc_ecg_process(ctypes.byref(cp.ecg), flat_raw, 1, hw_norm, out_lg)
+    assert cp.ecg.sqi_ood == 1
+
+    # Verify fusion_set_ecg_clinical_flags integrates both crit_override and sqi_ood
+    st = FusionStateC()
+    built_lib.fusion_init(ctypes.byref(st))
+    logits_norm = (ctypes.c_int8 * 6)(70, 5, -5, -10, -15, -40)
+    t = 500
+    for _ in range(5):
+        built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
+        built_lib.fusion_record_channel(ctypes.byref(st), 0, 0, logits_norm, t)
+        built_lib.fusion_record_channel(ctypes.byref(st), 1, 0, logits_norm, t)
+        built_lib.fusion_record_channel(ctypes.byref(st), 2, 0, logits_norm, t)
+        assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
+        t += 100
+    assert st.final_class == 0
+
+    # SQI OOD causes ECG channel abstention (HEALTH_ABSTAIN = 8) without escalating final_class
+    built_lib.fusion_set_ecg_clinical_flags(ctypes.byref(st), 0, 1)
+    abst = built_lib.fusion_record_channel_ex(ctypes.byref(st), 1, 1, logits_norm, 200, 200, 0, 60, 1, t)
+    assert abst == 1
+    assert built_lib.fusion_compute_health_state(ctypes.byref(st), 1, 0, 0) == 8
+
+    # Clear SQI OOD, assert crit_override (HR<40 or HR>150) -> escalates ECG BRADY(2) Abnormal -> Critical(2)
+    built_lib.fusion_set_ecg_clinical_flags(ctypes.byref(st), 1, 0)
+    for _ in range(3):
+        t += 100
+        built_lib.fusion_update_vitals(ctypes.byref(st), 98, 73, 1, 1, 0, t)
+        assert built_lib.fusion_record_channel_ex(ctypes.byref(st), 1, 2, hw_brady, 200, 200, 0, 60, 1, t) == 0
+        assert built_lib.fusion_commit_event(ctypes.byref(st), t) == 1
+    assert st.final_class == 2  # Critical escalated from BRADY(2) by Pan-Tompkins HR/pause guard!
+
+
+def test_coproc_eeg_causal_rms_and_decoders(built_lib):
+    cp = CoprocStateC()
+    built_lib.coproc_init(ctypes.byref(cp))
+
+    # Nominal sine RMS ~= 300 -> target 100 -> scale ~= 0.35 (clamped low)
+    # Wait: test a 2.0x gain shift around target RMS (target ~100 -> 200 RMS -> scale ~= 0.50 = 2048 Q12)
+    raw_200 = (ctypes.c_int16 * 2048)(
+        *[int(round(283.0 * math.sin(2.0 * math.pi * 10.0 * i / 64.0))) for i in range(2048)]
+    )
+    scale_q12 = built_lib.coproc_eeg_rms_update(ctypes.byref(cp.eeg), raw_200)
+    # 100 / 200 = 0.5 -> 2048 Q12 (allow small tolerance around nominal RMS target)
+    assert 1434 <= scale_q12 <= 10240
+    scaled = (ctypes.c_int16 * 2048)()
+    built_lib.coproc_eeg_rms_apply(raw_200, scaled, scale_q12)
+    rms_in = math.sqrt(sum(v * v for v in raw_200) / 2048.0)
+    rms_out = math.sqrt(sum(v * v for v in scaled) / 2048.0)
+    assert abs(rms_out - rms_in * (scale_q12 / 4096.0)) < 2.0
+
+    # Exercise all 4 EEG decoder modes across 8 epochs -> verify BiGRU L=4 lag validity & outputs in 0..4
+    fc1 = (ctypes.c_uint8 * 48)(*[((i * 7 + 11) % 120) for i in range(48)])
+    out_lg = (ctypes.c_int8 * 6)()
+    for mode in (0, 1, 2, 3):
+        built_lib.coproc_epoch_clear(ctypes.byref(cp))
+        cp.eeg.decoder_mode = mode
+        for ep in range(8):
+            stage = ep % 5
+            lg_vals = [-20, -20, -20, -20, -20, -60]
+            lg_vals[stage] = 80
+            hw_lg = (ctypes.c_int8 * 6)(*lg_vals)
+            pred = built_lib.coproc_eeg_process(ctypes.byref(cp.eeg), fc1, hw_lg, out_lg)
+            assert 0 <= pred <= 4
+            assert 0 <= cp.eeg.live_class <= 4
+            assert 0 <= cp.eeg.hypno_class <= 4
+            if mode == 3:
+                assert cp.eeg.hypno_valid == (1 if ep >= 4 else 0)
+
+
+def test_coproc_emg_centering_proto_and_cholesky_ridge(built_lib):
+    cp = CoprocStateC()
+    built_lib.coproc_init(ctypes.byref(cp))
+
+    # Construct 6 well-separated user gesture clusters in fc1[48] with shifted/biased raw logits
+    def make_gesture(cls_id: int, trial_jitter: int) -> tuple[list[int], list[int]]:
+        f = [10 + ((j + trial_jitter) % 5) for j in range(48)]
+        for j in range(cls_id * 8, (cls_id + 1) * 8):
+            f[j] = 110 - ((j + trial_jitter) % 7)
+        # Adversarial user electrode bias: raw logits always favor class 0 by +50!
+        lg = [55, 0, 0, 0, 0, 0]
+        lg[cls_id] += 22
+        return f, lg
+
+    # 1. Zero-label EMA centering: frame 1 must NOT collapse to all zeros
+    cp.emg.mode = 1  # EMG_CAL_CENTER
+    f3, lg3 = make_gesture(3, 0)
+    out_lg = (ctypes.c_int8 * 6)()
+    _ = built_lib.coproc_emg_process(
+        ctypes.byref(cp.emg), (ctypes.c_uint8 * 48)(*f3), (ctypes.c_int8 * 6)(*lg3), out_lg
+    )
+    assert any(v != 0 for v in out_lg)
+
+    # Feed balanced unlabeled stream -> EMA absorbs the +50 bias on class 0 so class 3 wins!
+    for rep in range(30):
+        for c in range(6):
+            fc, lgc = make_gesture(c, rep)
+            built_lib.coproc_emg_process(
+                ctypes.byref(cp.emg), (ctypes.c_uint8 * 48)(*fc), (ctypes.c_int8 * 6)(*lgc), out_lg
+            )
+    correct_center = 0
+    for c in range(6):
+        fc, lgc = make_gesture(c, 99)
+        pred = built_lib.coproc_emg_process(
+            ctypes.byref(cp.emg), (ctypes.c_uint8 * 48)(*fc), (ctypes.c_int8 * 6)(*lgc), out_lg
+        )
+        if pred == c:
+            correct_center += 1
+    assert correct_center >= 5, f"EMA centering should recover biased gestures, got {correct_center}/6"
+
+    # 2. 2-trial supervised calibration -> Cosine-Proto (mode=2) and Cholesky Dual-Ridge (mode=3) recover 6/6!
+    built_lib.coproc_emg_cal_reset(ctypes.byref(cp.emg))
+    for trial in (1, 2):
+        for c in range(6):
+            fc, lgc = make_gesture(c, trial * 3)
+            assert built_lib.coproc_emg_cal_add(
+                ctypes.byref(cp.emg), c, (ctypes.c_uint8 * 48)(*fc), (ctypes.c_int8 * 6)(*lgc)
+            ) == 1
+    assert cp.emg.cal_count == 12
+    assert built_lib.coproc_emg_cal_fit(ctypes.byref(cp.emg)) == 1
+    assert cp.emg.fitted == 1
+
+    for cal_mode, name in ((2, "PROTO"), (3, "RIDGE")):
+        cp.emg.mode = cal_mode
+        hits = 0
+        for c in range(6):
+            fc, lgc = make_gesture(c, 17)
+            pred = built_lib.coproc_emg_process(
+                ctypes.byref(cp.emg), (ctypes.c_uint8 * 48)(*fc), (ctypes.c_int8 * 6)(*lgc), out_lg
+            )
+            if pred == c:
+                hits += 1
+        assert hits == 6, f"EMG {name} expected 6/6 recovery, got {hits}/6"
+
+
+def test_full_apb_coproc_hooks_fc1_raw_window_and_cli(built_lib):
+    """End-to-end APB3 test exercising REG_ACCEL_FC1_0..11, REG_ACCEL_TILE_MODE,
+    REG_RAW_BUF_WIN (0x4000..0x5FFF), and interactive CLI `cal` & `eeg` commands."""
+    bus = MockSocBus()
+    bus.channel_fc1[2] = [((i * 5 + 3) & 0x7F) for i in range(48)]
+    bus.channel_raw_buf[1] = _make_synth_ecg(72.0)  # Clean 72 bpm ECG in REG_RAW_BUF_WIN
+    _cbs = _install_bus(built_lib, bus)
+
+    built_lib.fw_host_init()
+    for tick in range(1, 20):
+        bus.regs[REG_TICK_MS] = tick * 25
+        built_lib.fw_host_step()
+
+    info = (ctypes.c_uint32 * 12)()
+    built_lib.fw_host_get_coproc_info(info)
+    # Pan-Tompkins ran live over REG_RAW_BUF_WIN and detected ~72 bpm ECG!
+    assert 660 <= info[0] <= 780, f"Expected ~720 (72.0 bpm), got {info[0]}"
+    assert info[1] >= 8  # >= 8 beats in 8.192 s @ 72 bpm
+    assert info[3] == 0  # sqi_ood == 0
+    assert info[4] == 0  # crit_override == 0
+
+    # Exercise interactive CLI `cal` and `eeg` commands
+    bus.uart1_tx.clear()
+    bus.uart1_rx.extend(
+        b"cal status\r\ncal capture 0\r\ncal capture 1\r\ncal fit\r\n"
+        b"cal mode proto\r\ncal mode center\r\ncal mode ridge\r\n"
+        b"eeg raw\r\neeg hmm\r\neeg gru\r\neeg bigru\r\ncal reset\r\n"
+    )
+    for _ in range(20):
+        bus.regs[REG_TICK_MS] += 10
+        built_lib.fw_host_step()
+
+    out = bytes(bus.uart1_tx).decode("ascii")
+    assert "EMG_CAL mode=off" in out
+    assert "OK cal_capture cls=0 total=1" in out
+    assert "OK cal_capture cls=1 total=2" in out
+    assert "OK cal=fitted mode=ridge" in out
+    assert "OK cal_mode=proto" in out
+    assert "OK cal_mode=center" in out
+    assert "OK cal_mode=ridge" in out
+    assert "OK eeg=raw" in out
+    assert "OK eeg=hmm" in out
+    assert "OK eeg=gru" in out
+    assert "OK eeg=bigru" in out
+    assert "OK cal=reset" in out

@@ -8,6 +8,7 @@ on:
 
 env:
   RUN_ROOT: ${{ runner.temp }}/healthcare-ci-run
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   verify:
@@ -39,13 +40,13 @@ jobs:
           pip install --upgrade pip setuptools wheel
           pip install -r verification/requirements.txt
 
-      - name: Python ML, weight-image, configuration, CDC & HIL verification
+      - name: Python ML, weight-image (BMEDWGT1 v5), configuration, CDC & HIL verification
         run: |
           . .venv-ci/bin/activate
           mkdir -p "$RUN_ROOT"
           python3 ml/quantization/pack_weight_image.py --check
           python3 verification/scripts/check_configuration.py --out "$RUN_ROOT/config_check.json"
-          python3 verification/scripts/audit_cdc_inventory.py --self-test --out "$RUN_ROOT/cdc_audit.json"
+          python3 verification/scripts/audit_cdc_inventory.py --self-test --output "$RUN_ROOT/cdc_audit.json"
           pytest -v ml/tests/ verification/hil/tests/ verification/tests/release/
 
       - name: ESP32-S3 stimulus host checks
@@ -75,7 +76,7 @@ jobs:
           . .venv-ci/bin/activate
           make -C verification regression SIM=icarus WAVES=0 RUN_ROOT="$RUN_ROOT"
 
-      - name: AE350 C-firmware + BioTF-MinGRU RTL APB3 co-sim (Verilator, OOD & Severity)
+      - name: AE350 C-firmware + BioTF-MinGRU RTL APB3 co-sim (Verilator, Co-Processors, OOD & Severity)
         run: |
           . .venv-ci/bin/activate
           make -C verification run_test DUT=ae350_cosim SIM=verilator WAVES=0 RUN_ROOT="$RUN_ROOT"
@@ -85,7 +86,7 @@ jobs:
           . .venv-ci/bin/activate
           make -C verification assertions RUN_ROOT="$RUN_ROOT"
 
-      - name: pyuvm UVM Regression + Passive-Monitor Cross/Transition Coverage (Verilator + SVA)
+      - name: pyuvm UVM Regression + 90-Vector Real Parity + Passive-Monitor Coverage (Verilator + SVA)
         run: |
           . .venv-ci/bin/activate
           make -C verification uvm_regression RUN_ROOT="$RUN_ROOT"

@@ -1,6 +1,6 @@
 `default_nettype none
 // =============================================================================
-// ddr3_weight_prefetcher.v — 32,768-Byte (1024 x 32 B) DDR3 Weight Prefetcher
+// ddr3_weight_prefetcher.v — 26,624-Byte (832 x 32 B) DDR3 Weight Prefetcher
 // =============================================================================
 //
 // Issues one outstanding 32-byte logical read at a time; requires exactly one
@@ -9,7 +9,7 @@
 // =============================================================================
 module ddr3_weight_prefetcher #(
     parameter [2:0]   CMD_READ       = 3'b001,
-    parameter integer BEATS          = 1024,
+    parameter integer BEATS          = 832,
     parameter integer ADDR_W         = 15,
     parameter integer TIMEOUT_CYCLES = 65536
 )(

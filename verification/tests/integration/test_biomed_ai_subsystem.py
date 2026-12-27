@@ -82,7 +82,7 @@ async def _drive_ddr_reads(dut, memories):
             addr = int(dut.ddr_addr.value)
             base = max((candidate for candidate in memories if candidate <= addr), default=0)
             offset = addr - base
-            payload = memories.get(base, [0] * 32768)[offset : offset + 32]
+            payload = memories.get(base, [0] * 26624)[offset : offset + 32]
             payload += [0] * (32 - len(payload))
             pending.append(payload)
 
@@ -108,9 +108,9 @@ async def test_shared_ai_prefetches_weights_and_runs_one_eeg_slot(dut):
     hamming = _read_hex(HAMMING_HEX)
     twiddle = _read_hex(TWIDDLE_HEX)
     memories = {
-        0: _read_hex(EEG_WEIGHTS_HEX, 32768),
-        0x10000: _read_hex(ECG_WEIGHTS_HEX, 32768),
-        0x20000: _read_hex(EMG_WEIGHTS_HEX, 32768),
+        0: _read_hex(EEG_WEIGHTS_HEX, 26624),
+        0x10000: _read_hex(ECG_WEIGHTS_HEX, 26624),
+        0x20000: _read_hex(EMG_WEIGHTS_HEX, 26624),
     }
 
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
@@ -165,7 +165,7 @@ async def test_shared_ai_prefetches_weights_and_runs_one_eeg_slot(dut):
         if observed_cnn_done and int(dut.active_channel.value) == 1:
             break
 
-    assert observed_cache_read, "Shared CNN did not read weights from the 32,768 B local cache"
+    assert observed_cache_read, "Shared CNN did not read weights from the 26,624 B local cache tile"
     assert observed_cnn_done, "Shared CNN did not produce done pulse for EEG slot"
     assert int(dut.active_channel.value) == 1, "Scheduler did not advance from EEG to ECG"
     cover("shared_ai.channel_advance")
@@ -210,9 +210,9 @@ async def test_scheduler_skips_incomplete_channel_frames(dut):
     hamming = _read_hex(HAMMING_HEX)
     twiddle = _read_hex(TWIDDLE_HEX)
     memories = {
-        0: _read_hex(EEG_WEIGHTS_HEX, 32768),
-        0x10000: _read_hex(ECG_WEIGHTS_HEX, 32768),
-        0x20000: _read_hex(EMG_WEIGHTS_HEX, 32768),
+        0: _read_hex(EEG_WEIGHTS_HEX, 26624),
+        0x10000: _read_hex(ECG_WEIGHTS_HEX, 26624),
+        0x20000: _read_hex(EMG_WEIGHTS_HEX, 26624),
     }
 
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())

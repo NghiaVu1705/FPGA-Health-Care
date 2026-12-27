@@ -677,7 +677,7 @@ frame_sample_queue #(.DEPTH(SAMPLE_FIFO_DEPTH), .AW(SAMPLE_FIFO_AW)) u_fifo_emg 
     .high_water(emg_high_water), .flushed_samples(emg_flushed_samples)
 );
 
-// ── 112 KB BMEDWGT1 v4 Boot ROM -> DDR3 Loader & 32-Bit DDR3 Interface ───────
+// ── 80 KB BMEDWGT1 v5 Boot ROM -> DDR3 Loader & 32-Bit DDR3 Interface ────────
 wire        ddr_clk_out;
 wire        ddr_rst_native;
 wire        ddr_ui_rst_n;
@@ -716,9 +716,9 @@ localparam [1:0]
     BOOT_WAIT_CALIB   = 2'd2,
     BOOT_RUN          = 2'd3;
 
-localparam integer WEIGHT_IMAGE_BYTES = 114688;
+localparam integer WEIGHT_IMAGE_BYTES = 81920;
 localparam integer WEIGHT_IMAGE_AW    = 17;
-localparam [WEIGHT_IMAGE_AW-1:0] WEIGHT_IMAGE_LAST = 17'd114687;
+localparam [WEIGHT_IMAGE_AW-1:0] WEIGHT_IMAGE_LAST = 17'd81919;
 
 (* syn_maxfan = 16 *) reg [1:0] boot_state;
 reg       weight_boot_start_r;
@@ -794,8 +794,8 @@ end
 
 weight_boot_loader #(
     .MAX_ENTRIES          (8),
-    .EXPECTED_VERSION     (4),
-    .CNN_TILE_BYTES       (32768),
+    .EXPECTED_VERSION     (5),
+    .CNN_TILE_BYTES       (26624),
     .ROM_DEPTH            (WEIGHT_IMAGE_BYTES),
     .REQUIRE_THREE_MODELS (1)
 ) u_weight_boot_loader (
@@ -1602,33 +1602,65 @@ DVI_TX_Top dvi_tx_i (
 
 endmodule
 
-// ── Synchronous BSRAM Replay ROM (DEPTH x 16) ─────────────────────────────────
+// ── Synchronous BSRAM Replay ROM (6144 x 16 split 4096 + 2048 -> 6 pROMs) ────
 module replay_rom #(
     parameter INIT_FILE = "",
-    parameter integer AW    = 11,
-    parameter integer DEPTH = 2048
+    parameter integer AW    = 13,
+    parameter integer DEPTH = 6144
 )(
     input  wire          clk,
     input  wire          en,
     input  wire [AW-1:0] addr,
-    output reg  [15:0]   dout
+    output wire [15:0]   dout
 );
-    (* syn_ramstyle = "block_ram" *) reg [15:0] mem [0:DEPTH-1];
+    (* syn_ramstyle = "block_ram" *) reg [15:0] mem_lo [0:4095];
+    (* syn_ramstyle = "block_ram" *) reg [15:0] mem_hi [0:2047];
+    reg [15:0] init_mem [0:DEPTH-1];
+    integer ri, rj;
     initial begin
-        if (INIT_FILE != "")
-            $readmemh(INIT_FILE, mem);
+        for (ri = 0; ri < 4; ri = ri + 1) begin
+            for (rj = 0; rj < 1024; rj = rj + 1) begin
+                mem_lo[ri * 1024 + rj] = 16'd0;
+            end
+        end
+        for (ri = 0; ri < 2; ri = ri + 1) begin
+            for (rj = 0; rj < 1024; rj = rj + 1) begin
+                mem_hi[ri * 1024 + rj] = 16'd0;
+            end
+        end
+        if (INIT_FILE != "") begin
+            $readmemh(INIT_FILE, init_mem);
+            for (ri = 0; ri < 4; ri = ri + 1) begin
+                for (rj = 0; rj < 1024; rj = rj + 1) begin
+                    mem_lo[ri * 1024 + rj] = init_mem[ri * 1024 + rj];
+                end
+            end
+            for (ri = 0; ri < 2; ri = ri + 1) begin
+                for (rj = 0; rj < 1024; rj = rj + 1) begin
+                    mem_hi[ri * 1024 + rj] = init_mem[4096 + ri * 1024 + rj];
+                end
+            end
+        end
     end
+
+    reg [15:0] dout_lo;
+    reg [15:0] dout_hi;
+    reg        sel_hi;
     always @(posedge clk) begin
-        if (en)
-            dout <= mem[addr];
+        if (en) begin
+            sel_hi <= addr[12];
+            if (!addr[12]) dout_lo <= mem_lo[addr[11:0]];
+            else           dout_hi <= mem_hi[addr[10:0]];
+        end
     end
+    assign dout = sel_hi ? dout_hi : dout_lo;
 endmodule
 
-// ── Synchronous BSRAM Weight Image ROM (8,192 x 8 = 4 BSRAMs) ─────────────────
+// ── Synchronous BSRAM Weight Image ROM (81,920 x 8 = 40 pROMs) ───────────────
 module weight_image_rom #(
     parameter INIT_FILE = "",
-    parameter integer AW    = 13,
-    parameter integer DEPTH = 8192
+    parameter integer AW    = 17,
+    parameter integer DEPTH = 81920
 )(
     input  wire          clk,
     input  wire          en,

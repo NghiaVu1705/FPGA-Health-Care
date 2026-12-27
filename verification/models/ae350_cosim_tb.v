@@ -4,7 +4,7 @@
 //
 // Connects `ae350_apb_bfm` (driven by live C firmware `libae350_fw.{dylib,so}`
 // MMIO hooks in cocotb) to `biomed_ai_subsystem`'s APB3 slave interface
-// (0xF800_0000), along with `weight_boot_loader` (BMEDWGT1 v4), behavioral
+// (0xF800_0000), along with `weight_boot_loader` (BMEDWGT1 v5), behavioral
 // 256 KB DDR3 memory, and Hamming/Twiddle BSRAM ROMs.
 
 module ae350_cosim_tb #(
@@ -13,7 +13,7 @@ module ae350_cosim_tb #(
     input  wire        sys_clk,
     input  wire        rst_n,
 
-    // Weight boot loader flash stream (BMEDWGT1 v4)
+    // Weight boot loader flash stream (BMEDWGT1 v5)
     input  wire        boot_start,
     input  wire [7:0]  flash_data,
     input  wire        flash_valid,
@@ -77,7 +77,7 @@ module ae350_cosim_tb #(
     output reg  [31:0] apb_txn_count
 );
     // -----------------------------------------------------------------------
-    // Weight Boot Loader (BMEDWGT1 v3) + Behavioral DDR3
+    // Weight Boot Loader (BMEDWGT1 v5) + Behavioral DDR3
     // -----------------------------------------------------------------------
     wire        boot_done;
     wire        boot_error;

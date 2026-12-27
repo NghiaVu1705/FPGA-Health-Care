@@ -1,6 +1,6 @@
 """Bit-exact software reference model of the BioTF-MinGRU hardware accelerator.
 
-Strictly implements the LOCKED BioTF-MinGRU HW/SW contract:
+Strictly implements the LOCKED BioTF-MinGRU v5 HW/SW contract (26,624 B tile):
   - Tap 1 input: 2048 signed int16 raw samples ``raw[0..2047]``
   - Tap 2 input: 32x32 uint8 AC-Sqrt + Col-0 Hop Log2-Gain spectrogram ``spec[0..31, 0..31]``
   - Universal integer arithmetic:
@@ -10,7 +10,10 @@ Strictly implements the LOCKED BioTF-MinGRU HW/SW contract:
       * clip_i8(acc, s) = clamp(acc >> s, -127, 127)
       * gate_u8(acc, s) = clamp((acc >> s) + 64, 0, 128)   (Q0.7 hard-sigmoid, 0 LUTs)
   - 1D Temporal Branch:
-      1. Multi-scale stem (k=3->4ch, k=7->4ch, k=15->8ch, stride=2) + Fused MaxPool1d(2) -> (16, 512)
+      1. Stem -> (16, 512):
+         - mode_in_ch == 0 (1-ch): Multi-scale stem (k=3->4ch, k=7->4ch, k=15->8ch, stride=2) + MaxPool1d(2)
+         - mode_in_ch == 2 (4-ch): 4x512 block-packed raw -> G0(4->8, k=3, d=1, pad=1, s=1)
+                                   + G1(4->8, k=3, d=2, pad=2, s=1) (no MaxPool1d(2))
       2. Stage 1 (d=1): DW(16, k=7) -> PW(16->32) + Fused MaxPool1d(2) -> (32, 256)
       3. Stage 2 Residual (d=2): DW(32, k=7, d=2) -> PW(32->32, clip_i8) + skip -> [0,127] -> MaxPool1d(2) -> (32, 128)
       4. Stage 3 (d=4): DW(32, k=7, d=4) -> PW(32->48) + Fused MaxPool1d(2) -> (48, 64)
@@ -21,7 +24,8 @@ Strictly implements the LOCKED BioTF-MinGRU HW/SW contract:
          u = max(0, state) -> gru_max (48 uint8) + gru_avg (sum >> 6, 48 uint8)
   - 2D Spectral Branch:
       7. Conv2d(1->8, 3x3) + MaxPool2d(2x2) -> DW2d(8, 3x3) -> PW2d(8->16) + MaxPool2d(2x2)
-         -> 4-band Dual Time-Only Frequency-Preserving Pool (max + sum>>4) -> 128 uint8
+         -> ch_pool_2d == False: 4-band Dual Time-Only Frequency-Preserving Pool (max + sum>>4) -> 128 uint8
+         -> ch_pool_2d == True:  4-ch Block-Preserving Freq+Subtime Pool (max + sum>>4) -> 128 uint8
   - Fusion Head:
       8. feat[0..271] = concat(gru_max[48], gru_avg[48], tcn_max[48], spec_feat[128])
          fc1 (272 -> 48, relu_u8) -> fc2 (48 -> N, clip_i8) -> sequential argmax + top1_top2_margin
@@ -31,10 +35,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from common.weight_image import CnnParams
+from common.weight_image import CnnParams, MODE_IN_CH_4CH
 
 # ── Geometry constants ────────────────────────────────────────────────────────
 RAW_SAMPLES = 2048
+RAW_4CH_LEN = 512
 INPUT_H, INPUT_W = 32, 32
 POOL1_H, POOL1_W = 16, 16
 POOL2_H, POOL2_W = 8, 8
@@ -99,9 +104,36 @@ def conv1d_stem_relu(raw: np.ndarray, w: np.ndarray, b: np.ndarray, shift: int) 
     w64 = w.astype(np.int64)
     acc = np.broadcast_to(b.astype(np.int64)[:, None], (c_out, out_len)).copy()
     for kx in range(k):
-        # in_x = 2*t_s + kx - pad -> in padded array index is 2*t_s + kx
         patch = padded[kx : kx + 2 * out_len : 2]  # (1024,)
         acc = _wrap_int32(acc + w64[:, kx : kx + 1] * patch[None, :]).astype(np.int64)
+    return _shift_relu_u8(acc, shift)
+
+
+def conv1d_stem_4ch_relu(
+    raw: np.ndarray,
+    w: np.ndarray,
+    b: np.ndarray,
+    shift: int,
+    *,
+    dilation: int = 1,
+) -> np.ndarray:
+    """4-ch Block-Packed 1D Stem Conv (C_in=4 -> C_out=8, k=3, s=1, pad=dilation, ReLU uint8).
+
+    raw: (2048,) int16 laid out as 4 contiguous 512-sample channels [ch0, ch1, ch2, ch3]
+    w: (8, 3, 4) int8 in [out_c, kx, in_c] order (matches RTL sp_k={kx[1:0], in_c[1:0]})
+    b: (8,) int32
+    returns: (8, 512) uint8
+    """
+    ch4 = raw.reshape(4, RAW_4CH_LEN).astype(np.int64)
+    pad = dilation
+    padded = np.pad(ch4, ((0, 0), (pad, pad)), mode="constant", constant_values=0)
+    w64 = w.astype(np.int64)  # (8, 3, 4)
+    acc = np.broadcast_to(b.astype(np.int64)[:, None], (8, RAW_4CH_LEN)).copy()
+    for kx in range(3):
+        off = kx * dilation
+        for ic in range(4):
+            patch = padded[ic, off : off + RAW_4CH_LEN]
+            acc = _wrap_int32(acc + w64[:, kx, ic : ic + 1] * patch[None, :]).astype(np.int64)
     return _shift_relu_u8(acc, shift)
 
 
@@ -113,13 +145,7 @@ def conv1d_dw_relu(
     *,
     dilation: int = 1,
 ) -> np.ndarray:
-    """1D Depthwise Conv (C -> C, stride=1, pad=(K//2)*dilation, ReLU uint8).
-
-    x: (C, L) uint8
-    w: (C, K) int8
-    b: (C,) int32
-    returns: (C, L) uint8
-    """
+    """1D Depthwise Conv (C -> C, stride=1, pad=(K//2)*dilation, ReLU uint8)."""
     c, length = x.shape
     k = w.shape[1]
     pad = (k // 2) * dilation
@@ -167,10 +193,7 @@ def bimingru_q07(
     fm: np.ndarray,
     params: CnnParams,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """0-LUT Q0.7 Shift-Convex Bidirectional MinGRU over (48, 64) uint8 tokens.
-
-    Returns (gru_max[48], gru_avg[48]) uint8 arrays.
-    """
+    """0-LUT Q0.7 Shift-Convex Bidirectional MinGRU over (48, 64) uint8 tokens."""
     zf = conv1d_pw(fm, params.zf_w, params.zf_b, params.shift_zf, mode="gate_u8").astype(np.int32)
     hf = conv1d_pw(fm, params.hf_w, params.hf_b, params.shift_hf, mode="clip_i8").astype(np.int32)
     zb = conv1d_pw(fm, params.zb_w, params.zb_b, params.shift_zb, mode="gate_u8").astype(np.int32)
@@ -246,15 +269,22 @@ def maxpool2d(x: np.ndarray) -> np.ndarray:
     return x.reshape(h // 2, 2, w // 2, 2, c).max(axis=(1, 3)).astype(np.uint8)
 
 
-def dual_freq_pool(x: np.ndarray) -> np.ndarray:
-    """Dual Time-Only Frequency-Preserving Pool (8x8x16 -> 128 uint8)."""
+def dual_freq_pool(x: np.ndarray, *, ch_pool_2d: bool = False) -> np.ndarray:
+    """Dual 2D Pool (8x8x16 -> 128 uint8): frequency-preserving (default) or 4-ch block-preserving."""
     h, w, c = x.shape
     if (h, w, c) != (POOL2_H, POOL2_W, 16):
         raise ValueError(f"expected (8, 8, 16) feature map, got {x.shape}")
-    bands = x.reshape(POOL2_H, FREQ_BANDS, 2, 16)
-    max_bc = bands.max(axis=(0, 2)).astype(np.uint8)
-    sum_bc = bands.astype(np.int32).sum(axis=(0, 2))
-    avg_bc = np.right_shift(sum_bc, np.int32(4)).astype(np.uint8)
+    if ch_pool_2d:
+        # 4 channel blocks (y[2:1]) x 2 sub-time rows (y[0]) x 8 freq bins (x[2:0])
+        blocks = x.reshape(4, 2, POOL2_W, 16)
+        max_bc = blocks.max(axis=(1, 2)).astype(np.uint8)
+        sum_bc = blocks.astype(np.int32).sum(axis=(1, 2))
+        avg_bc = np.right_shift(sum_bc, np.int32(4)).astype(np.uint8)
+    else:
+        bands = x.reshape(POOL2_H, FREQ_BANDS, 2, 16)
+        max_bc = bands.max(axis=(0, 2)).astype(np.uint8)
+        sum_bc = bands.astype(np.int32).sum(axis=(0, 2))
+        avg_bc = np.right_shift(sum_bc, np.int32(4)).astype(np.uint8)
     return np.concatenate([max_bc.reshape(64), avg_bc.reshape(64)], axis=0)
 
 
@@ -304,14 +334,7 @@ def cnn_forward(
     params: CnnParams,
     raw_samples: np.ndarray | None = None,
 ) -> dict[str, np.ndarray | int]:
-    """Execute the full BioTF-MinGRU inference pipeline, bit-exact with RTL.
-
-    spec: (32, 32) uint8 spectrogram (or SpectrogramArray carrying ``.raw_samples``)
-    params: CnnParams (32,768 B BioTF-MinGRU tile)
-    raw_samples: optional (2048,) int16 raw waveform (overrides ``spec.raw_samples``;
-                 defaults to 2048 zeros when omitted on a bare ndarray, matching
-                 standalone cnn_top testbenches with raw_rd_data tied to 0).
-    """
+    """Execute the full BioTF-MinGRU inference pipeline, bit-exact with RTL."""
     if raw_samples is None:
         raw_samples = getattr(spec, "raw_samples", None)
     if raw_samples is None:
@@ -326,11 +349,17 @@ def cnn_forward(
     if arr.shape != (INPUT_H, INPUT_W):
         raise ValueError(f"expected (32, 32) spectrogram, got {arr.shape}")
 
-    # 1. 1D Multi-Scale Stem + Fused MaxPool1d(2) -> (16, 512)
-    s3 = maxpool1d_2(conv1d_stem_relu(raw_i16, params.stem_k3_w, params.stem_k3_b, params.shift_stem_k3))
-    s7 = maxpool1d_2(conv1d_stem_relu(raw_i16, params.stem_k7_w, params.stem_k7_b, params.shift_stem_k7))
-    s15 = maxpool1d_2(conv1d_stem_relu(raw_i16, params.stem_k15_w, params.stem_k15_b, params.shift_stem_k15))
-    fm_stem = np.concatenate([s3, s7, s15], axis=0)  # (16, 512)
+    # 1. 1D Stem -> (16, 512)
+    if params.mode_in_ch == MODE_IN_CH_4CH:
+        assert params.stem_g0_w is not None and params.stem_g1_w is not None
+        g0 = conv1d_stem_4ch_relu(raw_i16, params.stem_g0_w, params.stem_g0_b, params.shift_stem_k7, dilation=1)
+        g1 = conv1d_stem_4ch_relu(raw_i16, params.stem_g1_w, params.stem_g1_b, params.shift_stem_k15, dilation=2)
+        fm_stem = np.concatenate([g0, g1], axis=0)  # (16, 512)
+    else:
+        s3 = maxpool1d_2(conv1d_stem_relu(raw_i16, params.stem_k3_w, params.stem_k3_b, params.shift_stem_k3))
+        s7 = maxpool1d_2(conv1d_stem_relu(raw_i16, params.stem_k7_w, params.stem_k7_b, params.shift_stem_k7))
+        s15 = maxpool1d_2(conv1d_stem_relu(raw_i16, params.stem_k15_w, params.stem_k15_b, params.shift_stem_k15))
+        fm_stem = np.concatenate([s3, s7, s15], axis=0)  # (16, 512)
 
     # 2. 1D Stage 1 (d=1) + Fused MaxPool1d(2) -> (32, 256)
     dw1 = conv1d_dw_relu(fm_stem, params.dw1_w, params.dw1_b, params.shift_dw1, dilation=1)
@@ -361,7 +390,7 @@ def cnn_forward(
     dw2d2_out = conv2d_dw_relu(mp1_out, params.dw2d2_w, params.dw2d2_b, params.shift_dw2d2)
     pw2d2_out = conv2d_pw_relu(dw2d2_out, params.pw2d2_w, params.pw2d2_b, params.shift_pw2d2)
     mp2_out = maxpool2d(pw2d2_out)
-    spec_feat = dual_freq_pool(mp2_out)
+    spec_feat = dual_freq_pool(mp2_out, ch_pool_2d=params.ch_pool_2d)
 
     # 8. Time-Frequency Bottleneck Fusion Head (272 -> 48 -> N)
     feat = np.concatenate([gru_max, gru_avg, tcn_max, spec_feat], axis=0)
@@ -400,6 +429,8 @@ def cnn_forward_batch(
     n = sp_arr.shape[0]
     if n == 0:
         return {
+            "pool": np.empty((0, FUSION_FEATURES), dtype=np.uint8),
+            "fc1": np.empty((0, 48), dtype=np.uint8),
             "logits": np.empty((0, params.n_classes), dtype=np.int8),
             "class": np.empty((0,), dtype=np.uint8),
             "top1_top2_margin": np.empty((0,), dtype=np.uint8),
@@ -413,7 +444,7 @@ def cnn_forward_batch(
             raise ValueError(f"expected ({n}, {RAW_SAMPLES}) raw_samples, got {raw_arr.shape}")
         raw_i16 = _wrap_int16(raw_arr)
 
-    def _stem_b(w: np.ndarray, b: np.ndarray, shift: int) -> np.ndarray:
+    def _stem_1ch_b(w: np.ndarray, b: np.ndarray, shift: int) -> np.ndarray:
         c_out, k = w.shape
         pad = k // 2
         out_len = RAW_SAMPLES // 2
@@ -421,10 +452,23 @@ def cnn_forward_batch(
         acc = np.broadcast_to(b.astype(np.int64)[None, :, None], (n, c_out, out_len)).copy()
         w64 = w.astype(np.int64)
         for kx in range(k):
-            patch = padded[:, kx : kx + 2 * out_len : 2]  # (N, 1024)
+            patch = padded[:, kx : kx + 2 * out_len : 2]
             acc += patch[:, None, :] * w64[None, :, kx : kx + 1]
         y = _shift_relu_u8(acc, shift)
         return y.reshape(n, c_out, out_len // 2, 2).max(axis=3).astype(np.uint8)
+
+    def _stem_4ch_b(w: np.ndarray, b: np.ndarray, shift: int, dilation: int) -> np.ndarray:
+        ch4 = raw_i16.reshape(n, 4, RAW_4CH_LEN).astype(np.int64)
+        pad = dilation
+        padded = np.pad(ch4, ((0, 0), (0, 0), (pad, pad)), mode="constant", constant_values=0)
+        acc = np.broadcast_to(b.astype(np.int64)[None, :, None], (n, 8, RAW_4CH_LEN)).copy()
+        w64 = w.astype(np.int64)  # (8, 3, 4)
+        for kx in range(3):
+            off = kx * dilation
+            for ic in range(4):
+                patch = padded[:, ic, off : off + RAW_4CH_LEN]
+                acc += patch[:, None, :] * w64[None, :, kx, ic : ic + 1]
+        return _shift_relu_u8(acc, shift)
 
     def _dw1d_b(x: np.ndarray, w: np.ndarray, b: np.ndarray, shift: int, dilation: int) -> np.ndarray:
         _, c, length = x.shape
@@ -439,7 +483,6 @@ def cnn_forward_batch(
         return _shift_relu_u8(acc, shift)
 
     def _pw1d_b(x: np.ndarray, w: np.ndarray, b: np.ndarray, shift: int, mode: str) -> np.ndarray:
-        # x: (N, C_in, L), w: (C_out, C_in) -> (N, C_out, L)
         acc = np.einsum("ncl,oc->nol", x.astype(np.int64), w.astype(np.int64)) + b.astype(np.int64)[None, :, None]
         if mode == "relu_u8":
             return _shift_relu_u8(acc, shift)
@@ -453,14 +496,25 @@ def cnn_forward_batch(
         _, c, length = x.shape
         return x.reshape(n, c, length // 2, 2).max(axis=3).astype(np.uint8)
 
-    fm_stem = np.concatenate(
-        [
-            _stem_b(params.stem_k3_w, params.stem_k3_b, params.shift_stem_k3),
-            _stem_b(params.stem_k7_w, params.stem_k7_b, params.shift_stem_k7),
-            _stem_b(params.stem_k15_w, params.stem_k15_b, params.shift_stem_k15),
-        ],
-        axis=1,
-    )
+    if params.mode_in_ch == MODE_IN_CH_4CH:
+        assert params.stem_g0_w is not None and params.stem_g1_w is not None
+        fm_stem = np.concatenate(
+            [
+                _stem_4ch_b(params.stem_g0_w, params.stem_g0_b, params.shift_stem_k7, 1),
+                _stem_4ch_b(params.stem_g1_w, params.stem_g1_b, params.shift_stem_k15, 2),
+            ],
+            axis=1,
+        )
+    else:
+        fm_stem = np.concatenate(
+            [
+                _stem_1ch_b(params.stem_k3_w, params.stem_k3_b, params.shift_stem_k3),
+                _stem_1ch_b(params.stem_k7_w, params.stem_k7_b, params.shift_stem_k7),
+                _stem_1ch_b(params.stem_k15_w, params.stem_k15_b, params.shift_stem_k15),
+            ],
+            axis=1,
+        )
+
     fm_s1 = _pool1d_b(
         _pw1d_b(
             _dw1d_b(fm_stem, params.dw1_w, params.dw1_b, params.shift_dw1, 1),
@@ -532,9 +586,14 @@ def cnn_forward_batch(
     ]
     mp2 = _shift_relu_u8(acc_pw2, params.shift_pw2d2).reshape(n, 8, 2, 8, 2, 16).max(axis=(2, 4)).astype(np.uint8)
 
-    bands = mp2.reshape(n, 8, 4, 2, 16)
-    spec_max = bands.max(axis=(1, 3)).astype(np.uint8).reshape(n, 64)
-    spec_avg = np.right_shift(bands.astype(np.int32).sum(axis=(1, 3)), np.int32(4)).astype(np.uint8).reshape(n, 64)
+    if params.ch_pool_2d:
+        blocks = mp2.reshape(n, 4, 2, 8, 16)
+        spec_max = blocks.max(axis=(2, 3)).astype(np.uint8).reshape(n, 64)
+        spec_avg = np.right_shift(blocks.astype(np.int32).sum(axis=(2, 3)), np.int32(4)).astype(np.uint8).reshape(n, 64)
+    else:
+        bands = mp2.reshape(n, 8, 4, 2, 16)
+        spec_max = bands.max(axis=(1, 3)).astype(np.uint8).reshape(n, 64)
+        spec_avg = np.right_shift(bands.astype(np.int32).sum(axis=(1, 3)), np.int32(4)).astype(np.uint8).reshape(n, 64)
     spec_feat = np.concatenate([spec_max, spec_avg], axis=1)
 
     feat = np.concatenate([gru_max, gru_avg, tcn_max, spec_feat], axis=1)
@@ -543,7 +602,6 @@ def cnn_forward_batch(
     acc_fc2 = fc1_out.astype(np.int64) @ params.fc2_w.astype(np.int64).T + params.fc2_b.astype(np.int64)[None, :]
     logits = _shift_clip_i8(acc_fc2, params.shift_fc2)
 
-    # Sequential argmax (lowest index wins ties: np.argmax on axis=1 already picks lowest index!)
     classes = np.argmax(logits, axis=1).astype(np.uint8)
     act_k = params.active_classes
     if not 2 <= act_k <= logits.shape[1]:
@@ -553,8 +611,8 @@ def cnn_forward_batch(
 
     return {
         "pool": feat,
+        "fc1": fc1_out,
         "logits": logits,
         "class": classes,
         "top1_top2_margin": margins,
     }
-

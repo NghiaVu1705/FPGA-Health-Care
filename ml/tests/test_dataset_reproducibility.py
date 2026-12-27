@@ -49,7 +49,7 @@ def test_synthetic_generator_is_seed_deterministic(tmp_path: Path) -> None:
 
 
 def test_real_physionet_metadata_and_zero_patient_leakage() -> None:
-    """Verify upgraded PhysioNet metadata schema, zero patient leakage, and raw split SHA-256 integrity."""
+    """Verify production clinical metadata schema, zero patient leakage, and raw split SHA-256 integrity."""
     real_dir = SOFTWARE / "data" / "real"
     meta_path = real_dir / "dataset_metadata.json"
     assert meta_path.exists(), f"missing real PhysioNet metadata: {meta_path}"
@@ -62,7 +62,7 @@ def test_real_physionet_metadata_and_zero_patient_leakage() -> None:
     assert meta["per_window_amplitude_normalization"] is False
 
     expected_classes = {
-        "ecg": ["NORM", "MI", "STTC", "CD", "HYP", "RESERVED"],
+        "ecg": ["SR", "AFIB_AFL", "SBRAD", "STACH_SVT", "ECTOPIC_ARR", "RESERVED"],
         "eeg": ["W", "N1", "N2", "N3", "REM", "RESERVED"],
         "emg": ["Rest", "WristExt", "WristFlex", "Supination", "HandOpen", "HandClose"],
     }

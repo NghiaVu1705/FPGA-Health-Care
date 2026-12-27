@@ -18,7 +18,7 @@ async def setup(d):
     d.expected_model_crc_valid.value=1;d.inject_prefetch_corruption.value=0
     for name in ('eeg','ecg','emg'):
         w=[int(x,16) for x in (ROOT/f'rtl/roms/{name}/cnn_weights.hex').read_text().split()]
-        assert len(w)==32768
+        assert len(w)==26624
         getattr(d,f'expected_{name}_crc').value=zlib.crc32(bytes(w))
     d.timestamp_now.value=1000;d.spo2_timestamp.value=1000;d.temp_timestamp.value=1000;d.ddr_allow.value=1
     cocotb.start_soon(Clock(d.sys_clk,20,unit='ns').start())
@@ -36,7 +36,7 @@ async def ready_only_rr_2048_bitexact_tags_and_freshness(d):
     weights=[];golden_specs=[];golden_classes=[]
     for ch,name in enumerate(('eeg','ecg','emg')):
         w=[int(x,16) for x in (ROOT/f'rtl/roms/{name}/cnn_weights.hex').read_text().split()]
-        assert len(w)==32768;weights.append(w)
+        assert len(w)==26624;weights.append(w)
         sp=spectrogram(samples[ch]);golden_specs.append(sp.flatten().tolist())
         golden_classes.append(int(cnn_forward(sp,decode_weight_image(w,6),raw_samples=samples[ch])['class']))
     seen=[[],[],[]];specs=[[],[],[]];results=[];reservations=[];last_pop={};sample_total=0
@@ -88,7 +88,7 @@ async def ready_only_rr_2048_bitexact_tags_and_freshness(d):
         cover(f"completion.acq_core.bitexact_tags.{ch}", samples=2048, spec_bytes=1024, expected_class=golden_classes[ch])
     assert [int(d.queues[ch].q.occupancy.value) for ch in range(3)]==extras
     assert int(d.queues[2].q.high_water.value)>2048
-    assert int(d.read_commands.value)==3072 and int(d.source_valid_out.value)==31
+    assert int(d.read_commands.value)==2496 and int(d.source_valid_out.value)==31
     cover("completion.acq_core.simultaneous_ready_live_arrivals", arrivals=extras)
     # Two more eligible vital events complete five-event warmup (only EMG commit
     # is eligible before all three CNN results exist).
@@ -126,12 +126,12 @@ async def cancel_prefetch_then_new_epoch_and_calibration_loss(d):
     await step(d,flush=0,response_hold=0)
     for _ in range(60000):
         await step(d)
-        if int(d.u_core.state.value)==6 and int(d.read_commands.value)==1024:
+        if int(d.u_core.state.value)==6 and int(d.read_commands.value)==832:
             for _ in range(8): await step(d)
             break
     assert int(d.occupancies.value)==0 and not int(d.result_valid.value) and not int(d.weights_ready.value)
-    assert int(d.read_commands.value)==1024 and not int(d.weight_prefetch_error.value)
-    cover("completion.acq_core.cancel_prefetch_drain", read_commands=1024)
+    assert int(d.read_commands.value)==832 and not int(d.weight_prefetch_error.value)
+    cover("completion.acq_core.cancel_prefetch_drain", read_commands=832)
     # New epoch full frame may reserve; model load/drain is then cancelled by calibration loss.
     for i in range(2048):await step(d,sample_valid=1,samples=0x1234)
     await step(d,sample_valid=0)

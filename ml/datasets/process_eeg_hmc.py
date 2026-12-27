@@ -1,243 +1,210 @@
 #!/usr/bin/env python3
-"""Download & preprocess PhysioNet HMC Sleep Staging v1.1 (CC BY 4.0, 256 Hz native, 4-ch KD teacher)."""
+"""Assemble Unified Multi-Cohort EEG (HMC Sleep Staging v1.1 ALL 151 pts + Sleep-EDF Expanded ALL 78 subjs)
+at 64 Hz (32.0 s full AASM epoch, df = 1.000 Hz STFT) with AE350 Causal Running-RMS Gain Normalization
+and 4-channel offline KD teacher."""
 
 from __future__ import annotations
 
 import argparse
-import concurrent.futures as cf
-import http.client
+import json
+import sys
 import time
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import butter, filtfilt, iirnotch, sosfiltfilt
 
 ML_DIR = Path(__file__).resolve().parents[1]
-S3_HOST = "physionet-open.s3.amazonaws.com"
-EEG_CH_NAMES = ["EEG F4-M1", "EEG C4-M1", "EEG O2-M1", "EEG C3-M2"]
-STAGE_MAP = {
-    "Sleep stage W": 0,
-    "Sleep stage N1": 1,
-    "Sleep stage N2": 2,
-    "Sleep stage N3": 3,
-    "Sleep stage R": 4,
-}
+if str(ML_DIR) not in sys.path:
+    sys.path.insert(0, str(ML_DIR))
+
+from common.ae350_decoders import causal_night_rms_normalize  # noqa: E402
+
 CLASSES = ["W", "N1", "N2", "N3", "REM"]
 EEG_GAIN_COUNTS_PER_UV = 10.0
 ADC_MIN, ADC_MAX = -2048, 2047
-WIN_SAMPLES = 2048
+WIN_SAMPLES = 2048  # 32.0 s @ 64 Hz
 SEED = 20261226
 
 
-def parse_edf_eeg(edf_bytes: bytes, target_channels=EEG_CH_NAMES):
-    n_bytes_hdr = int(edf_bytes[184:192].decode("ascii").strip())
-    n_records = int(edf_bytes[236:244].decode("ascii").strip())
-    dur_rec = float(edf_bytes[244:252].decode("ascii").strip())
-    ns = int(edf_bytes[252:256].decode("ascii").strip())
+def _extract_hmc_night_64hz(fp: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return (x_c4m1_i16 [L, 2048], t_4ch_f16 [L, 4, 2048], y [L]) for one HMC patient @ 64 Hz."""
+    d = np.load(fp)
+    sig4 = d["eeg64_4ch"].astype(np.float64)  # (4, N64) uV: [F4-M1, C4-M1, O2-M1, C3-M2]
+    onsets = d["epoch_onset_s"].astype(np.float64)
+    stages = d["epoch_stage"].astype(np.int64)
+    n_tot = sig4.shape[1]
 
-    off = 256
-    labels = [edf_bytes[off + 16 * i : off + 16 * (i + 1)].decode("latin1").strip() for i in range(ns)]
-    off += 16 * ns + 80 * ns
-    units = [edf_bytes[off + 8 * i : off + 8 * (i + 1)].decode("latin1").strip() for i in range(ns)]
-    off += 8 * ns
-    pmin = np.array([float(edf_bytes[off + 8 * i : off + 8 * (i + 1)].decode("ascii").strip()) for i in range(ns)])
-    off += 8 * ns
-    pmax = np.array([float(edf_bytes[off + 8 * i : off + 8 * (i + 1)].decode("ascii").strip()) for i in range(ns)])
-    off += 8 * ns
-    dmin = np.array([float(edf_bytes[off + 8 * i : off + 8 * (i + 1)].decode("ascii").strip()) for i in range(ns)])
-    off += 8 * ns
-    dmax = np.array([float(edf_bytes[off + 8 * i : off + 8 * (i + 1)].decode("ascii").strip()) for i in range(ns)])
-    off += 8 * ns + 80 * ns
-    samps = np.array([int(edf_bytes[off + 8 * i : off + 8 * (i + 1)].decode("ascii").strip()) for i in range(ns)])
-
-    ch_indices = []
-    for t in target_channels:
-        if t in labels:
-            ch_indices.append(labels.index(t))
-        elif t.replace("-M", "-A") in labels:
-            ch_indices.append(labels.index(t.replace("-M", "-A")))
-        else:
-            raise ValueError(f"Channel {t} not found in {labels}")
-
-    fs_list = [samps[i] / dur_rec for i in ch_indices]
-    assert all(abs(f - 256.0) < 1e-3 for f in fs_list), f"Unexpected fs: {fs_list}"
-
-    rec_samps_total = int(samps.sum())
-    data = np.frombuffer(edf_bytes, dtype="<i2", offset=n_bytes_hdr)
-    expected = n_records * rec_samps_total
-    if data.size < expected:
-        n_records = data.size // rec_samps_total
-        expected = n_records * rec_samps_total
-    data = data[:expected].reshape(n_records, rec_samps_total)
-
-    starts = np.zeros(ns, dtype=np.int64)
-    starts[1:] = np.cumsum(samps[:-1])
-    out = np.empty((len(ch_indices), n_records * samps[ch_indices[0]]), dtype=np.float64)
-    for k, ci in enumerate(ch_indices):
-        raw_ch = data[:, starts[ci] : starts[ci] + samps[ci]].reshape(-1).astype(np.float64)
-        scale = (pmax[ci] - pmin[ci]) / (dmax[ci] - dmin[ci])
-        uv = (raw_ch - dmin[ci]) * scale + pmin[ci]
-        if units[ci].lower() == "mv":
-            uv *= 1000.0
-        elif units[ci].lower() == "v":
-            uv *= 1e6
-        out[k] = uv
-    return out, 256.0
-
-
-def parse_scoring_txt(txt: str):
-    epochs = []
-    for line in txt.splitlines():
-        line = line.strip()
-        if not line or line.startswith("Date"):
+    x_list, t_list, y_list = [], [], []
+    for onset, st in zip(onsets, stages):
+        if not (0 <= st < 5):
             continue
-        parts = [p.strip() for p in line.split(",")]
-        if len(parts) >= 5 and parts[4] in STAGE_MAP and float(parts[3]) >= 29.0:
-            epochs.append((float(parts[2]), float(parts[3]), STAGE_MAP[parts[4]]))
-    return epochs
-
-
-def fetch_url(path: str, retries: int = 4) -> bytes:
-    for att in range(retries):
-        conn = None
-        try:
-            conn = http.client.HTTPSConnection(S3_HOST, timeout=45)
-            conn.request("GET", "/" + path.lstrip("/"))
-            resp = conn.getresponse()
-            if resp.status == 200:
-                return resp.read()
-            if resp.status == 404:
-                raise FileNotFoundError(path)
-            raise RuntimeError(f"HTTP {resp.status} for {path}")
-        except FileNotFoundError:
-            raise
-        except Exception:
-            if att == retries - 1:
-                raise
-            time.sleep(1.0 * (att + 1))
-        finally:
-            if conn is not None:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-
-
-def process_one_patient(pid_num: int, cache_dir: Path, sos_bp, b_n, a_n):
-    pid_str = f"SN{pid_num:03d}"
-    cache_path = cache_dir / f"{pid_str}.npz"
-    if cache_path.exists():
-        return pid_str, "cached"
-
-    base_key = f"hmc-sleep-staging/1.1/recordings/{pid_str}"
-    try:
-        txt_bytes = fetch_url(f"{base_key}_sleepscoring.txt")
-    except FileNotFoundError:
-        return pid_str, "missing"
-    epochs = parse_scoring_txt(txt_bytes.decode("utf-8", errors="ignore"))
-    if len(epochs) < 50:
-        return pid_str, "skip_few_epochs"
-
-    edf_bytes = fetch_url(f"{base_key}.edf")
-    uv4, _ = parse_edf_eeg(edf_bytes)
-    del edf_bytes
-    uv4_f = filtfilt(b_n, a_n, sosfiltfilt(sos_bp, uv4, axis=-1), axis=-1)
-    del uv4
-
-    n_tot = uv4_f.shape[1]
-    t_list, y_list = [], []
-    offset_samp = int(11.0 * 256)
-    for onset, _, lbl in epochs:
-        s0 = int(round(onset * 256)) + offset_samp
+        s0 = int(round((onset - 1.0) * 64.0))
         s1 = s0 + WIN_SAMPLES
-        if 0 <= s0 and s1 <= n_tot:
-            seg = uv4_f[:, s0:s1]
-            if np.all(np.isfinite(seg)):
-                seg = seg - np.mean(seg, axis=-1, keepdims=True)
-                if np.std(seg[1]) >= 0.5:
-                    t_list.append(seg)
-                    y_list.append(lbl)
-    if not t_list:
-        return pid_str, "skip_empty"
-    np.savez(
-        cache_path,
-        teacher=np.clip(np.stack(t_list, axis=0), -500.0, 500.0).astype(np.float16),
-        y=np.array(y_list, dtype=np.int8),
-    )
-    return pid_str, "ok"
+        if s0 < 0:
+            pad_l = -s0
+            seg = np.pad(sig4[:, 0 : min(s1, n_tot)], ((0, 0), (pad_l, max(0, s1 - n_tot))), mode="edge")
+        elif s1 > n_tot:
+            seg = np.pad(sig4[:, s0:n_tot], ((0, 0), (0, s1 - n_tot)), mode="edge")
+        else:
+            seg = sig4[:, s0:s1]
+        if seg.shape[1] != WIN_SAMPLES or not np.all(np.isfinite(seg)):
+            continue
+        seg = seg - np.mean(seg, axis=1, keepdims=True)
+        if np.std(seg[1]) < 0.2:
+            continue
+        x_i16 = np.clip(np.rint(seg[1] * EEG_GAIN_COUNTS_PER_UV), ADC_MIN, ADC_MAX).astype(np.int16)
+        x_list.append(x_i16)
+        t_list.append(np.clip(seg, -500.0, 500.0).astype(np.float16))
+        y_list.append(st)
+
+    return np.stack(x_list, axis=0), np.stack(t_list, axis=0), np.array(y_list, dtype=np.int64)
 
 
-def assemble_splits(cache_dir: Path, out_dir: Path, target_patients: int, max_train: int, max_eval: int) -> None:
+def _extract_sedf_night_64hz(fp: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return (x_fpzcz_i16 [L, 2048], t_4ch_f16 [L, 4, 2048], y [L]) for one +-30 min W trimmed Sleep-EDF subject."""
+    d = np.load(fp)
+    sig2 = d["eeg64_2ch"].astype(np.float64)  # (2, N64) uV: [Fpz-Cz, Pz-Oz]
+    onsets = d["epoch_onset_s"].astype(np.float64)
+    stages = d["epoch_stage"].astype(np.int64)
+
+    # Standard Sleep-EDF in-bed trim: keep +-30 min (60 epochs) of Wake around first/last sleep epoch
+    sleep_idx = np.flatnonzero((stages >= 1) & (stages <= 4))
+    if len(sleep_idx) > 0:
+        i0 = max(0, int(sleep_idx[0]) - 60)
+        i1 = min(len(stages), int(sleep_idx[-1]) + 61)
+        onsets = onsets[i0:i1]
+        stages = stages[i0:i1]
+
+    n_tot = sig2.shape[1]
+    x_list, t_list, y_list = [], [], []
+    for onset, st in zip(onsets, stages):
+        if not (0 <= st < 5):
+            continue
+        s0 = int(round((onset - 1.0) * 64.0))
+        s1 = s0 + WIN_SAMPLES
+        if s0 < 0:
+            pad_l = -s0
+            seg2 = np.pad(sig2[:, 0 : min(s1, n_tot)], ((0, 0), (pad_l, max(0, s1 - n_tot))), mode="edge")
+        elif s1 > n_tot:
+            seg2 = np.pad(sig2[:, s0:n_tot], ((0, 0), (0, s1 - n_tot)), mode="edge")
+        else:
+            seg2 = sig2[:, s0:s1]
+        if seg2.shape[1] != WIN_SAMPLES or not np.all(np.isfinite(seg2)):
+            continue
+        seg2 = seg2 - np.mean(seg2, axis=1, keepdims=True)
+        if np.std(seg2[0]) < 0.2:
+            continue
+        x_i16 = np.clip(np.rint(seg2[0] * EEG_GAIN_COUNTS_PER_UV), ADC_MIN, ADC_MAX).astype(np.int16)
+        seg4 = np.stack([seg2[0], seg2[0], seg2[1], seg2[1]], axis=0)
+        x_list.append(x_i16)
+        t_list.append(np.clip(seg4, -500.0, 500.0).astype(np.float16))
+        y_list.append(st)
+
+    return np.stack(x_list, axis=0), np.stack(t_list, axis=0), np.array(y_list, dtype=np.int64)
+
+
+def assemble_unified_eeg(hmc_dir: Path, sedf_dir: Path, out_dir: Path) -> dict:
+    """Assemble strict patient-disjoint unified HMC-151 + Sleep-EDF-78 splits @ 64 Hz with CausalRMS."""
+    t0 = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
-    npz_files = sorted(cache_dir.glob("SN*.npz"))
-    if target_patients and len(npz_files) > target_patients:
-        npz_files = npz_files[:target_patients]
-    n_pats = len(npz_files)
-    assert n_pats >= 30, f"Too few HMC patients parsed: {n_pats}"
 
-    rng = np.random.default_rng(SEED)
-    perm = rng.permutation(n_pats)
-    n_val = max(10, int(round(0.15 * n_pats)))
-    n_test = max(10, int(round(0.15 * n_pats)))
-    n_train = n_pats - n_val - n_test
+    hmc_files = sorted(hmc_dir.glob("SN*.npz"))
+    sedf_files = sorted(sedf_dir.glob("SC*.npz"))
+    assert len(hmc_files) == 151, f"Expected 151 HMC files, found {len(hmc_files)}"
+    assert len(sedf_files) == 78, f"Expected 78 Sleep-EDF files, found {len(sedf_files)}"
 
-    split_files = {
-        "train": sorted(npz_files[i] for i in perm[:n_train]),
-        "val": sorted(npz_files[i] for i in perm[n_train : n_train + n_val]),
-        "test": sorted(npz_files[i] for i in perm[n_train + n_val :]),
+    rng_h = np.random.default_rng(20261226)
+    perm_h = rng_h.permutation(len(hmc_files))
+    hmc_splits = {
+        "train": sorted(hmc_files[i] for i in perm_h[:105]),
+        "val": sorted(hmc_files[i] for i in perm_h[105:128]),
+        "test": sorted(hmc_files[i] for i in perm_h[128:]),
     }
 
-    for sp, files in split_files.items():
-        cap = max_train if sp == "train" else max_eval
-        xs, ts, ys, ps = [], [], [], []
-        for fp in files:
-            pid = int(fp.stem[2:])
-            d = np.load(fp)
-            t_all = d["teacher"]
-            y_all = d["y"].astype(np.int64)
-            if cap > 0 and len(y_all) > cap:
-                idx = np.linspace(0, len(y_all) - 1, cap, dtype=np.int64)
-                t_sel, y_sel = t_all[idx], y_all[idx]
-            else:
-                t_sel, y_sel = t_all, y_all
-            scaled = np.rint(t_sel[:, 1, :].astype(np.float64) * EEG_GAIN_COUNTS_PER_UV)
-            xs.append(np.clip(scaled, ADC_MIN, ADC_MAX).astype(np.int16))
-            ts.append(t_sel)
-            ys.append(y_sel)
-            ps.append(np.full(len(y_sel), pid, dtype=np.int32))
+    rng_s = np.random.default_rng(20260713)
+    perm_s = rng_s.permutation(len(sedf_files))
+    sedf_splits = {
+        "train": sorted(sedf_files[i] for i in perm_s[:54]),
+        "val": sorted(sedf_files[i] for i in perm_s[54:66]),
+        "test": sorted(sedf_files[i] for i in perm_s[66:]),
+    }
 
-        np.save(out_dir / f"eeg_{sp}_x.npy", np.concatenate(xs, axis=0))
-        np.save(out_dir / f"eeg_{sp}_teacher.npy", np.concatenate(ts, axis=0))
-        np.save(out_dir / f"eeg_{sp}_y.npy", np.concatenate(ys, axis=0))
-        np.save(out_dir / f"eeg_{sp}_pid.npy", np.concatenate(ps, axis=0))
+    summary: dict[str, object] = {}
+    for sp in ("train", "val", "test"):
+        xs, ts, ys, ps, cohs, nlens = [], [], [], [], [], []
+        h_ep = s_ep = 0
+
+        for fp in hmc_splits[sp]:
+            pid = int(fp.stem[2:])
+            x_raw, t4, y = _extract_hmc_night_64hz(fp)
+            x_norm = causal_night_rms_normalize(x_raw, np.array([len(y)], dtype=np.int32))
+            rms_raw = np.sqrt(np.mean(x_raw.astype(np.float64) ** 2, axis=1)) + 1e-6
+            rms_nrm = np.sqrt(np.mean(x_norm.astype(np.float64) ** 2, axis=1)) + 1e-6
+            gain_ratio = np.clip(rms_nrm / rms_raw, 0.35, 2.50).astype(np.float32)
+            t4_n = np.clip(t4.astype(np.float32) * gain_ratio[:, None, None], -500.0, 500.0).astype(np.float16)
+
+            xs.append(x_norm)
+            ts.append(t4_n)
+            ys.append(y)
+            ps.append(np.full(len(y), pid, dtype=np.int32))
+            cohs.append(np.zeros(len(y), dtype=np.int8))
+            nlens.append(len(y))
+            h_ep += len(y)
+
+        for fp in sedf_splits[sp]:
+            subj_num = int(fp.stem[2:5])
+            pid = 10000 + subj_num
+            x_raw, t4, y = _extract_sedf_night_64hz(fp)
+            x_norm = causal_night_rms_normalize(x_raw, np.array([len(y)], dtype=np.int32))
+            rms_raw = np.sqrt(np.mean(x_raw.astype(np.float64) ** 2, axis=1)) + 1e-6
+            rms_nrm = np.sqrt(np.mean(x_norm.astype(np.float64) ** 2, axis=1)) + 1e-6
+            gain_ratio = np.clip(rms_nrm / rms_raw, 0.35, 2.50).astype(np.float32)
+            t4_n = np.clip(t4.astype(np.float32) * gain_ratio[:, None, None], -500.0, 500.0).astype(np.float16)
+
+            xs.append(x_norm)
+            ts.append(t4_n)
+            ys.append(y)
+            ps.append(np.full(len(y), pid, dtype=np.int32))
+            cohs.append(np.ones(len(y), dtype=np.int8))
+            nlens.append(len(y))
+            s_ep += len(y)
+
+        x_out = np.concatenate(xs, axis=0)
+        t_out = np.concatenate(ts, axis=0)
+        y_out = np.concatenate(ys, axis=0)
+        p_out = np.concatenate(ps, axis=0)
+        c_out = np.concatenate(cohs, axis=0)
+        nl_out = np.array(nlens, dtype=np.int32)
+
+        np.save(out_dir / f"eeg_{sp}_x.npy", x_out)
+        np.save(out_dir / f"eeg_{sp}_teacher.npy", t_out)
+        np.save(out_dir / f"eeg_{sp}_y.npy", y_out)
+        np.save(out_dir / f"eeg_{sp}_pid.npy", p_out)
+        np.save(out_dir / f"eeg_{sp}_cohort.npy", c_out)
+        np.save(out_dir / f"eeg_{sp}_night_lens.npy", nl_out)
+
+        summary[sp] = {
+            "total_epochs": int(len(y_out)),
+            "hmc_epochs": int(h_ep),
+            "sedf_epochs": int(s_ep),
+            "hmc_nights": len(hmc_splits[sp]),
+            "sedf_nights": len(sedf_splits[sp]),
+            "class_counts": {CLASSES[k]: int(np.sum(y_out == k)) for k in range(5)},
+        }
+        print(f"[EEG Unified:{sp}] {len(y_out)} epochs (HMC={h_ep}, SEDF={s_ep}) in {time.time() - t0:.1f}s", flush=True)
+
+    summary["elapsed_s"] = round(time.time() - t0, 1)
+    print(f"[EEG Unified] Done in {summary['elapsed_s']}s: {json.dumps(summary)}", flush=True)
+    return summary
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out-dir", type=Path, default=ML_DIR / "data" / "real")
-    ap.add_argument("--raw-dir", type=Path, default=None)
-    ap.add_argument("--max-patients", type=int, default=90)
-    ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--max-win-train", type=int, default=250)
-    ap.add_argument("--max-win-eval", type=int, default=200)
-    ap.add_argument("--assemble-only", action="store_true")
+    ap.add_argument("--hmc-dir", type=Path, required=True)
+    ap.add_argument("--sedf-dir", type=Path, required=True)
     args = ap.parse_args()
-
-    out_dir = args.out_dir.resolve()
-    raw_dir = (args.raw_dir if args.raw_dir is not None else (out_dir / "raw")).resolve()
-    cache_dir = raw_dir / "hmc_parsed"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    if not args.assemble_only:
-        sos_bp = butter(4, [0.5, 40.0], btype="bandpass", fs=256.0, output="sos")
-        b_n, a_n = iirnotch(50.0, Q=30.0, fs=256.0)
-        cand_ids = list(range(1, 155))
-        with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
-            futs = [ex.submit(process_one_patient, pid, cache_dir, sos_bp, b_n, a_n) for pid in cand_ids]
-            for fut in cf.as_completed(futs):
-                fut.result()
-
-    assemble_splits(cache_dir, out_dir, args.max_patients, args.max_win_train, args.max_win_eval)
+    assemble_unified_eeg(args.hmc_dir.resolve(), args.sedf_dir.resolve(), args.out_dir.resolve())
     return 0
 
 

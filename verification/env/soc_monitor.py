@@ -60,6 +60,11 @@ class SocInferenceObs(uvm_sequence_item):
         self.adc_rail_count: int = 0
         self.top1_top2_margin: int = 0
         self.has_ood_stats: bool = False
+        self.fc1: list[int] = [0] * 48
+        self.tile_mode: int = 0
+        self.mode_in_ch: int = 0
+        self.ch_pool_2d: bool = False
+        self.has_coproc_stats: bool = False
         self.final_class: int = 0
         self.confidence: int = 0
         self.timestamp_ns: int = 0
@@ -228,6 +233,13 @@ class SocMonitor(uvm_monitor):
                 obs.adc_rail_count = _sig_int(self.dut.last_rail_cnt_r, 0)
                 obs.top1_top2_margin = _sig_int(self.dut.last_margin_r, 0)
                 obs.has_ood_stats = True
+            if hasattr(self.dut, "last_fc1_r") and hasattr(self.dut, "last_tile_mode_r"):
+                fc1_raw = _sig_int(self.dut.last_fc1_r, 0)
+                obs.fc1 = [(fc1_raw >> (8 * i)) & 0xFF for i in range(48)]
+                obs.tile_mode = _sig_int(self.dut.last_tile_mode_r, 0) & 0xFF
+                obs.mode_in_ch = obs.tile_mode & 0x3
+                obs.ch_pool_2d = bool((obs.tile_mode >> 2) & 0x1)
+                obs.has_coproc_stats = True
             obs.final_class = _sig_int(self.dut.final_class, 0)
             obs.confidence = _sig_int(self.dut.confidence, 0)
             obs.timestamp_ns = int(get_sim_time(unit="ns"))

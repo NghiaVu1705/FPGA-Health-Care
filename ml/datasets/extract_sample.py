@@ -4,9 +4,9 @@ For each modality this writes ``replay_{eeg,ecg,emg}.hex`` holding ``len(CASES)`
 2048-point int16 windows concatenated in case order (one 4-char two's-complement
 value per line) into the canonical ``rtl/roms/`` directory.
 
-    CASE 1 Normal   : (EEG c0=W,  ECG c0=NORM, EMG c0=Rest)      -> hardware severity Normal (0)
-    CASE 2 Abnormal : (EEG c2=N2, ECG c2=STTC, EMG c1=WristExt)  -> hardware severity Abnormal (1)
-    CASE 3 Critical : (EEG c3=N3, ECG c1=MI,   EMG c5=HandClose) -> hardware severity Critical (2, ECG MI!)
+    CASE 1 Normal   : (EEG c0=W,  ECG c0=SR,       EMG c0=Rest)      -> hardware severity Normal (0)
+    CASE 2 Abnormal : (EEG c2=N2, ECG c2=SBRAD,    EMG c1=WristExt)  -> hardware severity Abnormal (1)
+    CASE 3 Critical : (EEG c3=N3, ECG c1=AFIB_AFL, EMG c5=HandClose) -> hardware severity Critical (2, ECG AFIB_AFL!)
 
 Note: Replay selection intentionally picks deterministic model-correct held-out
 test windows so on-FPGA self-test exercises all three severity tiers (0/1/2).
@@ -35,7 +35,7 @@ NUM_CLASSES = 6
 CHANNELS = ("eeg", "ecg", "emg")
 
 # Locked clinical/task severity mapping:
-#   EEG CRITICAL_CLASS = 0xFF (none), ECG CRITICAL_CLASS = 1 (MI), EMG CRITICAL_CLASS = 0xFF (none)
+#   EEG CRITICAL_CLASS = 0xFF (none), ECG CRITICAL_CLASS = 1 (AFIB_AFL), EMG CRITICAL_CLASS = 0xFF (none)
 CASES = [
     ("Normal", 0, 0, 0),
     ("Abnormal", 2, 2, 1),
@@ -44,7 +44,7 @@ CASES = [
 
 
 def _load_cnn(weights_path: Path):
-    """Return a callable (spec, raw)->predicted_class using BioTF-MinGRU reference, or None."""
+    """Return a callable (spec, raw)->(predicted_class, margin) using BioTF-MinGRU reference, or None."""
     try:
         from common.cnn_reference import cnn_forward
         from common.weight_image import decode_weight_image, read_hex_image

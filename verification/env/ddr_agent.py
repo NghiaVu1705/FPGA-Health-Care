@@ -44,7 +44,7 @@ def unpack_256(word: int) -> bytes:
 
 
 def addr_to_modality(addr: int) -> str:
-    """Map canonical DDR3 32 KB weight tile address region (BMEDWGT1 v4) to modality name."""
+    """Map canonical DDR3 26,624 B weight tile address region (BMEDWGT1 v5) to modality name."""
     if 0 <= addr < 0x10000:
         return "eeg"
     if 0x10000 <= addr < 0x20000:

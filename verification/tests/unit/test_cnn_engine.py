@@ -15,7 +15,7 @@ if str(PROJECT_ROOT / "ml") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "ml"))
 
 from common.cnn_reference import cnn_forward
-from common.weight_image import OodEnvelope, encode_weight_image
+from common.weight_image import MODE_IN_CH_4CH, OodEnvelope, encode_weight_image
 from tests.subsystem.test_cnn_top import (
     TILE_BYTES,
     make_random_params,
@@ -90,10 +90,14 @@ async def _run_engine(
     raw48 = int(dut.logits_flat.value)
     logits = [((raw48 >> (8 * i)) & 0xFF) for i in range(6)]
     logits = [v - 256 if v >= 128 else v for v in logits]
+    raw384 = int(dut.fc1_flat.value)
+    fc1 = [((raw384 >> (8 * i)) & 0xFF) for i in range(48)]
     res = {
         "class_out": int(dut.class_out.value),
         "max_score": dut.max_score.value.to_signed(),
         "logits": logits,
+        "fc1": fc1,
+        "tile_mode": int(dut.tile_mode.value) & 0xFF,
         "margin": int(dut.top1_top2_margin.value),
     }
     await RisingEdge(dut.sys_clk)
@@ -130,6 +134,40 @@ async def test_engine_border_impulses_and_dual_branch_exact(dut):
 
     ref = cnn_forward(spec_corners, params, raw_samples=raw_imp)
     rtl = await _run_engine(dut, raw_imp, spec_corners, tile, raw_holder, spec_holder, tile_holder)
+    assert rtl["fc1"] == [int(v) for v in ref["fc1"]]
+    assert rtl["tile_mode"] == (params.tile_mode_flags & 0xFF)
+    assert rtl["logits"] == [int(v) for v in ref["logits"]]
+    assert rtl["class_out"] == int(ref["class"])
+    assert rtl["max_score"] == int(ref["logits"][int(ref["class"])])
+    assert rtl["margin"] == int(ref["top1_top2_margin"])
+
+
+@cocotb.test()
+async def test_engine_4ch_stem_and_ch_pool_2d_exact(dut):
+    """Test 4-ch block-packed stem (mode_in_ch=2) + ch_pool_2d=1 + fc1[48] + tile_mode bit-exact."""
+    raw_holder = [np.zeros(2048, dtype=np.int16)]
+    spec_holder = [bytes(1024)]
+    tile_holder = [tile_to_qwords(bytes(TILE_BYTES))]
+    cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
+    cocotb.start_soon(_drive_rams(dut, raw_holder, spec_holder, tile_holder))
+    await _reset(dut)
+
+    rng = np.random.default_rng(404)
+    raw_4ch = rng.integers(-2048, 2048, size=(2048,), dtype=np.int16)
+    spec_4ch = rng.integers(0, 128, size=(32, 32), dtype=np.uint8)
+    params = make_random_params(
+        rng,
+        (6, 10),
+        ood_envelope=OodEnvelope(enabled=True, active_classes=6),
+        mode_in_ch=MODE_IN_CH_4CH,
+        ch_pool_2d=True,
+    )
+    tile = encode_weight_image(params)
+
+    ref = cnn_forward(spec_4ch, params, raw_samples=raw_4ch)
+    rtl = await _run_engine(dut, raw_4ch, spec_4ch, tile, raw_holder, spec_holder, tile_holder)
+    assert rtl["fc1"] == [int(v) for v in ref["fc1"]]
+    assert rtl["tile_mode"] == 0x36
     assert rtl["logits"] == [int(v) for v in ref["logits"]]
     assert rtl["class_out"] == int(ref["class"])
     assert rtl["max_score"] == int(ref["logits"][int(ref["class"])])

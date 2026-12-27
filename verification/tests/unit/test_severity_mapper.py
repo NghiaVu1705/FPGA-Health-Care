@@ -18,9 +18,9 @@ from cocotb.triggers import RisingEdge, Timer
 from coverage.functional_coverage import cover
 
 # Honest PhysioNet clinical severity mapping:
-#   - EEG (HMC Sleep Staging): EEG_CRITICAL_CLASS=8'hFF -> physiological sleep stages stay Normal (0)
-#   - ECG (PTB-XL):            ECG_CRITICAL_CLASS=1     -> 0:NORM=0, 1:MI=2 (Critical), 2..5=1 (Abnormal)
-#   - EMG (GRABMyo):           EMG_CRITICAL_CLASS=8'hFF -> motor gestures stay Normal (0)
+#   - EEG (Unified Sleep Staging): EEG_CRITICAL_CLASS=8'hFF -> physiological sleep stages stay Normal (0)
+#   - ECG (250 Hz Rhythm):         ECG_CRITICAL_CLASS=1     -> 0:NORM=0, 1:AFIB AFL=2 (Critical), 2..5=1 (Abnormal)
+#   - EMG (4-ch GRABMyo):          EMG_CRITICAL_CLASS=8'hFF -> motor gestures stay Normal (0)
 EEG_SEV = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
 ECG_SEV = {0: 0, 1: 2, 2: 1, 3: 1, 4: 1, 5: 1}
 EMG_SEV = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}

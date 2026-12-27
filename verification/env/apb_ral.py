@@ -35,21 +35,36 @@ from pyuvm import (
 from env.apb_agent import ApbSeqItem
 
 APB_BASE_ADDR = 0xF800_0000
+RAW_BUF_WIN_OFFSET = 0x4000
+RAW_BUF_WIN_BYTES = 8192
+RAW_BUF_WIN_WORDS = RAW_BUF_WIN_BYTES // 4
 WEIGHT_WINDOW_OFFSET = 0x8000
 WEIGHT_WINDOW_BYTES = 32768
 WEIGHT_WINDOW_WORDS = WEIGHT_WINDOW_BYTES // 4
-OOD_ENV_OFFSET = 0xFFF0
+WEIGHT_TILE_BYTES = 26624
+WEIGHT_TILE_WORDS = WEIGHT_TILE_BYTES // 4
+OOD_ENV_OFFSET = 0xE7F0
 
 RESERVED_OFFSETS = (
     0x0020,
     0x00FC,
     0x0120,
     0x022C,
+    0x0264,
     0x1000,
     0x1800,
     0x201C,
     0x3FFC,
+    0x6000,
     0x7FFC,
+)
+
+ACCEL_CSR_OFFSETS = (
+    0x0200, 0x0204, 0x0208, 0x020C, 0x0210, 0x0214,
+    0x0218, 0x021C, 0x0220, 0x0224, 0x0228,
+    0x0230, 0x0234, 0x0238, 0x023C, 0x0240, 0x0244,
+    0x0248, 0x024C, 0x0250, 0x0254, 0x0258, 0x025C,
+    0x0260,
 )
 
 
@@ -60,8 +75,10 @@ def classify_csr_block(addr: int) -> str:
         return "sys"
     if off in (0x0100, 0x0104, 0x0108, 0x010C, 0x0110, 0x0114, 0x0118, 0x011C):
         return "acq"
-    if off in (0x0200, 0x0204, 0x0208, 0x020C, 0x0210, 0x0214, 0x0218, 0x021C, 0x0220, 0x0224, 0x0228):
+    if off in ACCEL_CSR_OFFSETS:
         return "accel"
+    if RAW_BUF_WIN_OFFSET <= off < RAW_BUF_WIN_OFFSET + RAW_BUF_WIN_BYTES:
+        return "raw_win"
     if WEIGHT_WINDOW_OFFSET <= off < WEIGHT_WINDOW_OFFSET + WEIGHT_WINDOW_BYTES:
         return "weight_win"
     if off in (0x2000, 0x2004, 0x2008, 0x200C, 0x2010, 0x2014, 0x2018):
@@ -327,6 +344,22 @@ class BiomedRegModel(uvm_reg_block):
                 ("TOP1_TOP2_MARGIN", 8, 12, "RO", True, 0),
             ),
         )
+        for fc1_idx in range(12):
+            self._add_csr(
+                f"ACCEL_FC1_{fc1_idx}",
+                0x0230 + fc1_idx * 4,
+                "accel",
+                "RO",
+                ((f"FC1_{fc1_idx}", 32, 0, "RO", True, 0),),
+            )
+        self._add_csr(
+            "ACCEL_TILE_MODE", 0x0260, "accel", "RO",
+            (
+                ("MODE_IN_CH", 2, 0, "RO", True, 0),
+                ("CH_POOL_2D", 1, 2, "RO", True, 0),
+                ("ACTIVE_CLASSES", 3, 3, "RO", True, 0),
+            ),
+        )
 
         # ── OSD Mailbox Block (0x2000..0x2018) ───────────────────────────────
         self._add_csr(
@@ -370,6 +403,7 @@ class ApbRegPredictor(uvm_subscriber):
         self.reg_model: BiomedRegModel | None = None
         self.observed_writes: int = 0
         self.observed_reads: int = 0
+        self.observed_raw_win_txns: int = 0
         self.observed_weight_win_txns: int = 0
         self.observed_reserved_txns: int = 0
         self.mirror_mismatches: list[str] = []
@@ -382,6 +416,10 @@ class ApbRegPredictor(uvm_subscriber):
             self.observed_writes += 1
         else:
             self.observed_reads += 1
+
+        if RAW_BUF_WIN_OFFSET <= off < RAW_BUF_WIN_OFFSET + RAW_BUF_WIN_BYTES:
+            self.observed_raw_win_txns += 1
+            return
 
         if WEIGHT_WINDOW_OFFSET <= off < WEIGHT_WINDOW_OFFSET + WEIGHT_WINDOW_BYTES:
             self.observed_weight_win_txns += 1
@@ -545,8 +583,9 @@ class RwWalkBitSeq(uvm_sequence, _ApbDirectMixin):
             assert (irq_cleared & 0x2) == 0, f"W1C failed to clear IRQ_STAT[1]: 0x{irq_cleared:08X}"
             self.checked_ops += 2
 
-        # 5. Reserved-address alias safety: write sentinel to RW CSRs, hammer reserved offsets,
-        #    verify reads return 0 and RW CSRs are uncorrupted!
+        # 5. Reserved-address alias safety + RO raw waveform window (0x4000..0x5FFF) check:
+        #    write sentinel to RW CSRs, hammer reserved offsets and raw window,
+        #    verify reads succeed with slverr==0 and RW CSRs are uncorrupted!
         await self.reg_model.write_reg(self.reg_model.SW_LED_OUT, 0x2A)
         await self.reg_model.write_reg(self.reg_model.OSD_SUMMARY, 0xCAFE_BABE)
         for roff in RESERVED_OFFSETS:
@@ -558,9 +597,21 @@ class RwWalkBitSeq(uvm_sequence, _ApbDirectMixin):
             )
             self.checked_ops += 1
 
+        for raw_off in (RAW_BUF_WIN_OFFSET, RAW_BUF_WIN_OFFSET + 0x1000, RAW_BUF_WIN_OFFSET + RAW_BUF_WIN_BYTES - 4):
+            rd_before = await self._raw_apb(raw_off, write=False)
+            assert rd_before.slverr == 0
+            wr_raw = await self._raw_apb(raw_off, write=True, wdata=0x5A5A_A5A5)
+            assert wr_raw.slverr == 0
+            rd_after = await self._raw_apb(raw_off, write=False)
+            assert rd_after.slverr == 0 and rd_after.rdata == rd_before.rdata, (
+                f"RO raw buffer window 0x{raw_off:04X} mutated by write: "
+                f"before=0x{rd_before.rdata:08X} after=0x{rd_after.rdata:08X}"
+            )
+            self.checked_ops += 1
+
         _, led_chk = await self.reg_model.read_reg(self.reg_model.SW_LED_OUT)
         _, osd_chk = await self.reg_model.read_reg(self.reg_model.OSD_SUMMARY)
-        assert led_chk == 0x2A and osd_chk == 0xCAFE_BABE, "Reserved-address write aliased into live CSR!"
+        assert led_chk == 0x2A and osd_chk == 0xCAFE_BABE, "Reserved/raw-window write aliased into live CSR!"
 
 
 class RoProtectionSeq(uvm_sequence):
@@ -590,8 +641,8 @@ class RoProtectionSeq(uvm_sequence):
 
 
 class WeightWindowCrcSeq(uvm_sequence, _ApbDirectMixin):
-    """Streams 32,768 B BioTF-MinGRU weight tiles through APB3 window 0x8000..0xFFFC and verifies
-    byte-strobe partial writes, full 8,192-word BSRAM readback (incl. 0xFFF0..0xFFFC OOD envelope),
+    """Streams 26,624 B BioTF-MinGRU v5 weight tiles through APB3 window 0x8000..0xE7FC and verifies
+    byte-strobe partial writes, full 6,656-word BSRAM readback (incl. 0xE7F0..0xE7FC OOD envelope),
     SW_WGT_READY, and HW CRC-32."""
 
     def __init__(
@@ -623,10 +674,10 @@ class WeightWindowCrcSeq(uvm_sequence, _ApbDirectMixin):
             f"Partial-strobe HW CRC32 mismatch: got 0x{hw_partial_crc:08X} expected 0x{exp_partial_crc:08X}"
         )
 
-        # Full 32,768-byte tile uploads (8,192 x 32-bit words) + readback + IEEE CRC-32 check
+        # Full 26,624-byte v5 tile uploads (6,656 x 32-bit words) + readback + IEEE CRC-32 check
         for label, tile_bytes in self.tiles:
-            assert len(tile_bytes) == WEIGHT_WINDOW_BYTES, (
-                f"{label}: expected {WEIGHT_WINDOW_BYTES} B, got {len(tile_bytes)}"
+            assert len(tile_bytes) == WEIGHT_TILE_BYTES, (
+                f"{label}: expected {WEIGHT_TILE_BYTES} B, got {len(tile_bytes)}"
             )
             # Clear SW_WGT_READY via SOFT_RESET (keeping AUTO_SCHED_EN=0), then reset CRC
             await self.reg_model.write_reg(self.reg_model.SYS_CTRL, 0x10)
@@ -634,14 +685,14 @@ class WeightWindowCrcSeq(uvm_sequence, _ApbDirectMixin):
             _, crc_zero = await self.reg_model.read_reg(self.reg_model.WGT_CRC32)
             assert crc_zero == 0, f"WGT_CRC32 did not reset to 0: 0x{crc_zero:08X}"
 
-            for word_idx in range(WEIGHT_WINDOW_WORDS):
+            for word_idx in range(WEIGHT_TILE_WORDS):
                 word = struct.unpack_from("<I", tile_bytes, word_idx * 4)[0]
                 wr = await self._raw_apb(WEIGHT_WINDOW_OFFSET + word_idx * 4, write=True, wdata=word, pstrb=0xF)
                 assert wr.slverr == 0
 
-            # Check SW_WGT_READY asserted on final word (word 8191 @ 0xFFFC)
+            # Check SW_WGT_READY asserted on final tile word (word 6655 @ 0xE7FC)
             _, accel_st = await self.reg_model.read_reg(self.reg_model.ACCEL_STATUS)
-            assert (accel_st & 0x4) != 0, f"{label}: SW_WGT_READY not asserted after 8192-word upload"
+            assert (accel_st & 0x4) != 0, f"{label}: SW_WGT_READY not asserted after 6656-word upload"
 
             # Check hardware streaming CRC-32 against Python zlib.crc32
             expected_crc = zlib.crc32(tile_bytes) & 0xFFFFFFFF
@@ -650,8 +701,8 @@ class WeightWindowCrcSeq(uvm_sequence, _ApbDirectMixin):
                 f"{label}: HW WGT_CRC32 mismatch: got 0x{hw_crc:08X}, expected 0x{expected_crc:08X}"
             )
 
-            # Full 8,192-word readback check from dual-access 32 KB weight_cache BSRAM
-            for word_idx in range(WEIGHT_WINDOW_WORDS):
+            # Full 6,656-word readback check from dual-access weight_cache BSRAM (incl. 0xE7F0..0xE7FC OOD envelope)
+            for word_idx in range(WEIGHT_TILE_WORDS):
                 expected_word = struct.unpack_from("<I", tile_bytes, word_idx * 4)[0]
                 rd = await self._raw_apb(WEIGHT_WINDOW_OFFSET + word_idx * 4, write=False)
                 assert rd.slverr == 0 and rd.rdata == expected_word, (

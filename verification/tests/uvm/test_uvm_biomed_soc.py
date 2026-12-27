@@ -66,7 +66,7 @@ def _read_hex_ints(path: Path) -> list[int]:
 
 def _read_tile(path: Path) -> bytes:
     raw = [v & 0xFF for v in _read_hex_ints(path)]
-    assert len(raw) == 32768
+    assert len(raw) == 26624
     return bytes(raw)
 
 
@@ -254,6 +254,8 @@ class UvmBiomedSocTest(uvm_test):
             "cov_active_groups",
             (
                 "modality",
+                "mode_in_ch",
+                "ch_pool_2d",
                 "ddr_latency_bucket",
                 "ddr_stall_bucket",
                 "queue_occupancy_bucket",
@@ -378,13 +380,18 @@ class UvmBiomedSocTest(uvm_test):
         await rm.write_reg(rm.ACCEL_CTRL, (ch << 1) | 0x01)  # START
         await self._stream_samples_and_wait_result(ch, samples, clear_mask_on_reserve=True)
 
-        # Read back SW completion status, logits, and OOD telemetry CSRs over APB3
+        # Read back SW completion status, logits, FC1[48], tile_mode, and OOD telemetry CSRs over APB3
         _, st_done = await rm.read_reg(rm.ACCEL_STATUS)
         assert (st_done & 0x2) != 0, "SW_ACCEL_DONE not set after SW-mode inference"
         _, sig_energy = await rm.read_reg(rm.ACCEL_SIG_ENERGY)
         _, clip_stat = await rm.read_reg(rm.ACCEL_CLIP_STAT)
+        _, tile_mode = await rm.read_reg(rm.ACCEL_TILE_MODE)
+        _, fc1_0 = await rm.read_reg(rm.ACCEL_FC1_0)
         assert sig_energy != 0, "Expected non-zero ACCEL_SIG_ENERGY (0x0224) on replay waveform"
         assert (clip_stat >> 20) == 0, f"Reserved upper bits of ACCEL_CLIP_STAT non-zero: 0x{clip_stat:08x}"
+        exp_tm = 0x36 if ch == 2 else 0x28
+        assert tile_mode == exp_tm, f"ACCEL_TILE_MODE (0x0260) mismatch for ch={ch}: got 0x{tile_mode:02x}, exp 0x{exp_tm:02x}"
+        assert 0 <= fc1_0 <= 0xFFFF_FFFF
 
         # Wait until ST_NEXT -> ST_IDLE
         for _ in range(16):
@@ -490,8 +497,11 @@ class UvmBiomedSocTest(uvm_test):
         assert not self.env.ddr_agent.monitor.protocol_errors, self.env.ddr_agent.monitor.protocol_errors
         assert not self.env.reg_predictor.mirror_mismatches, self.env.reg_predictor.mirror_mismatches
 
-        # Verify passive-monitor cross & transition coverage hit 100% of scoped SoC goals!
+        # Verify passive-monitor single, cross & transition coverage hit 100% of scoped SoC goals!
         cov = self.env.coverage.build_report()
+        for grp in ("mode_in_ch", "ch_pool_2d"):
+            info = cov["single"][grp]
+            assert info["hit"] == info["total"], f"Single {grp} incomplete: {info['missing']}"
         for grp in ("modality_x_ddr_latency", "modality_x_queue_occupancy"):
             info = cov["cross"][grp]
             assert info["hit"] == info["total"], f"Cross {grp} incomplete: {info['missing']}"
@@ -505,7 +515,7 @@ class UvmBiomedSocTest(uvm_test):
             self.seed,
             self.env.soc_monitor.observed_inferences,
             self.env.ddr_agent.monitor.observed_beats,
-            self.env.ddr_agent.monitor.observed_beats // 1024,
+            self.env.ddr_agent.monitor.observed_beats // 832,
             cov["cross"]["modality_x_ddr_latency"]["hit"],
             cov["cross"]["modality_x_ddr_latency"]["total"],
             cov["cross"]["modality_x_queue_occupancy"]["hit"],

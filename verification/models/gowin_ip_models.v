@@ -48,9 +48,9 @@ module gowin_bsram_cnn_eeg (
     input  [14:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:32767];
+reg [7:0] mem [0:26623];
 initial $readmemh("../rtl/roms/eeg/cnn_weights.hex", mem);
-always @(posedge clk) dout <= mem[addr];
+always @(posedge clk) dout <= (addr < 15'd26624) ? mem[addr] : 8'd0;
 endmodule
 
 module gowin_bsram_cnn_ecg (
@@ -58,9 +58,9 @@ module gowin_bsram_cnn_ecg (
     input  [14:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:32767];
+reg [7:0] mem [0:26623];
 initial $readmemh("../rtl/roms/ecg/cnn_weights.hex", mem);
-always @(posedge clk) dout <= mem[addr];
+always @(posedge clk) dout <= (addr < 15'd26624) ? mem[addr] : 8'd0;
 endmodule
 
 module gowin_bsram_cnn_emg (
@@ -68,9 +68,9 @@ module gowin_bsram_cnn_emg (
     input  [14:0] addr,
     output reg [7:0] dout
 );
-reg [7:0] mem [0:32767];
+reg [7:0] mem [0:26623];
 initial $readmemh("../rtl/roms/emg/cnn_weights.hex", mem);
-always @(posedge clk) dout <= mem[addr];
+always @(posedge clk) dout <= (addr < 15'd26624) ? mem[addr] : 8'd0;
 endmodule
 
 module Gowin_PLL (

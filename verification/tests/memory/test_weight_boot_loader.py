@@ -14,12 +14,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _image_and_records():
-    # The active boot ROM is authoritative (BMEDWGT1 v4, 112 KB, 3x32 KB BioTF-MinGRU tiles).
+    # The active boot ROM is authoritative (BMEDWGT1 v5, 80 KB, 3x26,624 B BioTF-MinGRU tiles).
     image = bytes(int(word, 16) for word in
                   (PROJECT_ROOT / "rtl/roms/biomed_weights.hex").read_text().split())
-    assert len(image) == 114688
+    assert len(image) == 81920
     magic, version, count, table_end, length, _, reserved = struct.unpack_from("<8sHHIII40s", image)
-    assert magic == b"BMEDWGT1" and version == 4
+    assert magic == b"BMEDWGT1" and version == 5
     assert 1 <= count <= 8 and table_end == 64 + count * 64
     assert table_end <= length <= len(image) and reserved == bytes(40)
     records = []
@@ -33,7 +33,7 @@ def _image_and_records():
         records.append(dict(name=name.rstrip(b"\0").decode(), kind=kind,
                             offset=offset, address=address, size=size, crc=crc))
     models = {r["name"]: (r["address"], r["size"]) for r in records if r["kind"] == 1}
-    assert models == {"eeg_cnn": (0, 32768), "ecg_cnn": (0x10000, 32768), "emg_cnn": (0x20000, 32768)}
+    assert models == {"eeg_cnn": (0, 26624), "ecg_cnn": (0x10000, 26624), "emg_cnn": (0x20000, 26624)}
     assert max(r["offset"] + r["size"] for r in records) == length
     return image, records, length
 
@@ -217,16 +217,16 @@ def _check_success(result, image, records, image_length):
     expected_writes = [address for r in records for address in
                        range(r["address"], r["address"] + r["size"], 32)]
     expected_reads = [address for r in records if r["kind"] == 1 for address in
-                      range(r["address"], r["address"] + 32768, 32)]
+                      range(r["address"], r["address"] + 26624, 32)]
     assert result["writes"] == expected_writes
     assert result["data_accepts"] == len(expected_writes)
-    assert result["reads"] == expected_reads and len(expected_reads) == 3072
+    assert result["reads"] == expected_reads and len(expected_reads) == 2496
     assert result["entry_events"] == [tuple(r[key] for key in
             ("kind", "offset", "address", "size", "crc")) for r in records]
     for r in records:
         if r["kind"] == 1:
             name = r["name"][:3] + "_model_crc"
-            assert status[name] == binascii.crc32(image[r["offset"]:r["offset"] + 32768]) == r["crc"]
+            assert status[name] == binascii.crc32(image[r["offset"]:r["offset"] + 26624]) == r["crc"]
 
 
 @cocotb.test()

@@ -48,10 +48,10 @@ wire [28:0] addr;
 wire cmd_ready=ddr_allow && cycle_count[2:0]!=3'd1 && cycle_count[2:0]!=3'd3;
 reg [255:0] rd_data;
 reg rd_valid;
-reg [7:0] model0[0:32767],model1[0:32767],model2[0:32767];
+reg [7:0] model0[0:26623],model1[0:26623],model2[0:26623];
 integer i;
 initial begin
- for(i=0;i<32768;i=i+1) begin model0[i]=0;model1[i]=0;model2[i]=0;end
+ for(i=0;i<26624;i=i+1) begin model0[i]=0;model1[i]=0;model2[i]=0;end
  $readmemh("../rtl/roms/eeg/cnn_weights.hex",model0);
  $readmemh("../rtl/roms/ecg/cnn_weights.hex",model1);
  $readmemh("../rtl/roms/emg/cnn_weights.hex",model2);
@@ -73,9 +73,9 @@ always @(posedge sys_clk) begin
    if(delay_count!=0) delay_count<=delay_count-1'b1;
    else begin
     for(b=0;b<32;b=b+1) begin
-     if(saved_addr<32768)rd_data[b*8+:8]<=model0[saved_addr+b] ^ ((inject_prefetch_corruption && saved_addr==0 && b==0) ? 8'h01 : 8'h00);
-     else if(saved_addr>=65536 && saved_addr<98304)rd_data[b*8+:8]<=model1[saved_addr-65536+b];
-     else if(saved_addr>=131072 && saved_addr<163840)rd_data[b*8+:8]<=model2[saved_addr-131072+b];
+     if(saved_addr<26624)rd_data[b*8+:8]<=model0[saved_addr+b] ^ ((inject_prefetch_corruption && saved_addr==0 && b==0) ? 8'h01 : 8'h00);
+     else if(saved_addr>=65536 && saved_addr<92160)rd_data[b*8+:8]<=model1[saved_addr-65536+b];
+     else if(saved_addr>=131072 && saved_addr<157696)rd_data[b*8+:8]<=model2[saved_addr-131072+b];
      else $fatal(1,"unexpected byte address");
     end
     pending<=0;rd_valid<=1;

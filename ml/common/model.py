@@ -1,18 +1,20 @@
 """BioTF-MinGRU Dual-Branch Time-Frequency + Q0.7 Bi-MinGRU model and Multi-Channel KD Teacher.
 
-Matches the LOCKED 32,768-byte BioTF-MinGRU FPGA hardware contract:
+Matches the LOCKED 26,624-byte BioTF-MinGRU FPGA hardware contract (BMEDWGT1 v5):
   - Branch 1 (Tap-1 2048-sample Raw INT16 Waveform):
-      Multi-Scale Stem (k=3->4, k=7->4, k=15->8, stride=2) + MaxPool1d(2) -> (16, 512)
+      * 1-ch mode (in_channels=1): Multi-Scale Stem (k=3->4, k=7->4, k=15->8, stride=2) + MaxPool1d(2) -> (16, 512)
+      * 4-ch mode (in_channels=4): 4x512 block-packed -> G0(4->8, k=3, d=1, s=1) + G1(4->8, k=3, d=2, s=1) -> (16, 512)
       Stage 1 (d=1): DW(16, k=7) -> PW(16->32) + MaxPool1d(2)             -> (32, 256)
-      Stage 2 (d=2): DW(32, k=7, d=2) -> PW(32->32) + Residual -> Pool(2) -> (32, 128)
+      Stage 2 Residual (d=2): DW(32, k=7, d=2) -> PW(32->32) + Residual -> Pool(2) -> (32, 128)
       Stage 3 (d=4): DW(32, k=7, d=4) -> PW(32->48) + MaxPool1d(2)        -> (48, 64)
-      Stage 4 (d=8): DW(48, k=5, d=8) -> PW(48->48) + Residual            -> (48, 64)
+      Stage 4 Residual (d=8): DW(48, k=5, d=8) -> PW(48->48) + Residual            -> (48, 64)
         -> tcn_max (48)
         -> Q0.7 Hard-Sigmoid / Hard-Tanh Bi-MinGRU (H=24 fwd + 24 bwd, T=64)
            -> ReLU -> gru_max (48) + gru_avg (48)
   - Branch 2 (Tap-2 32x32 AC-Sqrt + Col-0 Hop Log2-Gain Spectrogram):
       Conv2d(1->8, 3x3) + MaxPool2d(2x2) -> DW2d(8, 3x3) -> PW2d(8->16) + MaxPool2d(2x2)
-      -> 4-Band Dual Time-Only Frequency-Preserving Pool (max + avg) -> spec_feat (128)
+      -> ch_pool_2d=False: 4-Band Dual Time-Only Frequency-Preserving Pool (max + avg) -> spec_feat (128)
+      -> ch_pool_2d=True:  4-Ch Block-Preserving Freq+Subtime Pool (max + avg)         -> spec_feat (128)
   - Fusion Head:
       Concat(gru_max[48], gru_avg[48], tcn_max[48], spec_feat[128]) = 272
       -> Linear(272 -> 48, ReLU) -> Linear(48 -> num_classes)
@@ -88,7 +90,6 @@ class FoldableConv1d(nn.Module):
         self.use_bn = False
 
     def folded_weight_bias(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return (weight, bias) after analytical BN folding without mutating module state."""
         w = self.conv.weight.detach()
         b = (
             self.conv.bias.detach()
@@ -180,14 +181,19 @@ class FoldableConv2d(nn.Module):
         return self.bn(self.conv(x))
 
 
-def dual_freq_pool(x: torch.Tensor) -> torch.Tensor:
-    """Dual Time-Only Frequency-Preserving Pool ((N, 16, 8, 8) -> (N, 128))."""
+def dual_freq_pool(x: torch.Tensor, *, ch_pool_2d: bool = False) -> torch.Tensor:
+    """Dual 2D Pool ((N, 16, 8, 8) -> (N, 128)): frequency-preserving or 4-ch block-preserving."""
     n, c, t, f = x.shape
     if (c, t, f) != (16, 8, 8):
         raise ValueError(f"expected (N, 16, 8, 8) feature map, got {tuple(x.shape)}")
-    bands = x.reshape(n, c, t, 4, 2)
-    max_bc = bands.amax(dim=(2, 4)).permute(0, 2, 1).reshape(n, 64)
-    avg_bc = bands.mean(dim=(2, 4)).permute(0, 2, 1).reshape(n, 64)
+    if ch_pool_2d:
+        blocks = x.reshape(n, c, 4, 2, 8)
+        max_bc = blocks.amax(dim=(3, 4)).permute(0, 2, 1).reshape(n, 64)
+        avg_bc = blocks.mean(dim=(3, 4)).permute(0, 2, 1).reshape(n, 64)
+    else:
+        bands = x.reshape(n, c, t, 4, 2)
+        max_bc = bands.amax(dim=(2, 4)).permute(0, 2, 1).reshape(n, 64)
+        avg_bc = bands.mean(dim=(2, 4)).permute(0, 2, 1).reshape(n, 64)
     return torch.cat([max_bc, avg_bc], dim=1)
 
 
@@ -206,25 +212,36 @@ def _mingru_scan_float(z: torch.Tensor, h_tilde: torch.Tensor, *, reverse: bool 
 
 
 class BioTFMinGRU(nn.Module):
-    """Dual-Branch Time-Frequency + Q0.7 Bi-MinGRU PyTorch model (25,046 params)."""
+    """Dual-Branch Time-Frequency + Q0.7 Bi-MinGRU PyTorch model (1-ch or 4-ch stem)."""
 
     def __init__(
         self,
         num_classes: int = 6,
         *,
+        in_channels: int = 1,
+        ch_pool_2d: bool = False,
         use_bn: bool = True,
         dropout: float = 0.15,
         qat: bool = False,
     ) -> None:
         super().__init__()
+        if in_channels not in (1, 4):
+            raise ValueError(f"in_channels must be 1 or 4, got {in_channels}")
         self.num_classes = int(num_classes)
+        self.in_channels = int(in_channels)
+        self.ch_pool_2d = bool(ch_pool_2d)
         self.use_bn = bool(use_bn)
         self.qat = bool(qat)
 
-        # 1D Multi-Scale Stem (2048 -> 1024 -> MaxPool(2) -> 512)
-        self.stem_k3 = FoldableConv1d(1, 4, 3, stride=2, padding=1, use_bn=use_bn)
-        self.stem_k7 = FoldableConv1d(1, 4, 7, stride=2, padding=3, use_bn=use_bn)
-        self.stem_k15 = FoldableConv1d(1, 8, 15, stride=2, padding=7, use_bn=use_bn)
+        if self.in_channels == 1:
+            # 1D Multi-Scale Stem (2048 -> 1024 -> MaxPool(2) -> 512)
+            self.stem_k3 = FoldableConv1d(1, 4, 3, stride=2, padding=1, use_bn=use_bn)
+            self.stem_k7 = FoldableConv1d(1, 4, 7, stride=2, padding=3, use_bn=use_bn)
+            self.stem_k15 = FoldableConv1d(1, 8, 15, stride=2, padding=7, use_bn=use_bn)
+        else:
+            # 4-ch Block-Packed Multi-Channel Stem (4x512 -> 16x512 directly, no MaxPool1d)
+            self.stem_g0 = FoldableConv1d(4, 8, 3, stride=1, padding=1, dilation=1, use_bn=use_bn)
+            self.stem_g1 = FoldableConv1d(4, 8, 3, stride=1, padding=2, dilation=2, use_bn=use_bn)
 
         # 1D Stage 1 (d=1, 512 -> MaxPool(2) -> 256)
         self.dw1 = FoldableConv1d(16, 16, 7, padding=3, dilation=1, groups=16, use_bn=use_bn)
@@ -266,11 +283,15 @@ class BioTFMinGRU(nn.Module):
         self.use_bn = False
 
     def forward_features(self, x1d: torch.Tensor, x2d: torch.Tensor) -> torch.Tensor:
-        # 1D Stem + Fused MaxPool1d(2)
-        s3 = F.max_pool1d(F.relu(self.stem_k3(x1d)), 2)
-        s7 = F.max_pool1d(F.relu(self.stem_k7(x1d)), 2)
-        s15 = F.max_pool1d(F.relu(self.stem_k15(x1d)), 2)
-        x = torch.cat([s3, s7, s15], dim=1)  # (N, 16, 512)
+        if self.in_channels == 4:
+            if x1d.ndim == 3 and x1d.shape[1] == 1 and x1d.shape[2] == 2048:
+                x1d = x1d.reshape(x1d.shape[0], 4, 512)
+            x = torch.cat([F.relu(self.stem_g0(x1d)), F.relu(self.stem_g1(x1d))], dim=1)  # (N, 16, 512)
+        else:
+            s3 = F.max_pool1d(F.relu(self.stem_k3(x1d)), 2)
+            s7 = F.max_pool1d(F.relu(self.stem_k7(x1d)), 2)
+            s15 = F.max_pool1d(F.relu(self.stem_k15(x1d)), 2)
+            x = torch.cat([s3, s7, s15], dim=1)  # (N, 16, 512)
 
         # Stage 1
         x = F.max_pool1d(F.relu(self.pw1(F.relu(self.dw1(x)))), 2)  # (N, 32, 256)
@@ -301,7 +322,7 @@ class BioTFMinGRU(nn.Module):
         z = F.max_pool2d(F.relu(self.c2d1(x2d)), 2)
         z = F.relu(self.dw2d2(z))
         z = F.max_pool2d(F.relu(self.pw2d2(z)), 2)
-        spec_feat = dual_freq_pool(z)      # (N, 128)
+        spec_feat = dual_freq_pool(z, ch_pool_2d=self.ch_pool_2d)  # (N, 128)
 
         return torch.cat([gru_max, gru_avg, tcn_max, spec_feat], dim=1)  # (N, 272)
 
@@ -312,11 +333,10 @@ class BioTFMinGRU(nn.Module):
         *,
         return_hidden: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
-        # Allow legacy single-argument 2D call (N, 1, 32, 32) with implicit zero raw waveform
         if x2d is None:
             if x1d.ndim == 4 and x1d.shape[-2:] == (32, 32):
                 x2d = x1d
-                x1d = torch.zeros((x2d.shape[0], 1, 2048), dtype=x2d.dtype, device=x2d.device)
+                x1d = torch.zeros((x2d.shape[0], self.in_channels, 2048 // self.in_channels), dtype=x2d.dtype, device=x2d.device)
             else:
                 raise ValueError("BioTFMinGRU.forward requires (x1d, x2d)")
         feat = self.forward_features(x1d, x2d)
@@ -332,7 +352,7 @@ class MultiChannelTeacherNet(nn.Module):
     """Offline Multi-Channel Dilated ResTCN Teacher (12-ch ECG, 4-ch EEG, 14-ch EMG).
 
     Used strictly during training for Cross-Channel Knowledge Distillation into the
-    1-channel FPGA student; zero hardware cost at inference time.
+    FPGA student; zero hardware cost at inference time.
     """
 
     def __init__(self, in_channels: int, num_classes: int, hidden_dim: int = 48) -> None:

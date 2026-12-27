@@ -66,6 +66,8 @@ void fusion_init(fusion_state_t *st)
     st->last_frame_abstain = 0u;
     st->source_abstain     = 0u;
     st->abstain_count      = 0u;
+    st->ecg_crit_override  = 0u;
+    st->ecg_sqi_ood        = 0u;
 
     for (i = 0u; i < 3u; i++) {
         st->ch_margin_pct[i]     = 0u;
@@ -101,6 +103,8 @@ void fusion_epoch_clear(fusion_state_t *st)
     st->last_frame_abstain = 0u;
     st->source_abstain     = 0u;
     st->abstain_count      = 0u;
+    st->ecg_crit_override  = 0u;
+    st->ecg_sqi_ood        = 0u;
     for (i = 0u; i < 3u; i++) {
         st->ch_abstain_streak[i] = 0u;
     }
@@ -113,7 +117,7 @@ const char *fusion_class_label(uint8_t ch, uint8_t cls)
         "WAKE", "STAGE N1", "STAGE N2", "STAGE N3", "REM", "RESERVED"
     };
     static const char *const ecg_names[6] = {
-        "NORM", "MI", "STTC", "CD", "HYP", "RESERVED"
+        "NORM", "AFIB AFL", "BRADY", "TACHY", "ECTOPIC", "RESERVED"
     };
     static const char *const emg_names[6] = {
         "REST", "WRST EXT", "WRST FLX", "SUPINAT", "HND OPEN", "HND CLOS"
@@ -151,10 +155,11 @@ uint8_t fusion_map_eeg_severity(uint8_t cls)
 }
 
 /*
- * ECG (PTB-XL 5 diagnostic superclasses):
+ * ECG (250 Hz Rhythm/Arrhythmia Screening):
  *   0:NORM -> SEV_NORMAL
- *   1:MI (Myocardial Infarction) -> SEV_CRITICAL
- *   2:STTC, 3:CD, 4:HYP, 5:RESERVED -> SEV_ABNORMAL
+ *   1:AFIB AFL (Atrial Fibrillation / Flutter) -> SEV_CRITICAL
+ *   2:BRADY, 3:TACHY, 4:ECTOPIC, 5:RESERVED -> SEV_ABNORMAL
+ *   (escalated to SEV_CRITICAL in fusion_commit_event if HR<40, HR>150, or pause>2.5s)
  *   >=6 -> SEV_INVALID
  */
 uint8_t fusion_map_ecg_severity(uint8_t cls)
@@ -321,6 +326,15 @@ void fusion_set_ood_envelope(fusion_state_t *st, uint8_t ch, const ood_envelope_
     }
 }
 
+void fusion_set_ecg_clinical_flags(fusion_state_t *st, uint8_t crit_override, uint8_t sqi_ood)
+{
+    if (st == 0) {
+        return;
+    }
+    st->ecg_crit_override = (crit_override != 0u) ? 1u : 0u;
+    st->ecg_sqi_ood       = (sqi_ood != 0u) ? 1u : 0u;
+}
+
 void fusion_update_vitals(fusion_state_t *st, uint8_t spo2_raw, uint8_t temp_raw,
                           uint8_t spo2_valid, uint8_t temp_valid,
                           uint8_t hw_vitals_invalid, uint32_t now_ms)
@@ -406,7 +420,7 @@ uint8_t fusion_record_channel_ex(fusion_state_t *st, uint8_t ch, uint8_t cls,
     st->ch_rail_cnt[ch]   = rail_cnt;
     st->ch_raw_margin[ch] = margin_eff;
 
-    /* Live On-Chip OOD Abstention Guard (two-sided margin + AC energy + raw MAV + rail count) */
+    /* Live On-Chip OOD Abstention Guard (7 HW axes + ECG Pan-Tompkins SQI axis) */
     if ((env->enabled != 0u) && (has_hw_stats != 0u)) {
         if ((margin_eff < env->margin_min) ||
             ((env->margin_max > 0u) && (margin_eff > env->margin_max)) ||
@@ -417,6 +431,9 @@ uint8_t fusion_record_channel_ex(fusion_state_t *st, uint8_t ch, uint8_t cls,
             (rail_cnt > env->max_rail_cnt)) {
             abstain = 1u;
         }
+    }
+    if ((ch == CH_ECG) && (st->ecg_sqi_ood != 0u)) {
+        abstain = 1u;
     }
 
     if (abstain != 0u) {
@@ -526,6 +543,9 @@ int fusion_commit_event(fusion_state_t *st, uint32_t now_ms)
 
     s_eeg  = fusion_map_eeg_severity(st->eeg_class);
     s_ecg  = fusion_map_ecg_severity(st->ecg_class);
+    if ((s_ecg == SEV_ABNORMAL) && (st->ecg_crit_override != 0u)) {
+        s_ecg = SEV_CRITICAL;
+    }
     s_emg  = fusion_map_emg_severity(st->emg_class);
     s_spo2 = fusion_map_spo2_severity(st->spo2_raw, &spo2_inv);
     s_temp = fusion_map_temp_severity(st->temp_raw, &temp_inv);

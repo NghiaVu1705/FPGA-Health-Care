@@ -1,4 +1,4 @@
-"""Export BioTF-MinGRU checkpoints to 32,768-byte hardware weight images with validation shift & OOD calibration."""
+"""Export BioTF-MinGRU checkpoints to 26,624-byte hardware weight images with validation shift & OOD calibration."""
 
 from __future__ import annotations
 
@@ -31,6 +31,8 @@ from common.model import BioTFMinGRU  # noqa: E402
 from common.weight_image import (  # noqa: E402
     CnnParams,
     IMAGE_BYTES,
+    MODE_IN_CH_1CH,
+    MODE_IN_CH_4CH,
     OodEnvelope,
     SHIFT_MAX,
     SHIFT_MIN,
@@ -108,8 +110,12 @@ def write_mi(path: Path, payload: bytes) -> None:
 def load_model(checkpoint_path: Path, device: torch.device) -> tuple[BioTFMinGRU, dict]:
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
     use_bn = bool(ckpt.get("use_bn", True))
+    in_channels = int(ckpt.get("in_channels", 1))
+    ch_pool_2d = bool(ckpt.get("ch_pool_2d", False))
     model = BioTFMinGRU(
         num_classes=int(ckpt.get("num_classes", NUM_CLASSES)),
+        in_channels=in_channels,
+        ch_pool_2d=ch_pool_2d,
         use_bn=use_bn,
         dropout=0.0,
     ).to(device)
@@ -146,7 +152,6 @@ def _quantize_fixed_target_scale(
         shift = SHIFT_MAX
     else:
         shift = int(np.clip(math.floor(math.log2(127.0 / peak_w)), SHIFT_MIN, SHIFT_MAX))
-    # Ensure bias also fits within BIAS_SAFE_LIMIT at this shift
     peak_b = float(np.max(np.abs(b_ratio))) if b_ratio.size else 0.0
     while shift > SHIFT_MIN and peak_b * float(1 << shift) > BIAS_SAFE_LIMIT:
         shift -= 1
@@ -170,6 +175,22 @@ def _pick_relu_shift(
     return shift, float(1 << shift) * in_x_w_scale
 
 
+def _batch_eval_chunked(
+    specs: np.ndarray,
+    params: CnnParams,
+    raw_x: np.ndarray,
+    chunk: int = 2048,
+) -> dict[str, np.ndarray]:
+    if len(specs) <= chunk:
+        return cnn_forward_batch(specs, params, raw_samples=raw_x)
+    parts: dict[str, list[np.ndarray]] = {"fc1": [], "logits": [], "class": [], "top1_top2_margin": []}
+    for st in range(0, len(specs), chunk):
+        r = cnn_forward_batch(specs[st : st + chunk], params, raw_samples=raw_x[st : st + chunk])
+        for k in parts:
+            parts[k].append(r[k])
+    return {k: np.concatenate(v, axis=0) for k, v in parts.items()}
+
+
 def calibrate_ood_envelope(
     val_x: np.ndarray,
     val_specs: np.ndarray,
@@ -177,7 +198,7 @@ def calibrate_ood_envelope(
     active_classes: int,
 ) -> OodEnvelope:
     """Calibrate 16-byte hardware OOD & signal-quality envelope strictly on validation split."""
-    res = cnn_forward_batch(val_specs, params, raw_samples=val_x)
+    res = _batch_eval_chunked(val_specs, params, val_x)
     margins = res["top1_top2_margin"].astype(np.float64)
 
     s32 = val_x.astype(np.int32)
@@ -235,30 +256,63 @@ def _calibrate_for_percentile(
     def _np(t: torch.Tensor) -> np.ndarray:
         return t.detach().cpu().numpy().astype(np.float64)
 
-    # --- 1. 1D Multi-Scale Stem ---
-    y_s3 = F.relu(model.stem_k3(sub_x1d_f))
-    y_s7 = F.relu(model.stem_k7(sub_x1d_f))
-    y_s15 = F.relu(model.stem_k15(sub_x1d_f))
-    x_stem_f = torch.cat([F.max_pool1d(y_s3, 2), F.max_pool1d(y_s7, 2), F.max_pool1d(y_s15, 2)], dim=1)
+    # --- 1. 1D Stem (1-ch multi-scale OR 4-ch block-packed) ---
+    is_4ch = model.in_channels == 4
+    stem_g0_wq: np.ndarray | None = None
+    stem_g1_wq: np.ndarray | None = None
 
-    w_s3_f, b_s3_f = _np(model.stem_k3.conv.weight).reshape(4, 3), _np(model.stem_k3.conv.bias)
-    w_s7_f, b_s7_f = _np(model.stem_k7.conv.weight).reshape(4, 7), _np(model.stem_k7.conv.bias)
-    w_s15_f, b_s15_f = _np(model.stem_k15.conv.weight).reshape(8, 15), _np(model.stem_k15.conv.bias)
+    if is_4ch:
+        sub_x4 = sub_x1d_f.reshape(sub_x1d_f.shape[0], 4, 512)
+        y_g0 = F.relu(model.stem_g0(sub_x4))
+        y_g1 = F.relu(model.stem_g1(sub_x4))
+        x_stem_f = torch.cat([y_g0, y_g1], dim=1)  # (N, 16, 512)
 
-    sw_s3 = _maxabs_scale(w_s3_f)
-    sh_s3, sy_s3 = _pick_relu_shift(_np(y_s3), in1_scale * sw_s3, percentile)
-    s3_wq, s3_bq = _q_w(w_s3_f, sw_s3), _q_b(b_s3_f, in1_scale * sw_s3)
+        # PyTorch Conv1d(4, 8, 3) weight is (8, 4, 3); transpose to [out_c=8, kx=3, in_c=4] for RTL!
+        w_g0_f = _np(model.stem_g0.conv.weight).transpose(0, 2, 1)  # (8, 3, 4)
+        b_g0_f = _np(model.stem_g0.conv.bias)
+        sw_g0 = _maxabs_scale(w_g0_f)
+        sh_g0, sy_g0 = _pick_relu_shift(_np(y_g0), in1_scale * sw_g0, percentile)
+        stem_g0_wq = _q_w(w_g0_f, sw_g0)
+        g0_bq = _q_b(b_g0_f, in1_scale * sw_g0)
 
-    sw_s7 = _maxabs_scale(w_s7_f)
-    sh_s7, sy_s7 = _pick_relu_shift(_np(y_s7), in1_scale * sw_s7, percentile)
-    s7_wq, s7_bq = _q_w(w_s7_f, sw_s7), _q_b(b_s7_f, in1_scale * sw_s7)
+        w_g1_f = _np(model.stem_g1.conv.weight).transpose(0, 2, 1)  # (8, 3, 4)
+        b_g1_f = _np(model.stem_g1.conv.bias)
+        sw_g1 = _maxabs_scale(w_g1_f)
+        sh_g1, sy_g1 = _pick_relu_shift(_np(y_g1), in1_scale * sw_g1, percentile)
+        stem_g1_wq = _q_w(w_g1_f, sw_g1)
+        g1_bq = _q_b(b_g1_f, in1_scale * sw_g1)
 
-    sw_s15 = _maxabs_scale(w_s15_f)
-    sh_s15, sy_s15 = _pick_relu_shift(_np(y_s15), in1_scale * sw_s15, percentile)
-    s15_wq, s15_bq = _q_w(w_s15_f, sw_s15), _q_b(b_s15_f, in1_scale * sw_s15)
+        s3_wq = np.zeros((4, 3), dtype=np.int8)
+        s7_wq = np.zeros((4, 7), dtype=np.int8)
+        s15_wq = np.zeros((8, 15), dtype=np.int8)
+        s3_bq, s7_bq, s15_bq = g0_bq[:4].copy(), g0_bq[4:8].copy(), g1_bq.copy()
+        sh_s3, sh_s7, sh_s15 = sh_g0, sh_g0, sh_g1
+        stem_ch_scales = np.array([sy_g0] * 8 + [sy_g1] * 8, dtype=np.float64)
+        mode_in_ch = MODE_IN_CH_4CH
+    else:
+        y_s3 = F.relu(model.stem_k3(sub_x1d_f))
+        y_s7 = F.relu(model.stem_k7(sub_x1d_f))
+        y_s15 = F.relu(model.stem_k15(sub_x1d_f))
+        x_stem_f = torch.cat([F.max_pool1d(y_s3, 2), F.max_pool1d(y_s7, 2), F.max_pool1d(y_s15, 2)], dim=1)
 
-    # Per-channel stem scales absorbed analytically into dw1!
-    stem_ch_scales = np.array([sy_s3] * 4 + [sy_s7] * 4 + [sy_s15] * 8, dtype=np.float64)
+        w_s3_f, b_s3_f = _np(model.stem_k3.conv.weight).reshape(4, 3), _np(model.stem_k3.conv.bias)
+        w_s7_f, b_s7_f = _np(model.stem_k7.conv.weight).reshape(4, 7), _np(model.stem_k7.conv.bias)
+        w_s15_f, b_s15_f = _np(model.stem_k15.conv.weight).reshape(8, 15), _np(model.stem_k15.conv.bias)
+
+        sw_s3 = _maxabs_scale(w_s3_f)
+        sh_s3, sy_s3 = _pick_relu_shift(_np(y_s3), in1_scale * sw_s3, percentile)
+        s3_wq, s3_bq = _q_w(w_s3_f, sw_s3), _q_b(b_s3_f, in1_scale * sw_s3)
+
+        sw_s7 = _maxabs_scale(w_s7_f)
+        sh_s7, sy_s7 = _pick_relu_shift(_np(y_s7), in1_scale * sw_s7, percentile)
+        s7_wq, s7_bq = _q_w(w_s7_f, sw_s7), _q_b(b_s7_f, in1_scale * sw_s7)
+
+        sw_s15 = _maxabs_scale(w_s15_f)
+        sh_s15, sy_s15 = _pick_relu_shift(_np(y_s15), in1_scale * sw_s15, percentile)
+        s15_wq, s15_bq = _q_w(w_s15_f, sw_s15), _q_b(b_s15_f, in1_scale * sw_s15)
+
+        stem_ch_scales = np.array([sy_s3] * 4 + [sy_s7] * 4 + [sy_s15] * 8, dtype=np.float64)
+        mode_in_ch = MODE_IN_CH_1CH
 
     # --- 2. Stage 1 (dw1 -> pw1) ---
     y_dw1 = F.relu(model.dw1(x_stem_f))
@@ -323,7 +377,6 @@ def _calibrate_for_percentile(
     sy_s4 = sy_s3_out
 
     # --- 6. Q0.7 Bi-MinGRU Projections ---
-    # zf/zb: hardware gate_u8((acc >> s) + 64) / 128 == clamp(0.25 * (w*x + b) + 0.5) -> target unit = 4.0 / 128 = 1/32
     gate_unit = 4.0 / 128.0
     cand_unit = 1.0 / 127.0
     zf_wq, zf_bq, sh_zf = _quantize_fixed_target_scale(
@@ -366,9 +419,9 @@ def _calibrate_for_percentile(
     y_fc2 = model.fc2(y_fc1)
 
     feat_scales = np.empty((272,), dtype=np.float64)
-    feat_scales[0:96] = cand_unit   # gru_max + gru_avg in [0..127] representing [0..1]
-    feat_scales[96:144] = sy_s4     # tcn_max
-    feat_scales[144:272] = sy_spec  # spec_feat
+    feat_scales[0:96] = cand_unit
+    feat_scales[96:144] = sy_s4
+    feat_scales[144:272] = sy_spec
 
     w_fc1_eff = _np(model.fc1.weight) * feat_scales[None, :]
     b_fc1_f = _np(model.fc1.bias)
@@ -416,9 +469,13 @@ def _calibrate_for_percentile(
         shift_zf=sh_zf, shift_hf=sh_hf, shift_zb=sh_zb, shift_hb=sh_hb,
         shift_c2d1=sh_c2d1, shift_dw2d2=sh_dw2d2, shift_pw2d2=sh_pw2d2,
         shift_fc1=sh_fc1, shift_fc2=sh_fc2,
+        mode_in_ch=mode_in_ch,
+        ch_pool_2d=bool(model.ch_pool_2d),
+        stem_g0_w=stem_g0_wq,
+        stem_g1_w=stem_g1_wq,
     )
 
-    batch_out = cnn_forward_batch(val_specs_np, params, raw_samples=val_x_np)
+    batch_out = _batch_eval_chunked(val_specs_np, params, val_x_np)
     metrics = compute_classification_metrics(
         val_y_np, batch_out["class"], n_classes=NUM_CLASSES, active_classes=active_classes
     )
@@ -429,6 +486,8 @@ def _calibrate_for_percentile(
     )
     info = {
         "percentile": percentile,
+        "mode_in_ch": mode_in_ch,
+        "ch_pool_2d": bool(model.ch_pool_2d),
         "calib_accuracy": float(metrics["accuracy"]),
         "calib_balanced_accuracy": float(metrics["balanced_accuracy"]),
         "calib_macro_f1": float(metrics["macro_f1"]),
@@ -455,16 +514,23 @@ def export_checkpoint(
     calib_x = np.load(data_dir / f"{modality}_{args.calibration_split}_x.npy")
     calib_specs = np.load(spec_path)
     calib_labels = np.load(data_dir / f"{modality}_{args.calibration_split}_y.npy").astype(np.int64)
-    if args.max_calibration_samples is not None:
-        calib_x = calib_x[: args.max_calibration_samples]
-        calib_specs = calib_specs[: args.max_calibration_samples]
-        calib_labels = calib_labels[: args.max_calibration_samples]
 
-    n_sub = min(len(calib_labels), 512)
+    # Cap percentile-sweep evaluation to <= 8192 stratified samples for fast export on large cohorts (e.g. EEG 37k val)
+    max_cal = args.max_calibration_samples
+    if max_cal is None and len(calib_labels) > 8192:
+        max_cal = 8192
+    if max_cal is not None and len(calib_labels) > max_cal:
+        rng_c = np.random.default_rng(20261226)
+        c_idx = np.sort(rng_c.choice(len(calib_labels), size=max_cal, replace=False))
+        eval_x, eval_specs, eval_labels = calib_x[c_idx], calib_specs[c_idx], calib_labels[c_idx]
+    else:
+        eval_x, eval_specs, eval_labels = calib_x, calib_specs, calib_labels
+
+    n_sub = min(len(eval_labels), 512)
     rng = np.random.default_rng(20261226)
-    sub_idx = np.sort(rng.choice(len(calib_labels), size=n_sub, replace=False))
-    sub_x1d_f = torch.from_numpy((calib_x[sub_idx].astype(np.float32) / raw_divisor)[:, None, :]).to(device)
-    sub_x2d_f = torch.from_numpy((calib_specs[sub_idx].astype(np.float32) / spec_divisor)[:, None, :, :]).to(device)
+    sub_idx = np.sort(rng.choice(len(eval_labels), size=n_sub, replace=False))
+    sub_x1d_f = torch.from_numpy((eval_x[sub_idx].astype(np.float32) / raw_divisor)[:, None, :]).to(device)
+    sub_x2d_f = torch.from_numpy((eval_specs[sub_idx].astype(np.float32) / spec_divisor)[:, None, :, :]).to(device)
 
     best_params: CnnParams | None = None
     best_info: dict[str, object] | None = None
@@ -475,9 +541,9 @@ def export_checkpoint(
             model,
             sub_x1d_f,
             sub_x2d_f,
-            calib_x,
-            calib_specs,
-            calib_labels,
+            eval_x,
+            eval_specs,
+            eval_labels,
             raw_divisor=raw_divisor,
             spec_divisor=spec_divisor,
             percentile=pct,
@@ -485,7 +551,8 @@ def export_checkpoint(
         )
         print(
             f"  [{modality.upper()}] pct={pct:6.2f} -> val_f1={cand_score[0]:.4f} "
-            f"val_bal={cand_score[1]:.4f} val_acc={cand_score[2]:.4f}"
+            f"val_bal={cand_score[1]:.4f} val_acc={cand_score[2]:.4f}",
+            flush=True,
         )
         if cand_score > best_score:
             best_score = cand_score
@@ -495,7 +562,7 @@ def export_checkpoint(
     assert best_params is not None and best_info is not None
 
     # Calibrate 16-byte OOD envelope strictly on validation split
-    best_params.ood_envelope = calibrate_ood_envelope(calib_x, calib_specs, best_params, active_classes)
+    best_params.ood_envelope = calibrate_ood_envelope(eval_x, eval_specs, best_params, active_classes)
     best_info["ood_envelope"] = {
         "enabled": best_params.ood_envelope.enabled,
         "margin_min": best_params.ood_envelope.margin_min,
@@ -509,7 +576,7 @@ def export_checkpoint(
     }
 
     # Verify scalar vs batch bit-exactness on sample 0
-    ref_check = cnn_forward(calib_specs[0], best_params, raw_samples=calib_x[0])
+    ref_check = cnn_forward(eval_specs[0], best_params, raw_samples=eval_x[0])
     assert ref_check["logits"].shape == (NUM_CLASSES,)
     if active_classes < NUM_CLASSES:
         assert int(ref_check["logits"][active_classes]) == -127

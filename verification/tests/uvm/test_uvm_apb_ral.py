@@ -49,7 +49,7 @@ TILE_HEX = {
 
 def _read_tile(path: Path) -> bytes:
     raw = [int(line.strip(), 16) & 0xFF for line in path.read_text().splitlines() if line.strip()]
-    assert len(raw) == 32768, f"{path}: expected 32768 bytes, got {len(raw)}"
+    assert len(raw) == 26624, f"{path}: expected 26624 bytes, got {len(raw)}"
     return bytes(raw)
 
 
@@ -198,9 +198,9 @@ class UvmApbRalTest(uvm_test):
         rw_seq = RwWalkBitSeq("rw_walk_seq", self.env.reg_model, dut=self.dut)
         await rw_seq.start(self.env.apb_agent.sequencer)
 
-        # 4. 32,768 B weight-window PSTRB + real EEG/ECG/EMG + random tile streaming CRC-32 & OOD envelope verification
+        # 4. 26,624 B v5 weight-window PSTRB + real EEG/ECG/EMG + random tile streaming CRC-32 & OOD envelope verification
         rng = random.Random(self.seed ^ 0xA9B3_2026)
-        rand_tile = bytes(rng.getrandbits(8) for _ in range(32768))
+        rand_tile = bytes(rng.getrandbits(8) for _ in range(26624))
         wgt_seq = WeightWindowCrcSeq(
             "weight_window_crc_seq",
             self.env.reg_model,
@@ -224,7 +224,7 @@ class UvmApbRalTest(uvm_test):
             f"RAL predictor mirror mismatches: {self.env.reg_predictor.mirror_mismatches}"
         )
 
-        # Verify passive-monitor cross-coverage reached 100% of apb_op x csr_block (12/12)
+        # Verify passive-monitor cross-coverage reached 100% of apb_op x csr_block (14/14, incl. raw_win)
         cov_rep = self.env.coverage.build_report()
         apb_cross = cov_rep["cross"]["apb_op_x_csr_block"]
         assert apb_cross["hit"] == apb_cross["total"], (

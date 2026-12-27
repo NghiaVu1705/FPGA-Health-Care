@@ -37,7 +37,7 @@ def build(stimulus_path, weights, hamming, twiddle, snapshot_sha256):
         params[m] = decode_weight_image(list(mem), n_classes=6)
         import hashlib
         hashes[m] = hashlib.sha256(mem).hexdigest()
-        # Hardware tags the complete accepted 32,768-byte BioTF-MinGRU tile, including padding & OOD envelope.
+        # Hardware tags the complete accepted 26,624-byte BioTF-MinGRU v5 tile, including padding & OOD envelope.
         # CRC-32/ISO-HDLC: reflected 0xEDB88320, init/final XOR 0xffffffff.
         model_ids[m] = zlib.crc32(mem) & 0xffffffff
     frames = []

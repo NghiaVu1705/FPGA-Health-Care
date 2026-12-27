@@ -32,6 +32,7 @@ module cnn_top #(parameter integer NUM_CLASSES=6, parameter integer CLASS_BITS=3
  output wgt_rd_en,output [14:0] wgt_rd_addr,input [63:0] wgt_rd_data,
  output reg [CLASS_BITS-1:0] class_out,output reg signed [7:0] max_score,
  output reg [47:0] logits_flat,output reg [7:0] top1_top2_margin,
+ output [383:0] fc1_flat,output [7:0] tile_mode,
  output reg done,output busy,output reg [19:0] cycle_count
 );
 reg [31:0] infer_count;
@@ -42,6 +43,8 @@ assign spec_ready = !running;
 assign busy       = running;
 assign wgt_rd_en  = 1'b0;
 assign wgt_rd_addr= 15'd0;
+assign fc1_flat   = 384'd0;
+assign tile_mode  = 8'd0;
 always @(posedge sys_clk)begin
  if(!rst_n)begin
   infer_count<=0;running<=0;class_out<=0;max_score<=0;logits_flat<=0;top1_top2_margin<=0;done<=0;cycle_count<=0;

@@ -28,7 +28,7 @@ async def reset(dut):
 
 
 @cocotb.test()
-async def test_ddr3_weight_prefetcher_reads_32768_bytes(dut):
+async def test_ddr3_weight_prefetcher_reads_26624_bytes(dut):
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
     await reset(dut)
 
@@ -65,11 +65,11 @@ async def test_ddr3_weight_prefetcher_reads_32768_bytes(dut):
 
     assert int(dut.done.value) == 1
     assert int(dut.error.value) == 0
-    assert len(cmd_addrs) == 1024
+    assert len(cmd_addrs) == 832
     assert cmd_addrs[0] == 0x10000
-    assert cmd_addrs[-1] == 0x10000 + 1023 * 32
-    assert len(writes) == 32768
-    for addr in range(32768):
+    assert cmd_addrs[-1] == 0x10000 + 831 * 32
+    assert len(writes) == 26624
+    for addr in range(26624):
         assert writes[addr] == (addr & 0xFF)
 
     cover("shared_ai.ddr_prefetch_commands")

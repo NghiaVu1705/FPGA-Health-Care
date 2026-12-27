@@ -123,6 +123,8 @@ typedef struct {
     uint16_t       ch_rail_cnt[3];        /* Latest ADC_RAIL_COUNT per channel */
     uint8_t        ch_raw_margin[3];      /* Latest TOP1_TOP2_MARGIN counts (0..254) per channel */
     ood_envelope_t ood_env[3];            /* Per-channel validation OOD calibration envelope */
+    uint8_t        ecg_crit_override;     /* 1 if Pan-Tompkins HR<40, HR>150, or pause>2.5s */
+    uint8_t        ecg_sqi_ood;           /* 1 if ECG Pan-Tompkins SQI/beat-count OOD tripped */
 } fusion_state_t;
 
 void    fusion_init(fusion_state_t *st);
@@ -141,6 +143,7 @@ uint8_t fusion_compute_logit_margin_pct(const int8_t logits[6]);
 
 int     fusion_decode_ood_words(const uint32_t words[4], ood_envelope_t *out_env);
 void    fusion_set_ood_envelope(fusion_state_t *st, uint8_t ch, const ood_envelope_t *env);
+void    fusion_set_ecg_clinical_flags(fusion_state_t *st, uint8_t crit_override, uint8_t sqi_ood);
 
 void    fusion_update_vitals(fusion_state_t *st, uint8_t spo2_raw, uint8_t temp_raw,
                              uint8_t spo2_valid, uint8_t temp_valid,

@@ -12,10 +12,10 @@ from evidence import EvidenceError, nonempty, run_command, sha256, write_json
 COMPLETION_PROPERTIES = {
     "P-ACQ-01": ("acq_queue", "DEPTH4/FRAME2 queue reservation/pop safety, BMC32; final-top assertion is separate"),
     "P-ACQ-02": ("acq_queue", "DEPTH4/FRAME2 ghost order/held-data/accounting, BMC32; target2048 scoreboard is separate"),
-    "P-SCH-01": ("scheduler_safety", "Actual biomed_ai_subsystem AUTO-scheduler owner/tag-stability & ready-only RR dispatch safety, FRAME2/FLUSH1/TIMEOUT4 control abstraction, BMC36; full 2048-sample/1024-beat datapath is separate"),
+    "P-SCH-01": ("scheduler_safety", "Actual biomed_ai_subsystem AUTO-scheduler owner/tag-stability & ready-only RR dispatch safety, FRAME2/FLUSH1/TIMEOUT4 control abstraction, BMC36; full 2048-sample/832-beat datapath is separate"),
     "P-SCH-02": ("scheduler_safety", "Actual biomed_ai_subsystem mutual-exclusion/tile-isolation & complete-frame/CRC/epoch single-commit safety, FRAME2/FLUSH1/TIMEOUT4 control abstraction, BMC36; full datapath is separate"),
     "P-DDR-01": ("ddr_adapter_dynamic32", "Actual adapter BMC32 digital2/4-tick clock envelope, TIMEOUT16; no analog CDC proof"),
-    "P-DDR-02": ("ddr_prefetch_dynamic", "Actual prefetch control BMC64 with BEATS1/ADDR_W15/TIMEOUT4; target 1024-beat simulation is separate"),
+    "P-DDR-02": ("ddr_prefetch_dynamic", "Actual prefetch control BMC64 with BEATS1/ADDR_W15/TIMEOUT4; target 832-beat simulation is separate"),
     "P-CDC-01": ("cdc_bus_handshake", "Actual mailbox BMC32 independent digital clocks, 23 assertions and 3 covers"),
     "P-DEC-01": ("decision_layer", "Actual metadata decision BMC20, 15 assertions and 3 covers"),
     "P-LIVE-01": ("scheduler_liveness", "Actual biomed_ai_subsystem bounded progress & 3-way RR no-starvation under explicit downstream fairness envelope (FRAME2/FLUSH1/TIMEOUT6, <=1 stall/stage), BMC50; worst-case target-param simulation is separate"),

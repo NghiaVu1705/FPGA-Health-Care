@@ -87,7 +87,7 @@ async def _drive_ddr_reads(dut, memories):
             addr = int(dut.ddr_addr.value)
             base = max((candidate for candidate in memories if candidate <= addr), default=0)
             offset = addr - base
-            payload = memories.get(base, [0] * 32768)[offset : offset + 32]
+            payload = memories.get(base, [0] * 26624)[offset : offset + 32]
             payload += [0] * (32 - len(payload))
             pending.append(payload)
         if pending:
@@ -112,9 +112,9 @@ async def test_cnn_timeout_fires_and_recovers(dut):
     hamming = _read_hex(HAMMING_HEX)
     twiddle = _read_hex(TWIDDLE_HEX)
     memories = {
-        0:       _read_hex(EEG_WEIGHTS_HEX, 32768),
-        0x10000: _read_hex(EEG_WEIGHTS_HEX, 32768),
-        0x20000: _read_hex(EEG_WEIGHTS_HEX, 32768),
+        0:       _read_hex(EEG_WEIGHTS_HEX, 26624),
+        0x10000: _read_hex(EEG_WEIGHTS_HEX, 26624),
+        0x20000: _read_hex(EEG_WEIGHTS_HEX, 26624),
     }
 
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())

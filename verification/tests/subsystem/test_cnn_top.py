@@ -31,7 +31,10 @@ from common.weight_image import (  # noqa: E402
     FIXED_LAYERS,
     IMAGE_BYTES,
     LAYER_NAMES,
+    MODE_IN_CH_1CH,
+    MODE_IN_CH_4CH,
     OodEnvelope,
+    STEM_4CH_SHAPE,
     decode_weight_image,
     encode_weight_image,
     read_hex_image,
@@ -44,7 +47,7 @@ MODALITY_HEX = {
     "emg": PROJECT_ROOT / "rtl/roms/emg/cnn_weights.hex",
 }
 
-TILE_BYTES = IMAGE_BYTES  # 32,768 B
+TILE_BYTES = IMAGE_BYTES  # 26,624 B
 
 
 def _to_int8(b: int) -> int:
@@ -54,6 +57,10 @@ def _to_int8(b: int) -> int:
 
 def _unpack_logits_flat(raw48: int) -> list[int]:
     return [_to_int8((raw48 >> (8 * i)) & 0xFF) for i in range(6)]
+
+
+def _unpack_fc1_flat(raw384: int) -> list[int]:
+    return [(raw384 >> (8 * i)) & 0xFF for i in range(48)]
 
 
 def make_zero_params(
@@ -80,8 +87,11 @@ def make_random_params(
     rng: np.random.Generator,
     shift_val_range: tuple[int, int] = (5, 11),
     ood_envelope: OodEnvelope | None = None,
+    *,
+    mode_in_ch: int = MODE_IN_CH_1CH,
+    ch_pool_2d: bool = False,
 ) -> CnnParams:
-    """Create a randomized 6-class BioTF-MinGRU CnnParams exercising all 20 layers."""
+    """Create a randomized 6-class BioTF-MinGRU CnnParams exercising all 20 layers (1-ch or 4-ch)."""
     lo, hi = shift_val_range
     kw: dict = {}
     for lname, shape, blen in FIXED_LAYERS:
@@ -92,6 +102,12 @@ def make_random_params(
     for lname in LAYER_NAMES:
         kw[f"shift_{lname}"] = int(rng.integers(lo, hi + 1))
     kw["ood_envelope"] = ood_envelope if ood_envelope is not None else OodEnvelope()
+    kw["mode_in_ch"] = mode_in_ch
+    kw["ch_pool_2d"] = ch_pool_2d
+    if mode_in_ch == MODE_IN_CH_4CH:
+        kw["shift_stem_k3"] = kw["shift_stem_k7"]
+        kw["stem_g0_w"] = rng.integers(-64, 65, size=STEM_4CH_SHAPE, dtype=np.int8)
+        kw["stem_g1_w"] = rng.integers(-64, 65, size=STEM_4CH_SHAPE, dtype=np.int8)
     return CnnParams(**kw)
 
 
@@ -135,7 +151,8 @@ async def _drive_external_bsrams(dut, raw_holder: list[np.ndarray], tile_qwords_
 
 def tile_to_qwords(tile: bytes) -> list[int]:
     assert len(tile) == TILE_BYTES
-    return list(struct.unpack("<4096Q", tile))
+    qwords = list(struct.unpack(f"<{TILE_BYTES // 8}Q", tile))
+    return qwords + [0] * (4096 - len(qwords))
 
 
 async def _run_inference(
@@ -187,10 +204,13 @@ async def _run_inference(
     assert int(dut.done.value) == 1, "Timed out waiting for cnn_top done"
 
     logits = _unpack_logits_flat(int(dut.logits_flat.value))
+    fc1 = _unpack_fc1_flat(int(dut.fc1_flat.value))
     result = {
         "class_out": int(dut.class_out.value),
         "max_score": dut.max_score.value.to_signed(),
         "logits": logits,
+        "fc1": fc1,
+        "tile_mode": int(dut.tile_mode.value) & 0xFF,
         "margin": int(dut.top1_top2_margin.value),
         "cycle_count": int(dut.cycle_count.value),
     }
@@ -215,15 +235,18 @@ async def test_cnn_top_random_multi_seed_and_shifts(dut):
     await _reset(dut)
 
     configs = [
-        (101, (6, 10), False, {17, 511}, OodEnvelope(enabled=True, active_classes=6)),
-        (202, (12, 23), True, {0, 1023}, OodEnvelope(enabled=True, active_classes=5)),
+        (101, (6, 10), False, {17, 511}, OodEnvelope(enabled=True, active_classes=6), MODE_IN_CH_1CH, False),
+        (202, (12, 23), True, {0, 1023}, OodEnvelope(enabled=True, active_classes=5), MODE_IN_CH_1CH, False),
+        (303, (6, 11), False, {64, 512}, OodEnvelope(enabled=True, active_classes=6), MODE_IN_CH_4CH, True),
     ]
 
-    for seed, sh_range, early_start, gaps, ood in configs:
+    for seed, sh_range, early_start, gaps, ood, mode_in_ch, ch_pool_2d in configs:
         rng = np.random.default_rng(seed)
         raw = rng.integers(-2048, 2048, size=(2048,), dtype=np.int16)
         spec = rng.integers(0, 128, size=(32, 32), dtype=np.uint8)
-        params = make_random_params(rng, sh_range, ood_envelope=ood)
+        params = make_random_params(
+            rng, sh_range, ood_envelope=ood, mode_in_ch=mode_in_ch, ch_pool_2d=ch_pool_2d
+        )
         tile = encode_weight_image(params)
         raw_holder[0] = raw
         tile_holder[0] = tile_to_qwords(tile)
@@ -232,19 +255,24 @@ async def test_cnn_top_random_multi_seed_and_shifts(dut):
         rtl = await _run_inference(dut, spec, early_start=early_start, valid_gaps=gaps)
 
         ref_logits = [int(v) for v in ref["logits"]]
+        ref_fc1 = [int(v) for v in ref["fc1"]]
         ref_class = int(ref["class"])
         ref_max = ref_logits[ref_class]
         ref_margin = int(ref["top1_top2_margin"])
 
         dut._log.info(
-            "seed=%d shifts=%s cycles=%d rtl_class=%d ref_class=%d margin=%d logits=%s",
-            seed, sh_range, rtl["cycle_count"], rtl["class_out"], ref_class, rtl["margin"], rtl["logits"],
+            "seed=%d mode=%d chpool=%d shifts=%s cycles=%d rtl_class=%d ref_class=%d margin=%d tile_mode=0x%02x",
+            seed, mode_in_ch, int(ch_pool_2d), sh_range, rtl["cycle_count"],
+            rtl["class_out"], ref_class, rtl["margin"], rtl["tile_mode"],
         )
+        assert rtl["fc1"] == ref_fc1, f"seed {seed}: fc1[48] mismatch"
+        assert rtl["tile_mode"] == (params.tile_mode_flags & 0xFF), f"seed {seed}: tile_mode mismatch"
         assert rtl["logits"] == ref_logits, f"seed {seed}: logits mismatch rtl={rtl['logits']} ref={ref_logits}"
         assert rtl["class_out"] == ref_class, f"seed {seed}: class_out mismatch"
         assert rtl["max_score"] == ref_max, f"seed {seed}: max_score mismatch"
         assert rtl["margin"] == ref_margin, f"seed {seed}: margin mismatch rtl={rtl['margin']} ref={ref_margin}"
-        assert 200_000 <= rtl["cycle_count"] <= 280_000, f"unexpected latency {rtl['cycle_count']}"
+        expected_cyc = 246613 if mode_in_ch == MODE_IN_CH_4CH else 256837
+        assert rtl["cycle_count"] == expected_cyc, f"unexpected latency {rtl['cycle_count']} != {expected_cyc}"
 
     cover("cnn.numpy_match", cases=len(configs))
 
@@ -292,15 +320,17 @@ async def test_cnn_top_corner_clamp_ties_and_active_classes_margin(dut):
 
 @cocotb.test()
 async def test_cnn_top_exported_modality_tiles(dut):
-    """Cross-verify real 32,768 B BioTF-MinGRU EEG/ECG/EMG tiles + real replay waveforms."""
+    """Cross-verify real 26,624 B BioTF-MinGRU v5 EEG/ECG/EMG tiles + real replay waveforms."""
     raw_holder = [np.zeros(2048, dtype=np.int16)]
     tile_holder = [tile_to_qwords(bytes(TILE_BYTES))]
     cocotb.start_soon(Clock(dut.sys_clk, 10, unit="ns").start())
     cocotb.start_soon(_drive_external_bsrams(dut, raw_holder, tile_holder))
     await _reset(dut)
 
-    # Window 2 (Case 3 Critical): EEG c3=N3, ECG c1=MI, EMG c5=HandClose
+    # Window 2 (Case 3 Critical): EEG c3=STAGE N3, ECG c1=AFIB AFL, EMG c5=HND CLOS
     expected_replay_cls = {"eeg": 3, "ecg": 1, "emg": 5}
+    expected_tile_mode = {"eeg": 0x28, "ecg": 0x28, "emg": 0x36}
+    expected_cycles = {"eeg": 256837, "ecg": 256837, "emg": 246613}
 
     for mod, path in MODALITY_HEX.items():
         raw_tile = read_hex_image(path)
@@ -321,11 +351,15 @@ async def test_cnn_top_exported_modality_tiles(dut):
         rtl = await _run_inference(dut, spec)
 
         ref_logits = [int(v) for v in ref_sw["logits"]]
+        ref_fc1 = [int(v) for v in ref_sw["fc1"]]
+        assert rtl["fc1"] == ref_fc1, f"{mod}: RTL vs cnn_reference fc1[48] mismatch"
+        assert rtl["tile_mode"] == expected_tile_mode[mod], f"{mod}: tile_mode mismatch"
+        assert rtl["cycle_count"] == expected_cycles[mod], f"{mod}: cycle_count {rtl['cycle_count']} != {expected_cycles[mod]}"
         assert rtl["logits"] == ref_logits, f"{mod}: RTL vs cnn_reference logits mismatch"
         assert rtl["class_out"] == int(ref_sw["class"]) == expected_replay_cls[mod], f"{mod}: class_out mismatch"
         assert rtl["max_score"] == ref_logits[rtl["class_out"]], f"{mod}: max_score mismatch"
         assert rtl["margin"] == int(ref_sw["top1_top2_margin"]), f"{mod}: margin mismatch"
         dut._log.info(
-            "EXACT BioTF-MinGRU parity %s: class=%d max_score=%d margin=%d logits=%s cycles=%d",
-            mod, rtl["class_out"], rtl["max_score"], rtl["margin"], rtl["logits"], rtl["cycle_count"],
+            "EXACT BioTF-MinGRU v5 parity %s: class=%d max_score=%d margin=%d tile_mode=0x%02x cycles=%d logits=%s",
+            mod, rtl["class_out"], rtl["max_score"], rtl["margin"], rtl["tile_mode"], rtl["cycle_count"], rtl["logits"],
         )

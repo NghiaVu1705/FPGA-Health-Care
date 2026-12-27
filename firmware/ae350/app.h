@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 #include "fusion.h"
+#include "coproc.h"
 
 #define CLI_BUF_SIZE            64u
 
@@ -26,7 +27,11 @@ typedef struct {
 
 typedef struct {
     fusion_state_t fusion;
+    coproc_state_t coproc;
     cli_state_t    cli;
+
+    uint8_t  last_fc1[COPROC_FC1_DIM];
+    uint8_t  last_tile_mode;
 
     uint32_t build_id;
     uint32_t sys_ctrl_shadow;

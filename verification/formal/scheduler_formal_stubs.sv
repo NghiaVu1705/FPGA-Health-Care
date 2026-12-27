@@ -23,7 +23,7 @@
 
 module ddr3_weight_prefetcher #(
     parameter [2:0]   CMD_READ       = 3'b001,
-    parameter integer BEATS          = 1024,
+    parameter integer BEATS          = 832,
     parameter integer ADDR_W         = 15,
     parameter integer TIMEOUT_CYCLES = 65536
 )(
@@ -321,10 +321,14 @@ module cnn_top #(
     output reg  signed [7:0]     max_score,
     output reg  [47:0]           logits_flat,
     output reg  [7:0]            top1_top2_margin,
+    output wire [383:0]          fc1_flat,
+    output wire [7:0]            tile_mode,
     output reg                   done,
     output reg                   busy,
     output reg  [19:0]           cycle_count
 );
+    assign fc1_flat  = 384'd0;
+    assign tile_mode = 8'd0;
 `ifdef FORMAL_LIVENESS
     // Bounded-fairness CNN stub: after spec_valid, completes in 1..2 cycles
     // with a symbolic legal class_out < NUM_CLASSES.

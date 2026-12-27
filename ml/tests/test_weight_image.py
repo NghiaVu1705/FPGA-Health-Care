@@ -1,4 +1,4 @@
-"""Independent 32 KB BioTF-MinGRU layout, signed-LE32, OOD envelope, BMEDWGT1 ROM-copy and fault checks."""
+"""Independent 26,624 B BioTF-MinGRU layout (1-ch & 4-ch), signed-LE32, tile_mode_flags, OOD, BMEDWGT1 v5 checks."""
 
 from __future__ import annotations
 
@@ -23,14 +23,17 @@ from common.weight_image import (  # noqa: E402
     FIXED_LAYERS,
     IMAGE_BYTES,
     LAYER_NAMES,
+    MODE_IN_CH_4CH,
     OOD_MAGIC,
     OOD_OFFSET,
     OodEnvelope,
+    STEM_4CH_SHAPE,
     WEIGHT_OFFSETS,
     bias_offset,
     decode_weight_image,
     encode_weight_image,
     image_used_bytes,
+    mode_flags_offset,
     read_hex_image,
     shift_offset,
 )
@@ -59,36 +62,38 @@ def params() -> CnnParams:
     return CnnParams(**kw_w, **kw_b, **kw_s)
 
 
-def test_independent_layout_signed_bias_and_ood_envelope(params: CnnParams) -> None:
+def test_independent_layout_signed_bias_flags_and_ood_envelope(params: CnnParams) -> None:
     image = encode_weight_image(params)
-    assert len(image) == IMAGE_BYTES == 32768
-    assert bias_offset(6) == 24560
-    assert shift_offset(6) == 26504
-    assert image_used_bytes(6) == 26524
-    assert image[26524:32768] == bytes(6244)
+    assert len(image) == IMAGE_BYTES == 26624
+    assert bias_offset(6) == 24592
+    assert shift_offset(6) == 26536
+    assert mode_flags_offset(6) == 26556
+    assert image_used_bytes(6) == 26560
+    assert image[160:192] == bytes(32)
+    assert image[26560:26608] == bytes(48)
 
-    # Check exact byte offset ranges of all 20 weight tensors
+    # Check exact byte offset ranges of all 20 weight tensors (uniform 192 B stem slot -> +32 from dw1 onward)
     expected_ranges = [
         ("stem_k3", 0, 12),
         ("stem_k7", 12, 40),
         ("stem_k15", 40, 160),
-        ("dw1", 160, 272),
-        ("pw1", 272, 784),
-        ("dw2", 784, 1008),
-        ("pw2", 1008, 2032),
-        ("dw3", 2032, 2256),
-        ("pw3", 2256, 3792),
-        ("dw4", 3792, 4032),
-        ("pw4", 4032, 6336),
-        ("zf", 6336, 7488),
-        ("hf", 7488, 8640),
-        ("zb", 8640, 9792),
-        ("hb", 9792, 10944),
-        ("c2d1", 10944, 11016),
-        ("dw2d2", 11016, 11088),
-        ("pw2d2", 11088, 11216),
-        ("fc1", 11216, 24272),
-        ("fc2", 24272, 24560),
+        ("dw1", 192, 304),
+        ("pw1", 304, 816),
+        ("dw2", 816, 1040),
+        ("pw2", 1040, 2064),
+        ("dw3", 2064, 2288),
+        ("pw3", 2288, 3824),
+        ("dw4", 3824, 4064),
+        ("pw4", 4064, 6368),
+        ("zf", 6368, 7520),
+        ("hf", 7520, 8672),
+        ("zb", 8672, 9824),
+        ("hb", 9824, 10976),
+        ("c2d1", 10976, 11048),
+        ("dw2d2", 11048, 11120),
+        ("pw2d2", 11120, 11248),
+        ("fc1", 11248, 24304),
+        ("fc2", 24304, 24592),
     ]
     for lname, lo, hi in expected_ranges:
         assert WEIGHT_OFFSETS[lname] == lo
@@ -97,11 +102,12 @@ def test_independent_layout_signed_bias_and_ood_envelope(params: CnnParams) -> N
 
     all_biases = np.concatenate([getattr(params, f"{lname}_b") for lname in LAYER_NAMES])
     assert len(all_biases) == 486
-    assert struct.unpack("<486i", image[24560:26504]) == tuple(all_biases)
-    assert image[26504:26524] == bytes(i % 24 for i in range(20))
+    assert struct.unpack("<486i", image[24592:26536]) == tuple(all_biases)
+    assert image[26536:26556] == bytes(i % 24 for i in range(20))
+    assert struct.unpack("<I", image[26556:26560])[0] == (6 << 3)
     assert encode_weight_image(decode_weight_image(image, 6)) == image
 
-    # Verify enabled OOD calibration envelope at 32752..32767 (0x7FF0..0x7FFF)
+    # Verify enabled OOD calibration envelope at 26608..26623 (0x67F0..0x67FF)
     params.ood_envelope = OodEnvelope(
         enabled=True,
         margin_min=4,
@@ -114,13 +120,33 @@ def test_independent_layout_signed_bias_and_ood_envelope(params: CnnParams) -> N
         active_classes=5,
     )
     img_ood = encode_weight_image(params)
-    assert img_ood[26524:32752] == bytes(6228)
+    assert img_ood[26560:26608] == bytes(48)
+    assert struct.unpack("<I", img_ood[26556:26560])[0] == (5 << 3)
     unpacked_ood = struct.unpack("<HBBHHHHHBB", img_ood[OOD_OFFSET : OOD_OFFSET + 16])
     assert unpacked_ood == (OOD_MAGIC, 4, 115, 12, 512, 9, 1024, 128, 5, 0)
     dec_ood = decode_weight_image(img_ood, 6)
     assert dec_ood.ood_envelope == params.ood_envelope
     assert dec_ood.active_classes == 5
     assert encode_weight_image(dec_ood) == img_ood
+
+
+def test_4ch_mode_encode_decode_roundtrip(params: CnnParams) -> None:
+    rng = np.random.default_rng(999)
+    params.mode_in_ch = MODE_IN_CH_4CH
+    params.ch_pool_2d = True
+    params.shift_stem_k3 = params.shift_stem_k7 = 9
+    params.stem_g0_w = rng.integers(-127, 128, size=STEM_4CH_SHAPE, dtype=np.int8)
+    params.stem_g1_w = rng.integers(-127, 128, size=STEM_4CH_SHAPE, dtype=np.int8)
+    img = encode_weight_image(params)
+    assert len(img) == 26624
+    assert struct.unpack("<96b", img[0:96]) == tuple(params.stem_g0_w.reshape(-1))
+    assert struct.unpack("<96b", img[96:192]) == tuple(params.stem_g1_w.reshape(-1))
+    assert struct.unpack("<I", img[26556:26560])[0] == (2 | (1 << 2) | (6 << 3))
+    dec = decode_weight_image(img, 6)
+    assert dec.mode_in_ch == 2 and dec.ch_pool_2d is True
+    np.testing.assert_array_equal(dec.stem_g0_w, params.stem_g0_w)
+    np.testing.assert_array_equal(dec.stem_g1_w, params.stem_g1_w)
+    assert encode_weight_image(dec) == img
 
 
 @pytest.mark.parametrize(
@@ -137,6 +163,7 @@ def test_independent_layout_signed_bias_and_ood_envelope(params: CnnParams) -> N
         ("fc1_w", np.zeros((48, 128), dtype=np.int8)),
         ("fc2_w", np.zeros((13, 48), dtype=np.int8)),
         ("fc2_w", np.ones((6, 48)) * 0.5),
+        ("mode_in_ch", 1),
     ],
 )
 def test_encode_rejects_bad_values(params: CnnParams, field: str, value) -> None:
@@ -145,7 +172,10 @@ def test_encode_rejects_bad_values(params: CnnParams, field: str, value) -> None
         encode_weight_image(params)
 
 
-@pytest.mark.parametrize("kind", ["short", "long", "high", "negative", "padding", "bad_ood", "shift", "classes"])
+@pytest.mark.parametrize(
+    "kind",
+    ["short", "long", "high", "negative", "padding", "stem_pad", "bad_ood", "bad_flag_rsv", "bad_mode", "shift", "classes"],
+)
 def test_decode_rejects_incomplete_or_truncating(params: CnnParams, kind: str) -> None:
     image = list(encode_weight_image(params))
     classes = 6
@@ -158,11 +188,17 @@ def test_decode_rejects_incomplete_or_truncating(params: CnnParams, kind: str) -
     if kind == "negative":
         image[3] = -1
     if kind == "padding":
-        image[30000] = 1
+        image[26580] = 1
+    if kind == "stem_pad":
+        image[170] = 1
     if kind == "bad_ood":
-        image[32767] = 1
+        image[26623] = 1
+    if kind == "bad_flag_rsv":
+        image[26557] = 1
+    if kind == "bad_mode":
+        image[26556] = (image[26556] & 0xFC) | 1
     if kind == "shift":
-        image[26504] = 24
+        image[26536] = 24
     if kind == "classes":
         classes = 13
     with pytest.raises(ValueError):
@@ -203,10 +239,10 @@ def test_twiddle_width_crc_and_roundtrip() -> None:
     assert image[tw["flash_offset"] : tw["flash_offset"] + 128] == packed
     assert int(tw["crc32"], 16) == (binascii.crc32(packed) & 0xFFFFFFFF)
     assert tw["word_bits"] == 32
-    assert manifest["version"] == VERSION == 4
-    assert manifest["payload_representation_version"] == PAYLOAD_REPRESENTATION_VERSION == 4
+    assert manifest["version"] == VERSION == 5
+    assert manifest["payload_representation_version"] == PAYLOAD_REPRESENTATION_VERSION == 5
     assert manifest["entry_count"] == 6
-    assert manifest["boot_rom_depth"] == BOOT_ROM_DEPTH == 114688
+    assert manifest["boot_rom_depth"] == BOOT_ROM_DEPTH == 81920
     assert len(image) <= BOOT_ROM_DEPTH
 
 
@@ -222,7 +258,7 @@ def test_actual_rom_mirrors_and_provenance() -> None:
 
     info = provenance(ROOT)
     assert info["model_architecture"] == "BioTF-MinGRU"
-    assert info["cnn_tile_bytes"] == 32768
+    assert info["cnn_tile_bytes"] == 26624
     for name, model in info["models"].items():
         assert model["modality"] == name and len(model["ordered_classes"]) == model["class_count"] == 6
         assert len(model["model_id"]) == 64
@@ -321,7 +357,7 @@ def test_system_image_allowlist_and_required_models(fault: str) -> None:
         entries[0].payload = entries[0].payload[:-1]
     if fault == "cnn_shift":
         payload = bytearray(entries[0].payload)
-        payload[26504] = 24
+        payload[26536] = 24
         entries[0].payload = bytes(payload)
     if fault == "dst":
         entries[0].ddr_addr = 0x4000
