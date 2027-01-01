@@ -1,0 +1,225 @@
+{
+  "spec_version": "1.0.0",
+  "policy": "HUMAN_MANUAL_ONLY_NO_AUTO_LAYOUT",
+  "target_carriers": {
+    "mixed_signal_primary": {
+      "platform": "Caravan (ChipFoundry/Efabless SKY130)",
+      "digital_gpio_count": 27,
+      "analog_bare_pad_count": 11,
+      "user_area_note": "Analog AFE macro placed at top near io_analog[0..10] bare pads; non-AI digital placed lower-left/center; AI boundary reserved lower-right/center."
+    },
+    "digital_only_discrete_adc_option": {
+      "platform": "Caravel (ChipFoundry/Efabless SKY130)",
+      "digital_gpio_count": 38,
+      "analog_bare_pad_count": 0,
+      "user_area_note": "All 38 pins operate as digital GPIOs supporting discrete external ADCs (MCP3204, ADS131M04, ADS1299-4) plus full SPI TFT and DFT expansion."
+    }
+  },
+  "power_domains": [
+    {
+      "domain_id": "PD_DIG_NONAI",
+      "pwr_net": "vccd1",
+      "gnd_net": "vssd1",
+      "nominal_voltage_v": 1.8,
+      "isolation": "Standard SKY130 p-substrate with dedicated met4/met5 power ring; separated from vdda1 by >= 20 um isolation moat and double guard ring.",
+      "blocks": [
+        "wishbone_apb_bridge",
+        "asic_boot_diag_ctrl",
+        "watchdog_timer",
+        "spi_master",
+        "i2c_master",
+        "sensor_acq_ctrl",
+        "spi_tft_ctrl",
+        "uart_waveform_streamer",
+        "sram_wrapper_sky130_nonai"
+      ]
+    },
+    {
+      "domain_id": "PD_ANALOG_AFE",
+      "pwr_net": "vdda1",
+      "gnd_net": "vssa1",
+      "nominal_voltage_v": 1.8,
+      "isolation": "Dedicated deep N-well (dnwell) island where required, enclosed by double guard ring (inner p+ substrate ring tied to quiet vssa1, outer n-well ring tied to vdda1). Zero digital signals routed over analog island.",
+      "blocks": [
+        "afe_biopotential_channel_0",
+        "afe_bias_vcm_ref",
+        "afe_cal_bypass_mux"
+      ],
+      "safety_note": "Caravan io_analog[0..10] lack on-chip ESD diodes; external board-level ESD protection mandatory. Bench/phantom testing only — never connect to a real human."
+    },
+    {
+      "domain_id": "PD_AI_BOUNDARY",
+      "pwr_net": "vccd2",
+      "gnd_net": "vssd2",
+      "nominal_voltage_v": 1.8,
+      "isolation": "Reserved independent power domain / strap ring so future BioTF-MinGRU AI accelerator + 32 KiB/tile SRAM banks can be power-gated or isolated from sensor acquisition rails.",
+      "blocks": [
+        "ai_subsystem_boundary_placeholder"
+      ]
+    },
+    {
+      "domain_id": "PD_PAD_IO",
+      "pwr_net": "vddio",
+      "gnd_net": "vssio",
+      "nominal_voltage_v": 3.3,
+      "isolation": "Managed by Caravel/Caravan padframe ring; user project accesses only core 1.8 V domain signals plus bare analog pass-through pads on Caravan."
+    }
+  ],
+  "clock_domains": [
+    {
+      "domain_id": "CLK_WB_SYS",
+      "source": "Caravel/Caravan wb_clk_i",
+      "primary_freq_mhz": 25.0,
+      "sensitivity_freq_mhz": 50.0,
+      "consumers": [
+        "wishbone_apb_bridge",
+        "asic_boot_diag_ctrl",
+        "watchdog_timer",
+        "spi_master",
+        "i2c_master",
+        "sensor_acq_ctrl",
+        "spi_tft_ctrl",
+        "uart_waveform_streamer",
+        "sram_wrapper_sky130_nonai"
+      ]
+    },
+    {
+      "domain_id": "CLK_EXT_ASYNC_DRDY",
+      "source": "External ADC DRDY pad input (drdy_i)",
+      "synchronization": "2-FF synchronizer + edge detector inside sensor_acq_ctrl on CLK_WB_SYS.",
+      "notes": "No direct combinational path from drdy_i into FSM state or FIFO write enable."
+    },
+    {
+      "domain_id": "CLK_DERIVED_IO",
+      "source": "Divider-generated from CLK_WB_SYS (registered outputs, not secondary clock trees)",
+      "signals": [
+        "spi_master.spi_sclk_o",
+        "i2c_master.scl_oe_o",
+        "spi_tft_ctrl.tft_sclk_o",
+        "uart_waveform_streamer.uart_tx_o"
+      ]
+    }
+  ],
+  "reset_domains": [
+    {
+      "domain_id": "RST_WB_POR",
+      "signal": "wb_rst_i",
+      "polarity": "active_high_external",
+      "internal_derived": "presetn (synchronous active-low inside non-AI APB3 subsystem)"
+    },
+    {
+      "domain_id": "RST_WDT_SOFT",
+      "signal": "watchdog_timer.wdt_reset_o",
+      "polarity": "active_high_pulse",
+      "behavior": "Latched in asic_boot_diag_ctrl reset-cause register; triggers safe diagnostic fallback if repeated."
+    },
+    {
+      "domain_id": "RST_CPU_HOLD",
+      "signal": "asic_boot_diag_ctrl.cpu_hold_rst_o",
+      "polarity": "active_high",
+      "behavior": "Holds host/AI compute in reset during SPI Flash CRC-32 boot validation or DFT/BIST diagnostic mode."
+    }
+  ],
+  "partitions": [
+    {
+      "partition_id": "P0_WB_APB_BRIDGE",
+      "apb_slot": "fabric_root",
+      "base_offset": "N/A",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "south_west_near_management_wishbone_pins",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P1_BOOT_DIAG_CTRL",
+      "apb_slot": 0,
+      "base_offset": "0x0000",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "south_west_adjacent_to_bridge_and_flash_pads",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P2_WATCHDOG_TIMER",
+      "apb_slot": 1,
+      "base_offset": "0x0100",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "south_west_grouped_with_p0_for_500cell_manual_trial",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P3_SPI_MASTER",
+      "apb_slot": 2,
+      "base_offset": "0x0200",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "west_edge_near_sensor_gpio_7_to_13",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P4_I2C_MASTER",
+      "apb_slot": 3,
+      "base_offset": "0x0300",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "east_edge_near_gpio_31_32",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P5_SENSOR_ACQ_CTRL",
+      "apb_slot": 4,
+      "base_offset": "0x0400",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "center_west_short_path_to_spi_and_drdy",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P6_SPI_TFT_CTRL",
+      "apb_slot": 5,
+      "base_offset": "0x0500",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "north_east_edge_near_gpio_25_30",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P7_UART_WAVEFORM_STREAMER",
+      "apb_slot": 6,
+      "base_offset": "0x0600",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "east_edge_near_gpio_33_34",
+      "keepout_halo_um": 4.0
+    },
+    {
+      "partition_id": "P8_NONAI_SRAM_WRAPPER",
+      "apb_slot": "bist_scratch",
+      "base_offset": "internal_bist",
+      "power_domain": "PD_DIG_NONAI",
+      "placement_region": "south_center_separated_from_analog_and_ai_sram",
+      "keepout_halo_um": 10.0,
+      "macro_hook": "sky130_sram_2kbyte_1rw1r_32x512_8 (optional banked OpenRAM macro)"
+    },
+    {
+      "partition_id": "P9_ANALOG_AFE_ISLAND",
+      "apb_slot": "analog_direct",
+      "base_offset": "N/A",
+      "power_domain": "PD_ANALOG_AFE",
+      "placement_region": "north_top_adjacent_to_caravan_io_analog_0_to_10",
+      "keepout_halo_um": 20.0,
+      "guard_ring": "double_guard_ring_psub_vssa1_and_nwell_vdda1"
+    },
+    {
+      "partition_id": "P10_AI_BIOTF_MINGRU_BOUNDARY",
+      "apb_slot": 7,
+      "base_offset": "0x0700",
+      "power_domain": "PD_AI_BOUNDARY",
+      "placement_region": "south_east_reserved_keepout",
+      "keepout_halo_um": 12.0,
+      "parameterized_contract": {
+        "architecture_target": "BioTF-MinGRU",
+        "ai_sram_tile_kib": 32,
+        "ai_tile_count": "PARAMETERIZED_TBD",
+        "ai_macro_width_um": "PARAMETERIZED_TBD",
+        "ai_macro_height_um": "PARAMETERIZED_TBD",
+        "apb_slot_offset": "0x0700",
+        "stream_handoff": "sample_valid/sample_data[15:0]/sample_ch[3:0]/irq",
+        "legacy_note": "Replaces legacy 10 KiB SRAM / 24 MHz assumption; non-AI floorplan MUST NOT hardcode AI macro area or pin pitch until BioTF-MinGRU synthesis finishes."
+      }
+    }
+  ]
+}

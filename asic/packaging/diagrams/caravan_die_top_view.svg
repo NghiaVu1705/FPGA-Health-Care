@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600" viewBox="0 0 1600 1600" font-family="Helvetica, Arial, sans-serif">
+<defs>
+  <pattern id="hatchReserved" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+    <line x1="0" y1="0" x2="0" y2="8" stroke="#d97706" stroke-width="2" stroke-opacity="0.55"/>
+  </pattern>
+  <pattern id="hatchMoat" width="6" height="6" patternTransform="rotate(-45)" patternUnits="userSpaceOnUse">
+    <line x1="0" y1="0" x2="0" y2="6" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.35"/>
+  </pattern>
+  <marker id="arrowDark" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+    <polygon points="0 0, 8 3, 0 6" fill="#0f172a"/>
+  </marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1600" fill="#f8fafc"/>
+<rect x="0.00" y="0.00" width="1600.00" height="74.00" fill="#0f172a" stroke="none" stroke-width="1.00"/>
+<text x="28.00" y="32.00" font-size="21.5" fill="#ffffff" font-weight="bold" text-anchor="start">Caravan SKY130A Full-Die Top View — Harness vs User Analog Project Wrapper (Wave 3 RC2)</text>
+<text x="28.00" y="58.00" font-size="12.5" fill="#cbd5e1" font-weight="normal" text-anchor="start">Full Die: 3588 × 5188 µm (18.61 mm²)  |  Wrapper: 2920 × 3520 µm (10.28 mm²)  |  63 Bond Pads  |  ILLUSTRATION ONLY — SEPARATE FROM PRODUCTION GDS</text>
+<rect x="108.00" y="124.00" width="917.00" height="1317.00" fill="#e2e8f0" stroke="#334155" stroke-width="2.00" stroke-dasharray="6,3"/>
+<text x="566.50" y="116.00" font-size="10.5" fill="#334155" font-weight="bold" text-anchor="middle">FOUNDRY SEAL RING (OUTSIDE PADFRAME — NOT IN USER GDS)  |  NORTH: 11 BARE ANALOG PADS mprj_io[14..24] (NO ON-CHIP ESD)</text>
+<rect x="118.00" y="134.00" width="897.00" height="1297.00" fill="#dbeafe" stroke="#1e3a8a" stroke-width="2.20"/>
+<rect x="180.50" y="196.50" width="772.00" height="1172.00" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.20"/>
+<rect x="180.50" y="1136.00" width="772.00" height="232.50" fill="#cffafe" stroke="#0e7490" stroke-width="1.20" stroke-dasharray="5,3"/>
+<text x="566.50" y="1167.25" font-size="10.5" fill="#155e75" font-weight="bold" text-anchor="middle">CARAVAN MANAGEMENT SoC (HARNESS OWNED — RISC-V, HKSPI, FLASH, PLL)</text>
+<rect x="193.40" y="1225.15" width="101.55" height="109.47" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<text x="244.18" y="1282.89" font-size="8.0" fill="#083344" font-weight="bold" text-anchor="middle">RAM128_0</text>
+<rect x="316.38" y="1225.15" width="101.55" height="109.47" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<text x="367.15" y="1282.89" font-size="8.0" fill="#083344" font-weight="bold" text-anchor="middle">RAM128_1</text>
+<rect x="620.88" y="1237.65" width="101.55" height="109.47" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<text x="671.65" y="1295.39" font-size="8.0" fill="#083344" font-weight="bold" text-anchor="middle">RAM128_2</text>
+<rect x="436.60" y="1334.12" width="14.25" height="10.92" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<rect x="557.12" y="1307.62" width="25.00" height="25.00" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<rect x="833.38" y="1193.12" width="102.55" height="137.75" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<text x="884.65" y="1265.00" font-size="8.0" fill="#083344" font-weight="bold" text-anchor="middle">housekeeping_alt</text>
+<rect x="619.38" y="1147.12" width="37.52" height="5.00" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<rect x="911.55" y="1337.22" width="8.88" height="8.85" fill="#67e8f9" stroke="#0e7490" stroke-width="0.90" fill-opacity="0.75"/>
+<rect x="199.63" y="202.60" width="730.00" height="880.00" fill="#ffffff" stroke="#0f172a" stroke-width="2.40"/>
+<text x="564.63" y="214.60" font-size="10.5" fill="#0f172a" font-weight="bold" text-anchor="middle">user_analog_project_wrapper  (USER GDS: 2920 × 3520 µm)</text>
+<rect x="204.63" y="373.85" width="720.00" height="29.75" fill="url(#hatchMoat)" stroke="#475569" stroke-width="1.00" stroke-dasharray="4,2"/>
+<text x="564.63" y="392.23" font-size="8.5" fill="#334155" font-weight="bold" text-anchor="middle">ISOLATION MOAT (119 µm) — 41 SHIELDED ANALOG/ADC CONTROL SIGNALS</text>
+<rect x="705.13" y="803.85" width="203.00" height="262.50" fill="url(#hatchReserved)" stroke="#b45309" stroke-width="2.00" stroke-dasharray="6,3"/>
+<rect x="717.13" y="901.10" width="179.00" height="68.00" fill="#fffbeb" stroke="#d97706" stroke-width="1.00" rx="4.00" fill-opacity="0.93"/>
+<text x="806.63" y="921.10" font-size="10.5" fill="#92400e" font-weight="bold" text-anchor="middle">AI_BIOTFM_KEEP_OUT</text>
+<text x="806.63" y="937.10" font-size="8.8" fill="#b45309" font-weight="bold" text-anchor="middle">RESERVED — NOT INTEGRATED</text>
+<text x="806.63" y="951.10" font-size="7.8" fill="#78350f" font-weight="normal" text-anchor="middle">0.853 mm² | 126 pads | vccd2/vssd2</text>
+<text x="806.63" y="963.10" font-size="7.4" fill="#78350f" font-weight="normal" text-anchor="middle">(0 fake transistors)</text>
+<rect x="319.63" y="221.35" width="490.00" height="152.50" fill="#f5d0fe" stroke="#a21caf" stroke-width="1.40" rx="2.00"/>
+<text x="564.63" y="294.85" font-size="9.5" fill="#0f172a" font-weight="bold" text-anchor="middle">Analog Subsystem (100% Transistor-Level)</text>
+<text x="564.63" y="306.35" font-size="9.5" fill="#0f172a" font-weight="normal" text-anchor="middle">1960×610 µm | DNW + Guard Ring | vdda1/vssa1</text>
+<rect x="226.63" y="407.22" width="260.31" height="100.88" fill="#fed7aa" stroke="#c2410c" stroke-width="1.40" rx="2.00"/>
+<text x="356.79" y="455.66" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">OpenRAM 2 KiB</text>
+<text x="356.79" y="465.66" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">(64×256_8)</text>
+<rect x="436.63" y="982.14" width="72.50" height="79.46" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="472.88" y="1019.87" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">wb_apb</text>
+<text x="472.88" y="1029.87" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">bridge</text>
+<rect x="421.38" y="517.99" width="99.18" height="105.62" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="470.98" y="568.79" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">wdt</text>
+<text x="470.98" y="578.79" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">timer</text>
+<rect x="430.63" y="844.12" width="81.12" height="87.98" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="471.20" y="886.11" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">i2c</text>
+<text x="471.20" y="896.11" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">master</text>
+<rect x="526.06" y="490.44" width="115.51" height="147.44" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="583.81" y="562.16" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">spi</text>
+<text x="583.81" y="572.16" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">master</text>
+<rect x="472.98" y="642.88" width="168.59" height="188.26" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="557.27" y="740.01" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">spi_tft_ctrl</text>
+<rect x="516.63" y="836.14" width="184.05" height="228.46" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="608.66" y="948.37" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">uart_waveform</text>
+<text x="608.66" y="958.37" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">_streamer</text>
+<rect x="219.63" y="811.27" width="187.85" height="231.33" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="313.56" y="924.94" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">asic_boot</text>
+<text x="313.56" y="934.94" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">_diag_ctrl</text>
+<rect x="511.22" y="413.02" width="130.35" height="73.41" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="576.39" y="447.73" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">analog</text>
+<text x="576.39" y="457.73" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">_ctrl_if</text>
+<rect x="649.57" y="411.98" width="258.57" height="388.96" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="778.85" y="604.46" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">sensor_acq_ctrl</text>
+<text x="778.85" y="614.46" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">(1034×1556 µm)</text>
+<rect x="240.13" y="529.60" width="147.48" height="247.15" fill="#a7f3d0" stroke="#047857" stroke-width="1.40" rx="2.00"/>
+<text x="313.88" y="651.18" font-size="8.0" fill="#0f172a" font-weight="bold" text-anchor="middle">asic_top_glue</text>
+<text x="313.88" y="661.18" font-size="8.0" fill="#0f172a" font-weight="normal" text-anchor="middle">(590×989 µm)</text>
+<rect x="498.63" y="1080.05" width="424.22" height="1.18" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.40" rx="2.00"/>
+<text x="710.74" y="1076.05" font-size="7.2" fill="#1e40af" font-weight="bold" text-anchor="middle">asic_la_tie_bank (96× conb_1 LO)</text>
+<rect x="352.88" y="1406.19" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="557.12" y="1406.19" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="488.62" y="1406.19" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="625.62" y="1406.19" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="694.12" y="1406.19" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="762.62" y="1406.19" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="1289.12" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="560.12" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="503.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="447.62" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="336.12" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.13" y="224.62" width="17.50" height="15.00" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="903.62" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="776.37" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="712.12" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="600.87" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="473.62" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="1232.62" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="407.87" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="344.87" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="280.62" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="216.37" y="141.37" width="15.00" height="17.50" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="220.13" width="17.50" height="15.00" fill="#d946ef" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="432.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="486.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="540.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="594.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="648.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="1176.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="702.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="756.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="915.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="969.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="1023.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="1077.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="1131.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.31" y="1185.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="1119.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="1063.62" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="1007.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="950.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="729.38" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="672.88" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.20" y="616.62" width="17.50" height="15.00" fill="#10b981" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="286.04" y="1406.34" width="15.00" height="17.50" fill="#06b6d4" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="1329.13" width="17.50" height="15.00" fill="#2563eb" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.13" y="279.62" width="17.50" height="15.00" fill="#2563eb" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="274.13" width="17.50" height="15.00" fill="#2563eb" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="898.38" y="1406.13" width="15.00" height="17.50" fill="#ef4444" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.13" y="391.12" width="17.50" height="15.00" fill="#ef4444" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.13" y="784.37" width="17.50" height="15.00" fill="#ef4444" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="810.38" width="17.50" height="15.00" fill="#ef4444" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="1276.38" width="17.50" height="15.00" fill="#f59e0b" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="326.88" width="17.50" height="15.00" fill="#f59e0b" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="218.38" y="1406.13" width="15.00" height="17.50" fill="#991b1b" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="839.37" y="141.37" width="15.00" height="17.50" fill="#991b1b" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.13" y="894.62" width="17.50" height="15.00" fill="#991b1b" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="379.63" width="17.50" height="15.00" fill="#991b1b" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="421.38" y="1406.13" width="15.00" height="17.50" fill="#1e3a8a" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="990.13" y="839.37" width="17.50" height="15.00" fill="#1e3a8a" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="125.37" y="863.13" width="17.50" height="15.00" fill="#1e3a8a" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="831.13" y="1406.13" width="15.00" height="17.50" fill="#92400e" stroke="#0f172a" stroke-width="0.80"/>
+<rect x="536.62" y="141.37" width="15.00" height="17.50" fill="#92400e" stroke="#0f172a" stroke-width="0.80"/>
+<text x="102.00" y="315.58" font-size="10.0" fill="#0f172a" font-weight="bold" text-anchor="end">WEST (21)</text>
+<text x="102.00" y="341.52" font-size="8.6" fill="#a21caf" font-weight="normal" text-anchor="end">mprj_io[24]</text>
+<text x="102.00" y="367.46" font-size="8.2" fill="#475569" font-weight="normal" text-anchor="end">vccd2/vddio/vssa2</text>
+<text x="102.00" y="574.98" font-size="8.6" fill="#047857" font-weight="normal" text-anchor="end">mprj_io[25..31]</text>
+<text x="102.00" y="600.92" font-size="8.6" fill="#047857" font-weight="normal" text-anchor="end">↔ io[14..20]</text>
+<text x="102.00" y="808.44" font-size="8.6" fill="#b45309" font-weight="normal" text-anchor="end">vdda2 / vssd2</text>
+<text x="102.00" y="1015.96" font-size="8.6" fill="#047857" font-weight="normal" text-anchor="end">mprj_io[32..37]</text>
+<text x="102.00" y="1041.90" font-size="8.6" fill="#047857" font-weight="normal" text-anchor="end">↔ io[21..26]</text>
+<text x="102.00" y="1288.33" font-size="8.6" fill="#1e3a8a" font-weight="normal" text-anchor="end">vddio / vccd</text>
+<text x="1029.00" y="289.64" font-size="9.6" fill="#0f172a" font-weight="bold" text-anchor="start">EAST (20)</text>
+<text x="1029.00" y="315.58" font-size="8.3" fill="#a21caf" font-weight="normal" text-anchor="start">mprj_io[14]</text>
+<text x="1029.00" y="341.52" font-size="8.2" fill="#1d4ed8" font-weight="normal" text-anchor="start">vccd1 / io13</text>
+<text x="1029.00" y="497.16" font-size="8.3" fill="#b91c1c" font-weight="normal" text-anchor="start">vdda1 /</text>
+<text x="1029.00" y="517.91" font-size="8.3" fill="#047857" font-weight="normal" text-anchor="start">io[12..7]</text>
+<text x="1029.00" y="539.96" font-size="8.0" fill="#047857" font-weight="normal" text-anchor="start">(SPI/DRDY)</text>
+<text x="1029.00" y="808.44" font-size="8.0" fill="#475569" font-weight="normal" text-anchor="start">vdda1_2 /</text>
+<text x="1029.00" y="829.19" font-size="8.0" fill="#475569" font-weight="normal" text-anchor="start">vssd1 /</text>
+<text x="1029.00" y="849.94" font-size="8.0" fill="#475569" font-weight="normal" text-anchor="start">vssa1_2</text>
+<text x="1029.00" y="1067.84" font-size="8.3" fill="#047857" font-weight="normal" text-anchor="start">mprj_io[6..0]</text>
+<text x="1029.00" y="1093.78" font-size="8.0" fill="#047857" font-weight="normal" text-anchor="start">(Flash/Boot)</text>
+<text x="566.50" y="1463.00" font-size="10.5" fill="#0f172a" font-weight="bold" text-anchor="middle">SOUTH (11 pads): vssa | resetb | clock | vssd | flash_csb/clk/io0/io1 | gpio | vssio | vdda</text>
+<text x="566.50" y="1480.00" font-size="9.5" fill="#475569" font-weight="normal" text-anchor="middle">(Wrapper South edge inside die: wb_*, wbs_*, la_data_in/out[31:0], la_data_out[127:32]→asic_la_tie_bank, user_irq[2:0])</text>
+<rect x="1138.00" y="108.00" width="438.00" height="1390.00" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.40" rx="8.00"/>
+<text x="1158.00" y="136.00" font-size="13.0" fill="#0f172a" font-weight="bold" text-anchor="start">COLOR LEGEND</text>
+<rect x="1158.00" y="154.00" width="18.00" height="14.00" fill="#f5d0fe" stroke="#a21caf" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="165.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">Analog Subsystem (RC2: CDM ESD + FILLOBS*, vdda1/vssa1)</text>
+<rect x="1158.00" y="176.00" width="18.00" height="14.00" fill="#a7f3d0" stroke="#047857" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="187.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">Digital Hard Macros (10/10 verified, vccd1/vssd1)</text>
+<rect x="1158.00" y="198.00" width="18.00" height="14.00" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="209.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">asic_la_tie_bank (96× conb_1 LO, 0 vssd1 metal short)</text>
+<rect x="1158.00" y="220.00" width="18.00" height="14.00" fill="#fed7aa" stroke="#c2410c" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="231.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">OpenRAM 2 KiB (Gate 1 BLOCKED → CF_SRAM_1024x32)</text>
+<rect x="1158.00" y="242.00" width="18.00" height="14.00" fill="#fffbeb" stroke="#b45309" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="253.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">AI_BIOTFM_KEEP_OUT — RESERVED (NOT INTEGRATED)</text>
+<rect x="1158.00" y="264.00" width="18.00" height="14.00" fill="#cffafe" stroke="#0e7490" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="275.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">Caravan Mgmt SoC / HKSPI / RAM128 (Harness)</text>
+<rect x="1158.00" y="286.00" width="18.00" height="14.00" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.20" rx="2.00"/>
+<text x="1184.00" y="297.00" font-size="9.3" fill="#1e293b" font-weight="normal" text-anchor="start">Caravan Padframe chip_io_alt (63 pads, Harness)</text>
+<text x="1158.00" y="318.00" font-size="11.5" fill="#0f172a" font-weight="bold" text-anchor="start">BOND PAD TYPES (63 FROM caravan.def)</text>
+<rect x="1158.00" y="337.00" width="14.00" height="12.00" fill="#d946ef" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="347.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">11× Bare Analog (mprj_io[14..24]) NO_ESD</text>
+<rect x="1158.00" y="357.00" width="14.00" height="12.00" fill="#10b981" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="367.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">27× User Digital GPIO (w/ ESD)</text>
+<rect x="1158.00" y="377.00" width="14.00" height="12.00" fill="#06b6d4" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="387.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">7× Mgmt/Boot (resetb, clk, flash, gpio)</text>
+<rect x="1158.00" y="397.00" width="14.00" height="12.00" fill="#ef4444" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="407.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">4× Analog Supply (vdda, vdda1, vdda2)</text>
+<rect x="1158.00" y="417.00" width="14.00" height="12.00" fill="#991b1b" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="427.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">4× Analog Ground (vssa, vssa1, vssa2)</text>
+<rect x="1158.00" y="437.00" width="14.00" height="12.00" fill="#2563eb" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="447.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">3× Digital Supply (vccd, vccd1, vccd2)</text>
+<rect x="1158.00" y="457.00" width="14.00" height="12.00" fill="#1e3a8a" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="467.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">3× Digital Ground (vssd, vssd1, vssd2)</text>
+<rect x="1158.00" y="477.00" width="14.00" height="12.00" fill="#f59e0b" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="487.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">2× IO Supply (vddio, vddio_2)</text>
+<rect x="1158.00" y="497.00" width="14.00" height="12.00" fill="#92400e" stroke="#0f172a" stroke-width="0.70"/>
+<text x="1180.00" y="507.00" font-size="9.4" fill="#334155" font-weight="normal" text-anchor="start">2× IO Ground (vssio, vssio_2)</text>
+<text x="1158.00" y="532.00" font-size="11.5" fill="#0f172a" font-weight="bold" text-anchor="start">OWNERSHIP &amp; SAFETY BOUNDARY</text>
+<text x="1158.00" y="552.00" font-size="10.2" fill="#1e3a8a" font-weight="bold" text-anchor="start">Foundry / Caravan Harness:</text>
+<text x="1164.00" y="569.00" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• Outer seal ring around 3588×5188 µm die.</text>
+<text x="1164.00" y="584.50" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• Padframe (chip_io_alt), 63 bond pads.</text>
+<text x="1164.00" y="600.00" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• Mgmt SoC, HKSPI, 3×RAM128, PLL, POR.</text>
+<text x="1164.00" y="615.50" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• On-chip ESD on digital GPIOs &amp; rails.</text>
+<text x="1158.00" y="640.00" font-size="10.2" fill="#047857" font-weight="bold" text-anchor="start">User Wrapper (user_analog_project_wrapper.gds):</text>
+<text x="1164.00" y="657.00" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• Exact 2920×3520 µm prBoundary (no seal ring).</text>
+<text x="1164.00" y="672.50" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• Analog + 119 µm moat + CDM ESD + FILLOBS*.</text>
+<text x="1164.00" y="688.00" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• 10/10 L2 + LA tie bank + 1,244 nets (RC2 8/8).</text>
+<text x="1164.00" y="703.50" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• AI_BIOTFM_KEEP_OUT reserved (0 fake FETs).</text>
+<text x="1158.00" y="728.00" font-size="10.2" fill="#b91c1c" font-weight="bold" text-anchor="start">External PCB / OSAT Responsibility:</text>
+<text x="1164.00" y="745.00" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• External PCB TVS REQUIRED on io_analog[10:0].</text>
+<text x="1164.00" y="760.50" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• Package TENTATIVE / BLOCKED (NOT ORDERED).</text>
+<text x="1164.00" y="776.00" font-size="9.3" fill="#334155" font-weight="normal" text-anchor="start">• 0 Caravan PCB yet; bench/phantom only.</text>
+<rect x="1156.00" y="806.50" width="402.00" height="114.00" fill="#fff1f2" stroke="#e11d48" stroke-width="1.40" rx="5.00"/>
+<text x="1168.00" y="826.50" font-size="10.0" fill="#9f1239" font-weight="bold" text-anchor="start">CRITICAL WARNING — BARE ANALOG PADS</text>
+<text x="1168.00" y="843.50" font-size="9.1" fill="#881337" font-weight="normal" text-anchor="start">mprj_io[14..24] ↔ io_analog[0..10] are bare pads</text>
+<text x="1168.00" y="857.50" font-size="9.1" fill="#881337" font-weight="normal" text-anchor="start">with NO harness ESD (io_clamp[2:0] unused).</text>
+<text x="1168.00" y="872.50" font-size="9.1" fill="#881337" font-weight="normal" text-anchor="start">Wave 3 RC2 adds on-chip dual-rail CDM diodes</text>
+<text x="1168.00" y="886.50" font-size="9.1" fill="#881337" font-weight="normal" text-anchor="start">(1.91 pA, 93 fF) + 3×200Ω poly-R inside AFE.</text>
+<text x="1168.00" y="902.50" font-size="9.1" fill="#881337" font-weight="bold" text-anchor="start">→ External PCB TVS MANDATORY (IEC 61000-4-2).</text>
+<text x="1158.00" y="936.50" font-size="9.5" fill="#475569" font-weight="bold" text-anchor="start">SOURCES (Apache-2.0, pinned commits):</text>
+<text x="1158.00" y="951.50" font-size="8.6" fill="#64748b" font-weight="normal" text-anchor="start">• chipfoundry/caravel_user_project_analog @ 79fba45</text>
+<text x="1158.00" y="965.50" font-size="8.6" fill="#64748b" font-weight="normal" text-anchor="start">• chipfoundry/cf-precheck @ 053b6d2 (2026.11.05)</text>
+<text x="1158.00" y="979.50" font-size="8.6" fill="#64748b" font-weight="normal" text-anchor="start">• efabless/caravel @ 27cbe49 &amp; caravel_board @ 2812cfd</text>
+<text x="1158.00" y="993.50" font-size="8.6" fill="#64748b" font-weight="normal" text-anchor="start">• caravan_harness_boundary.json (run72 + wave3_rc2)</text>
+<rect x="0.00" y="1570.00" width="1600.00" height="30.00" fill="#fef3c7" stroke="#d97706" stroke-width="1.00"/>
+<text x="800.00" y="1589.00" font-size="11.0" fill="#92400e" font-weight="bold" text-anchor="middle">ILLUSTRATION ONLY — SEPARATE FROM PRODUCTION GDS  |  DO NOT MERGE INTO user_analog_project_wrapper.gds</text>
+</svg>

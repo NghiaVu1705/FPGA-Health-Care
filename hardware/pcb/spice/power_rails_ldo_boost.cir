@@ -1,0 +1,49 @@
+* Isolated Analog Power Rail Filter & LDO PSRR Attenuation Verification
+* Models Bo 1 isolated power path:
+*   B0505S-1WR3 (~100 kHz switching ripple) -> RC filter (10 ohm Basic C22859 + 10 uF X5R C19702)
+*   -> TPS7A2025PDBVR (+2.5V AVDD) / TPS7A3001DGNR (-2.5V AVSS) / LP5907MFX-3.3 (+3.3V DVDD_ISO)
+*   MLCC DC-bias derating: 10 uF X5R @ 5V -> ~6 uF effective; 22 uF 0805 X5R @ 2.5V -> ~12 uF effective.
+*
+* Evaluates RC filter attenuation across 1 kHz, 100 kHz, 1 MHz, 2 MHz + transient ripple attenuation.
+
+.title Isolated Analog Rail RC Filter & PSRR Verification
+
+* Stage 1: B0505S-1WR3 output + 10 ohm (C22859) + 10 uF effective=6uF (ESR=15 mOhm)
+V_src_p  vin_p 0 DC 0 AC 1 SIN(0 25m 100k)
+R_f1_p   vin_p vfilt_p 10
+C_f1_p   vfilt_p c1_esr_p 6u
+R_esr1_p c1_esr_p 0 15m
+
+* Second-stage post-LDO analog RC filter: 1 ohm + 22 uF (eff 12 uF, ESR=10 mOhm) + 100 nF local
+V_ldo_p  vldo_p 0 DC 0 AC 1 SIN(0 1m 100k)
+R_post_p vldo_p vavdd_p 1
+C_post_p vavdd_p cp_esr_p 12u
+R_esrp_p cp_esr_p 0 10m
+C_byp_p  vavdd_p 0 100n
+
+* LM2776 (-5V_ISO) charge pump ripple filter (~2 MHz): 10 ohm + 10 uF (eff 6 uF) -> TPS7A3001 input
+V_src_n  vin_n 0 DC 0 AC 1 SIN(0 25m 2Meg)
+R_f1_n   vin_n vfilt_n 10
+C_f1_n   vfilt_n c1_esr_n 6u
+R_esr1_n c1_esr_n 0 15m
+
+.control
+  ac dec 100 10 10Meg
+  meas ac rc_fc_hz     WHEN vdb(vfilt_p)=-3.0103
+  meas ac rc_1khz_db   FIND vdb(vfilt_p) AT=1k
+  meas ac rc_100khz_db FIND vdb(vfilt_p) AT=100k
+  meas ac rc_1mhz_db   FIND vdb(vfilt_p) AT=1Meg
+  meas ac rc_2mhz_db   FIND vdb(vfilt_n) AT=2Meg
+  meas ac post_100k_db FIND vdb(vavdd_p) AT=100k
+  meas ac post_1m_db   FIND vdb(vavdd_p) AT=1Meg
+  print rc_fc_hz rc_1khz_db rc_100khz_db rc_1mhz_db rc_2mhz_db post_100k_db post_1m_db
+
+  * Time-domain steady-state ripple check (after 500 us settling of 60 us RC tau)
+  tran 0.2u 600u 550u
+  meas tran vin_100k_pp  PP v(vin_p)   FROM=550u TO=600u
+  meas tran vfilt_100k_pp PP v(vfilt_p) FROM=550u TO=600u
+  meas tran vavdd_100k_pp PP v(vavdd_p) FROM=550u TO=600u
+  print vin_100k_pp vfilt_100k_pp vavdd_100k_pp
+.endc
+
+.end

@@ -1,0 +1,519 @@
+{
+  "schema_version": "2.1.0",
+  "project": "HealthCare_System Clinical Multi-Modal Vital-Signs Monitor (V2.1 — Print-Ready Mechanical Fixes, Real Sipeed Dock+SOM & 3S 12V Architecture)",
+  "tolerance_mm": 0.05,
+  "units": "mm",
+  "coordinate_system": {
+    "handedness": "right-handed",
+    "origin_mm": [0.0, 0.0, 0.0],
+    "origin_definition": "External bottom-left-front corner of bottom_cover_and_battery_bay (Z=0..3.0 mm bottom cover, Z=3.0..6.0 mm main_body floor, Z=9.0 mm PCB standoff tops).",
+    "axes": {
+      "+X": "Left to Right (0.0 = outer left wall, 234.0 = outer right wall)",
+      "+Y": "Front to Rear (0.0 = outer front wall, 160.0 = outer rear wall)",
+      "+Z": "Bottom to Top (0.0 = outer bottom face, 68.0 = outer rear top deck)"
+    },
+    "kicad_to_global_mapping": {
+      "note": "In KiCad PCB coordinates (+X right, +Y down), for a board of size (W_pcb, H_pcb) with top-left corner at (0, 0) in KiCad, any local CAD point (x_cad, y_cad) relative to board bottom-left-front corner maps to KiCad as: x_kicad = x_cad, y_kicad = H_pcb - y_cad. KiCad STEP export negates Y (+Y_step = -Y_kicad), so aligning board FR4 substrate min corner to (global_origin_x, global_origin_y, z_pcb_bottom) aligns 1:1 with global CAD coordinates.",
+      "recommended_kicad_board_origin": [0.0, 0.0]
+    }
+  },
+  "enclosure_outer_envelope": {
+    "width_x_mm": 234.0,
+    "depth_y_mm": 160.0,
+    "height_z_mm": 68.0,
+    "max_allowed_mm": [250.0, 175.0, 72.0],
+    "printer_bed_mm": [256.0, 256.0, 256.0],
+    "wall_thickness_mm": 3.0,
+    "min_wall_thickness_mm": 1.5,
+    "outer_corner_radius_mm": 4.5,
+    "inner_cavity_corner_radius_mm": 1.2,
+    "fdm_clearance_mm": 0.25,
+    "internal_cavity_x_mm": [3.0, 231.0],
+    "internal_cavity_y_mm": [3.0, 157.0],
+    "internal_floor_z_mm": 3.0,
+    "front_vertical_wall_height_z_mm": 29.0,
+    "front_bezel_tilt_deg": 16.5,
+    "slope_end_y_mm": 131.663,
+    "slope_length_v_mm": 137.318,
+    "rear_flat_top_y_mm": [131.663, 160.0],
+    "bezel_local_frame": {
+      "origin_global_mm": [0.0, 0.0, 29.0],
+      "u_axis": [1.0, 0.0, 0.0],
+      "v_axis_up_slope": [0.0, 0.9588197349, 0.2840153447],
+      "w_axis_outward_normal": [0.0, -0.2840153447, 0.9588197349],
+      "bezel_wall_thickness_w_mm": 3.0
+    },
+    "m3_heat_set_insert_boss": {
+      "insert_od_mm": 4.6,
+      "insert_depth_mm": 6.0,
+      "pilot_bore_dia_mm": 4.0,
+      "pilot_bore_depth_mm": 6.2,
+      "boss_od_mm": 8.4,
+      "pcb_standoff_top_z_mm": 9.0,
+      "floor_thickness_below_boss_mm": 3.0
+    }
+  },
+  "subsystems": {
+    "display_7inch_hdmi_ips": {
+      "description": "7-inch 1024x600 IPS HDMI Display mounted behind 16.5-deg front_bezel",
+      "module_envelope_uvw_mm": [165.0, 100.0, 7.5],
+      "active_viewing_window_uv_mm": [154.2, 85.9],
+      "bezel_u_range_mm": [12.0, 177.0],
+      "bezel_v_range_mm": [24.0, 124.0],
+      "bezel_w_range_mm": [-10.5, -3.0],
+      "center_uv_mm": [94.5, 74.0],
+      "active_window_u_range_mm": [17.4, 171.6],
+      "active_window_v_range_mm": [31.05, 116.95],
+      "m3_mounting_holes_uv_mm": [
+        {"id": "DISP_H1", "u": 15.5, "v": 27.5, "dia_mm": 3.2},
+        {"id": "DISP_H2", "u": 173.5, "v": 27.5, "dia_mm": 3.2},
+        {"id": "DISP_H3", "u": 15.5, "v": 120.5, "dia_mm": 3.2},
+        {"id": "DISP_H4", "u": 173.5, "v": 120.5, "dia_mm": 3.2}
+      ],
+      "bezel_clamp_bosses_uv_mm": [
+        {"id": "CLAMP_BL", "u": 96.0, "v": 19.55, "boss_od_mm": 8.4, "pilot_bore_dia_mm": 4.0, "pilot_bore_depth_mm": 6.2, "open_face_w_mm": -10.5},
+        {"id": "CLAMP_BR", "u": 160.0, "v": 19.55, "boss_od_mm": 8.4, "pilot_bore_dia_mm": 4.0, "pilot_bore_depth_mm": 6.2, "open_face_w_mm": -10.5},
+        {"id": "CLAMP_TL", "u": 32.0, "v": 128.45, "boss_od_mm": 8.4, "pilot_bore_dia_mm": 4.0, "pilot_bore_depth_mm": 6.2, "open_face_w_mm": -10.5},
+        {"id": "CLAMP_TR", "u": 160.0, "v": 128.45, "boss_od_mm": 8.4, "pilot_bore_dia_mm": 4.0, "pilot_bore_depth_mm": 6.2, "open_face_w_mm": -10.5}
+      ],
+      "hdmi_input_port_uv_mm": {"u": 162.0, "v": 74.0, "w": -10.5, "facing": "-w"},
+      "power_5v_input_uv_mm": {"u": 148.0, "v": 58.0, "w": -10.5, "facing": "-w"},
+      "lowest_corner_global_mm": [12.0, 25.994, 25.749]
+    },
+    "tang_mega_138k_pro_dock": {
+      "description": "REAL Official Sipeed Tang Mega 138K Pro Dock (4071d) + SOM (4072) + Finned Heatsink, rotated 180 deg around Z so PMOD0/1/2 face -Y directly toward Bo 2 and DC-036A 12V jack sits front-left near 3S battery bay.",
+      "reference_step_relpath": "refs/tang_mega_138k_pro_dock_real.step",
+      "rotation_z_deg": 180.0,
+      "pcb_size_xy_mm": [147.147, 93.151],
+      "pcb_thickness_mm": 1.6,
+      "max_component_height_above_pcb_mm": 18.58,
+      "global_origin_mm": [15.5, 62.5, 9.0],
+      "global_x_range_mm": [15.5, 162.647],
+      "global_y_range_mm": [62.5, 155.651],
+      "global_protrusion_x_range_mm": [14.017, 166.037],
+      "z_pcb_bottom_mm": 9.0,
+      "z_pcb_top_mm": 10.6,
+      "z_max_component_mm": 27.58,
+      "m3_mounting_holes_global_mm": [
+        {"id": "DOCK_H1", "x": 20.225, "y": 66.937, "dia_mm": 3.2},
+        {"id": "DOCK_H2", "x": 155.144, "y": 66.937, "dia_mm": 3.2},
+        {"id": "DOCK_H3", "x": 20.225, "y": 138.133, "dia_mm": 3.2},
+        {"id": "DOCK_H4", "x": 155.147, "y": 146.301, "dia_mm": 3.2}
+      ],
+      "ports": {
+        "dc_power_12v_internal": {
+          "part": "DC-036A (REAL Sipeed Dock 12V DC5521 barrel jack)",
+          "edge": "left (-X)",
+          "global_bbox_min_mm": [14.471, 76.435, 8.451],
+          "global_bbox_max_mm": [26.371, 83.935, 20.851],
+          "global_port_face_center_mm": [14.471, 80.185, 15.35],
+          "facing": "-X",
+          "notes": "Mated internally by 90-deg DC5521 barrel plug fed directly from Bo 2 J_12V_FPGA switched 12V rail."
+        },
+        "usb_c_jtag_uart_1": {
+          "part": "USB-TYPE-C20 #1 (BL616 JTAG/UART)",
+          "edge": "left (-X)",
+          "global_bbox_min_mm": [14.017, 94.688, 9.55],
+          "global_bbox_max_mm": [21.597, 103.628, 13.9],
+          "global_center_mm": [14.017, 99.158, 11.725],
+          "facing": "-X",
+          "enclosure_left_wall_cutout": {
+            "wall_x_mm": 0.0,
+            "shape": "rounded_rect",
+            "center_yz_mm": [99.158, 11.725],
+            "width_y_mm": 13.6,
+            "height_z_mm": 8.4,
+            "corner_radius_mm": 2.0,
+            "shared_outer_chamfer_pocket": {
+              "center_yz_mm": [106.835, 11.725],
+              "inner_size_yz_mm": [30.0, 9.4],
+              "outer_size_yz_mm": [33.0, 12.4],
+              "depth_x_mm": 1.5
+            }
+          }
+        },
+        "usb_c_jtag_uart_2": {
+          "part": "USB-TYPE-C20 #2 (USB/Debug)",
+          "edge": "left (-X)",
+          "global_bbox_min_mm": [14.017, 110.041, 9.55],
+          "global_bbox_max_mm": [21.597, 118.981, 13.9],
+          "global_center_mm": [14.017, 114.511, 11.725],
+          "facing": "-X",
+          "enclosure_left_wall_cutout": {
+            "wall_x_mm": 0.0,
+            "shape": "rounded_rect",
+            "center_yz_mm": [114.511, 11.725],
+            "width_y_mm": 13.6,
+            "height_z_mm": 8.4,
+            "corner_radius_mm": 2.0,
+            "shared_outer_chamfer_pocket": {
+              "center_yz_mm": [106.835, 11.725],
+              "inner_size_yz_mm": [30.0, 9.4],
+              "outer_size_yz_mm": [33.0, 12.4],
+              "depth_x_mm": 1.5
+            }
+          }
+        },
+        "hdmi_tx_internal": {
+          "part": "HDMI_side_DIP #1 (HDMI TX -> 7-inch display via slim 90-deg FPC HDMI ribbon)",
+          "edge": "right (+X, central corridor)",
+          "global_bbox_min_mm": [142.714, 71.248, 7.43],
+          "global_bbox_max_mm": [165.814, 79.128, 27.58],
+          "global_port_face_center_mm": [165.814, 75.188, 18.8],
+          "facing": "+X",
+          "notes": "Slim 90-deg FPC HDMI plug sits cleanly in central corridor X=[165.8..174.8] clear of Bo 1 at X=177.5."
+        },
+        "pmod1_j24": {
+          "part": "PinSocket_2x06_P2_54mm_Horizontal (PMOD1/J24 facing -Y directly toward Bo 2)",
+          "edge": "front (-Y)",
+          "global_bbox_min_mm": [119.156, 62.638, 7.75],
+          "global_bbox_max_mm": [134.396, 75.308, 15.73],
+          "global_center_mm": [126.776, 62.638, 12.6],
+          "facing": "-Y",
+          "pitch_mm": 2.54,
+          "rows_cols": [2, 6],
+          "notes": "X-aligned directly with Bo 2 J_PMOD1 (X=127.0 mm, Y=49.5 mm) for a straight 13 mm 2x6 IDC ribbon."
+        },
+        "pmod_middle_ref": {
+          "global_center_mm": [104.002, 62.633, 12.6],
+          "facing": "-Y"
+        }
+      },
+      "fpc_hdmi_corridor_global_mm": {
+        "x_range_mm": [166.0, 177.2],
+        "y_range_mm": [66.0, 92.0],
+        "z_range_mm": [14.0, 42.0],
+        "notes": "Unobstructed central corridor between Dock right edge (X=166.04) and Bo 1 left edge (X=177.50) for slim 90-deg FPC HDMI ribbon."
+      }
+    },
+    "bo1_afe_ads1299_iso": {
+      "description": "Bo 1 V2.1: 4-Layer Galvanically Isolated ADS1299-8 Biopotential AFE (ECG/EEG/4-CH EMG), JLCPCB JLC04161H-7628 1.60 mm stackup, SJ1-3523N (C20182914), 1.5kV DC-DC / 5kV ISO7741 barrier",
+      "frozen": false,
+      "board_size_xy_mm": [53.0, 79.0],
+      "pcb_thickness_mm": 1.6,
+      "kicad_step_inner_fr4_thickness_mm": 1.51,
+      "layers": 4,
+      "global_origin_mm": [177.5, 76.5, 9.0],
+      "global_x_range_mm": [177.5, 230.5],
+      "global_y_range_mm": [76.5, 155.5],
+      "z_pcb_bottom_mm": 9.0,
+      "z_pcb_top_mm": 10.6,
+      "max_component_height_above_pcb_mm": 12.1,
+      "isolation_barrier": {
+        "orientation": "horizontal_along_X",
+        "fpga_primary_domain_y_local_cad_mm": [0.0, 19.8],
+        "edge_cuts_milled_slot": {
+          "width_y_mm": 2.6,
+          "y_local_cad_range_mm": [21.0, 23.6],
+          "x_local_range_mm": [4.0, 49.0]
+        },
+        "zero_copper_keepout_all_4_layers": {
+          "y_local_cad_range_mm": [19.8, 24.8],
+          "guaranteed_copper_clearance_mm": 5.0
+        },
+        "patient_isolated_domain_y_local_cad_mm": [24.8, 79.0]
+      },
+      "m3_mounting_holes": [
+        {"id": "AFE_H1", "domain": "FPGA_PRIMARY", "plated": false, "local_cad_mm": [4.0, 4.0], "kicad_pcb_mm": [4.0, 75.0], "global_mm": [181.5, 80.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 6.4},
+        {"id": "AFE_H2", "domain": "FPGA_PRIMARY", "plated": false, "local_cad_mm": [49.0, 4.0], "kicad_pcb_mm": [49.0, 75.0], "global_mm": [226.5, 80.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 6.4},
+        {"id": "AFE_H3", "domain": "PATIENT_ISOLATED_NPTH", "plated": false, "local_cad_mm": [4.0, 75.0], "kicad_pcb_mm": [4.0, 4.0], "global_mm": [181.5, 151.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 7.2},
+        {"id": "AFE_H4", "domain": "PATIENT_ISOLATED_NPTH", "plated": false, "local_cad_mm": [32.0, 75.0], "kicad_pcb_mm": [32.0, 4.0], "global_mm": [209.5, 151.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 7.2}
+      ],
+      "connectors": {
+        "J_HOST": {
+          "type": "2x6 2.54mm keyed shrouded IDC header",
+          "domain": "FPGA_PRIMARY",
+          "local_cad_mm": [20.0, 8.125],
+          "kicad_pcb_mm": [20.0, 70.875],
+          "global_mm": [197.5, 84.625, 10.51],
+          "measured_step_z_top_global_mm": 19.70
+        },
+        "J_ECG": {
+          "type": "3.5mm TRS Jack (Red, CUI SJ1-3523N Horizontal)",
+          "domain": "PATIENT_ISOLATED",
+          "edge": "right (+X)",
+          "local_cad_edge_center_mm": [53.5, 36.0],
+          "measured_step_axis_z_above_pcb_bot_mm": 4.095,
+          "global_port_center_mm": [231.0, 112.5, 13.095],
+          "enclosure_right_wall_cutout": {
+            "wall_x_mm": 234.0,
+            "shape": "circle",
+            "center_yz_mm": [112.5, 13.095],
+            "diameter_mm": 8.4,
+            "outer_countersink_dia_mm": 10.2,
+            "outer_countersink_depth_mm": 1.2
+          }
+        },
+        "J_EEG": {
+          "type": "3.5mm TRS Jack (Blue, CUI SJ1-3523N Horizontal)",
+          "domain": "PATIENT_ISOLATED",
+          "edge": "right (+X)",
+          "local_cad_edge_center_mm": [53.5, 50.5],
+          "measured_step_axis_z_above_pcb_bot_mm": 4.095,
+          "global_port_center_mm": [231.0, 127.0, 13.095],
+          "enclosure_right_wall_cutout": {
+            "wall_x_mm": 234.0,
+            "shape": "circle",
+            "center_yz_mm": [127.0, 13.095],
+            "diameter_mm": 8.4,
+            "outer_countersink_dia_mm": 10.2,
+            "outer_countersink_depth_mm": 1.2
+          }
+        },
+        "J_EMG": {
+          "type": "2x5 10-pin 2.54mm keyed right-angle shrouded header (Green, DC3-10P)",
+          "domain": "PATIENT_ISOLATED",
+          "edge": "right (+X)",
+          "local_cad_edge_center_mm": [52.95, 68.0],
+          "measured_step_shroud_z_above_pcb_bot_mm": 6.265,
+          "global_port_center_mm": [230.45, 144.5, 15.265],
+          "enclosure_right_wall_cutout": {
+            "wall_x_mm": 234.0,
+            "shape": "rounded_rect",
+            "center_yz_mm": [144.5, 15.265],
+            "width_y_mm": 21.6,
+            "height_z_mm": 10.2,
+            "corner_radius_mm": 1.4,
+            "outer_countersink_margin_mm": 0.8,
+            "outer_countersink_depth_mm": 1.2
+          }
+        }
+      }
+    },
+    "bo2_fpga_carrier": {
+      "description": "Bo 2 V2.1: 2-Layer Digital Carrier (1.60 mm JLCPCB stackup), 3S 12V Power (XT30 + USB-C PD 15V CH224K + DC5521 + CN3703 3S Charger + TPS54302 12V->5V Buck + Switched J_12V_FPGA & J_5V_DISP), CH343P USB-C UART, Shouhan MSK12C02 SW_PWR, I2C Sensors & 3 Tactile Buttons",
+      "board_size_xy_mm": [132.0, 52.0],
+      "pcb_thickness_mm": 1.6,
+      "kicad_step_inner_fr4_thickness_mm": 1.51,
+      "layers": 2,
+      "global_origin_mm": [96.0, 3.5, 9.0],
+      "global_x_range_mm": [96.0, 228.0],
+      "global_y_range_mm": [3.5, 55.5],
+      "z_pcb_bottom_mm": 9.0,
+      "z_pcb_top_mm": 10.6,
+      "max_component_height_above_pcb_mm": 12.0,
+      "m3_mounting_holes": [
+        {"id": "CAR_H1", "local_cad_mm": [4.0, 4.0], "kicad_pcb_mm": [4.0, 48.0], "global_mm": [100.0, 7.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 6.4},
+        {"id": "CAR_H2", "local_cad_mm": [128.0, 4.0], "kicad_pcb_mm": [128.0, 48.0], "global_mm": [224.0, 7.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 6.4},
+        {"id": "CAR_H3", "local_cad_mm": [4.0, 48.0], "kicad_pcb_mm": [4.0, 4.0], "global_mm": [100.0, 51.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 6.4},
+        {"id": "CAR_H4", "local_cad_mm": [128.0, 48.0], "kicad_pcb_mm": [128.0, 4.0], "global_mm": [224.0, 51.5], "hole_dia_mm": 3.2, "keepout_dia_mm": 6.4}
+      ],
+      "tactile_buttons": {
+        "actuation_axis": "+Z (vertical guide sleeves under 16.5-deg right bezel strip, zero side-load)",
+        "switch_spec": "6x6 mm vertical tactile switch, actuator height 5.0 mm above PCB top (plunger top Z = 15.6 mm)",
+        "bezel_hole_dia_mm": 8.5,
+        "button_cap_stem_dia_mm": 8.0,
+        "button_cap_flange_dia_mm": 10.8,
+        "buttons": [
+          {"id": "SW1", "signal": "case_next_n", "local_cad_mm": [119.5, 12.5], "kicad_pcb_mm": [119.5, 39.5], "global_pcb_top_mm": [215.5, 16.0, 10.6], "plunger_top_z_mm": 15.6, "bezel_outer_z_mm": 33.74, "cap_top_protrusion_mm": 1.8},
+          {"id": "SW2", "signal": "btn2_n", "local_cad_mm": [119.5, 25.5], "kicad_pcb_mm": [119.5, 26.5], "global_pcb_top_mm": [215.5, 29.0, 10.6], "plunger_top_z_mm": 15.6, "bezel_outer_z_mm": 37.59, "cap_top_protrusion_mm": 1.8},
+          {"id": "SW3", "signal": "btn3_n", "local_cad_mm": [119.5, 38.5], "kicad_pcb_mm": [119.5, 13.5], "global_pcb_top_mm": [215.5, 42.0, 10.6], "plunger_top_z_mm": 15.6, "bezel_outer_z_mm": 41.44, "cap_top_protrusion_mm": 1.8}
+        ]
+      },
+      "connectors_and_sensors": {
+        "J_DC12V_IN": {
+          "type": "DC5521 Barrel Jack (DC005 C431533, BarrelJack_CUI_PJ-002A_Horizontal)",
+          "edge": "front (-Y)",
+          "local_cad_edge_center_mm": [18.0, 0.0],
+          "kicad_pcb_edge_center_mm": [18.0, 52.0],
+          "measured_step_axis_z_above_pcb_bot_mm": 7.995,
+          "global_port_center_mm": [114.0, 3.5, 16.995],
+          "notes": "Measured directly from real Bo 2 V2 fpga_carrier.step barrel cylinder axis (X=114.000, Z=16.995).",
+          "enclosure_front_wall_cutout": {
+            "wall_y_mm": 0.0,
+            "shape": "circle",
+            "center_xz_mm": [114.0, 16.995],
+            "diameter_mm": 10.2,
+            "outer_countersink_dia_mm": 12.2,
+            "outer_countersink_depth_mm": 1.2
+          }
+        },
+        "J_USBC_PD": {
+          "type": "USB-C 16-pin SMD Receptacle (TYPE-C-31-M-12, C165948) -> CH224K 15V PD Sink",
+          "edge": "front (-Y)",
+          "local_cad_edge_center_mm": [36.0, 0.0],
+          "kicad_pcb_edge_center_mm": [36.0, 52.0],
+          "measured_step_shell_z_above_pcb_bot_mm": 2.79,
+          "global_port_center_mm": [132.0, 3.5, 11.79],
+          "enclosure_front_wall_cutout": {
+            "wall_y_mm": 0.0,
+            "shape": "rounded_rect",
+            "center_xz_mm": [132.0, 11.79],
+            "width_x_mm": 12.0,
+            "height_z_mm": 6.6,
+            "corner_radius_mm": 2.0,
+            "outer_countersink_margin_mm": 1.0,
+            "outer_countersink_depth_mm": 1.2
+          }
+        },
+        "SW_PWR": {
+          "type": "Right-angle SPDT Slide Power Switch (Shouhan MSK12C02, C431540, Bo2_Local:SW_SPDT_Shouhan_MSK12C02)",
+          "edge": "front (-Y)",
+          "local_cad_edge_center_mm": [54.0, 0.0],
+          "kicad_pcb_edge_center_mm": [54.0, 52.0],
+          "measured_step_center_z_above_pcb_bot_mm": 2.295,
+          "global_port_center_mm": [150.0, 3.5, 11.295],
+          "notes": "Measured directly from fresh Bo 2 V2.1 fpga_carrier.step Shouhan MSK12C02 actuator/body center (X=150.000, Z=11.295).",
+          "enclosure_front_wall_cutout": {
+            "wall_y_mm": 0.0,
+            "shape": "rounded_rect",
+            "center_xz_mm": [150.0, 11.295],
+            "width_x_mm": 10.2,
+            "height_z_mm": 4.8,
+            "corner_radius_mm": 1.0,
+            "outer_countersink_margin_mm": 1.0,
+            "outer_countersink_depth_mm": 1.2
+          }
+        },
+        "J_USBC_UART": {
+          "type": "USB-C 16-pin SMD Receptacle (TYPE-C-31-M-12, C165948) -> CH343P UART",
+          "edge": "front (-Y)",
+          "local_cad_edge_center_mm": [72.0, 0.0],
+          "kicad_pcb_edge_center_mm": [72.0, 52.0],
+          "measured_step_shell_z_above_pcb_bot_mm": 2.79,
+          "global_port_center_mm": [168.0, 3.5, 11.79],
+          "enclosure_front_wall_cutout": {
+            "wall_y_mm": 0.0,
+            "shape": "rounded_rect",
+            "center_xz_mm": [168.0, 11.79],
+            "width_x_mm": 12.0,
+            "height_z_mm": 6.6,
+            "corner_radius_mm": 2.0,
+            "outer_countersink_margin_mm": 1.0,
+            "outer_countersink_depth_mm": 1.2
+          }
+        },
+        "U_MAX30102": {
+          "type": "MAX30102EFD+T SpO2/HR Optical Sensor (F.Cu top-facing +Z)",
+          "local_cad_mm": [90.0, 10.5],
+          "kicad_pcb_mm": [90.0, 41.5],
+          "global_pcb_top_mm": [186.0, 14.0, 10.6],
+          "sensor_top_z_mm": 11.375,
+          "bezel_sensor_window": {
+            "design": "Wide open-front ergonomic fingertip terrace scoop in front_bezel + matched front chin saddle in main_body",
+            "center_xy_mm": [186.0, 14.0],
+            "aperture_xy_mm": [7.6, 7.0],
+            "terrace_floor_bottom_z_mm": 11.80,
+            "terrace_floor_top_z_mm": 13.35,
+            "terrace_flat_x_range_mm": [183.0, 207.8],
+            "terrace_upper_x_range_mm": [180.0, 208.0],
+            "terrace_flat_y_range_mm": [0.0, 21.5],
+            "terrace_rear_ramp_deg": 62.0,
+            "rim_to_sensor_depth_mm": 1.975
+          }
+        },
+        "U_TMP117": {
+          "type": "TMP117AIDRVR High-Accuracy Skin Temp Sensor (F.Cu top-facing +Z, 1.0 mm U-shaped Edge.Cuts thermal slot)",
+          "local_cad_mm": [105.0, 10.5],
+          "kicad_pcb_mm": [105.0, 41.5],
+          "global_pcb_top_mm": [201.0, 14.0, 10.6],
+          "sensor_top_z_mm": 11.415,
+          "bezel_sensor_window": {
+            "design": "Shared wide open-front ergonomic fingertip terrace scoop in front_bezel + matched front chin saddle in main_body",
+            "center_xy_mm": [201.0, 14.0],
+            "aperture_xy_mm": [8.0, 8.0],
+            "terrace_floor_bottom_z_mm": 11.80,
+            "terrace_floor_top_z_mm": 13.35,
+            "rim_to_sensor_depth_mm": 1.935
+          }
+        },
+        "J_BAT_3S": {
+          "type": "AMASS XT30PW-M30.G.Y (C431092) Right-Angle PCB Male 3S LiPo Battery Connector",
+          "edge": "left (-X, facing 3S battery bay wire notch)",
+          "local_cad_mm": [4.5, 26.5],
+          "kicad_pcb_mm": [4.5, 25.5],
+          "global_pcb_top_mm": [100.5, 30.0, 10.6],
+          "facing": "-X",
+          "notes": "Mating plug enters from -X straight out of the 3S battery bay wire exit notch at X=88..91, Y=30.0."
+        },
+        "J_12V_FPGA": {
+          "type": "JST S2B-XH-A (C157931) 2-pin 2.50mm Keyed Header — Switched 12V output to Tang Mega 138K Pro Dock DC-036A barrel jack",
+          "edge": "rear (+Y)",
+          "local_cad_mm": [14.0, 46.0],
+          "kicad_pcb_mm": [14.0, 6.0],
+          "global_pcb_top_mm": [110.0, 49.5, 10.6],
+          "facing": "+Y"
+        },
+        "J_PMOD1": {
+          "type": "2x6 2.54mm PinHeader_2x06_P2.54mm_Vertical (unshrouded, matching Sipeed PMOD standard and clearing adjacent J6) to Tang Mega 138K Pro Dock PMOD1/J24",
+          "edge": "rear (+Y)",
+          "local_cad_mm": [31.0, 46.0],
+          "kicad_pcb_mm": [31.0, 6.0],
+          "global_pcb_top_mm": [127.0, 49.5, 10.6],
+          "facing": "+Y",
+          "notes": "Aligned in X (127.0 vs 126.78 mm) directly facing Sipeed Dock horizontal PMOD socket; unshrouded 2x6 header prevents 2.64 mm collision with J6."
+        },
+        "J_5V_DISP": {
+          "type": "JST S2B-XH-A (C157931) 2-pin 2.50mm Keyed Header — Clean 5V/3A power to 7-inch HDMI IPS Display",
+          "edge": "rear (+Y)",
+          "local_cad_mm": [52.0, 46.0],
+          "kicad_pcb_mm": [52.0, 6.0],
+          "global_pcb_top_mm": [148.0, 49.5, 10.6],
+          "facing": "+Y"
+        },
+        "J_AFE": {
+          "type": "2x6 2.54mm Keyed Shrouded Header to Bo 1 J_HOST (12/12 pinout parity)",
+          "edge": "rear (+Y)",
+          "local_cad_mm": [101.5, 46.0],
+          "kicad_pcb_mm": [101.5, 6.0],
+          "global_pcb_top_mm": [197.5, 49.5, 10.6],
+          "facing": "+Y",
+          "notes": "Exact 0.00 mm X-alignment with Bo 1 J_HOST at X=197.5, Y=84.625."
+        }
+      },
+      "fpc_hdmi_keepout_corridor": {
+        "local_cad_x_range_mm": [68.0, 82.0],
+        "local_cad_y_range_mm": [42.0, 52.0],
+        "kicad_x_range_mm": [68.0, 82.0],
+        "kicad_y_range_mm": [0.0, 10.0],
+        "max_component_height_mm": 6.0,
+        "notes": "Keep tall components clear of Bo 2 rear zone X_global=[164..178] where FPC HDMI exits the Dock central corridor upward toward the 7-inch display."
+      }
+    },
+    "battery_3s_lipo_bay": {
+      "description": "Removable bottom battery bay for Flat 3S LiPo Pack (75 x 45 x 20 mm, 11.1-12.6 V, integrated 3S BMS + XT30 pigtail) with 2 rear slide-in tongue tabs and 2 front captive M3 countersunk screws into M3 heat-set insert bosses",
+      "cavity_global_x_range_mm": [9.0, 88.0],
+      "cavity_global_y_range_mm": [11.5, 57.5],
+      "cavity_global_z_range_mm": [3.0, 23.6],
+      "cavity_size_xyz_mm": [79.0, 46.0, 20.6],
+      "nominal_pack_size_xyz_mm": [75.0, 45.0, 20.0],
+      "removable_lid_global_x_range_mm": [7.0, 90.0],
+      "removable_lid_global_y_range_mm": [9.5, 59.5],
+      "removable_lid_z_range_mm": [0.0, 2.95],
+      "retention_mechanism": {
+        "rear_slide_in_tongues": {
+          "count": 2,
+          "x_ranges_mm": [[22.0, 36.0], [60.0, 74.0]],
+          "y_range_mm": [57.0, 61.4],
+          "z_range_mm": [1.55, 2.95],
+          "pocket_y_range_mm": [57.5, 62.0],
+          "pocket_shelf_z_range_mm": [0.0, 1.35]
+        },
+        "front_captive_m3_screws": {
+          "count": 2,
+          "centers_xy_mm": [[35.0, 7.35], [66.0, 7.35]],
+          "screw_spec": "M3x6 DIN 7991 flat-head countersunk (flush at Z=0)",
+          "boss_od_mm": 8.2,
+          "boss_z_range_mm": [2.0, 8.4],
+          "pilot_bore_dia_mm": 4.0,
+          "pilot_bore_depth_mm": 6.4
+        }
+      },
+      "wire_exit_notch_global_mm": [88.0, 30.0, 14.0],
+      "wire_exit_notch_size_yz_mm": [14.0, 12.0]
+    },
+    "emg_4ch_forearm_mount": {
+      "description": "Standalone ergonomic curved forearm cuff locating 4 bipolar EMG electrode pairs",
+      "inner_radius_mm": 42.0,
+      "wall_thickness_mm": 3.5,
+      "arc_span_deg": 120.0,
+      "axial_length_mm": 64.0,
+      "num_bipolar_channels": 4,
+      "channel_angles_deg": [-42.0, -14.0, 14.0, 42.0],
+      "inter_electrode_center_to_center_mm": 20.0,
+      "electrode_snap_bore_dia_mm": 10.5,
+      "electrode_pad_recess_dia_mm": 16.0,
+      "velcro_strap_slot_size_mm": [22.0, 3.5]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+# Unbounded k-induction proof harness for rtl/common/sync_fifo.v
+# (DEPTH=4/AW=2, CLEAR_ENABLE=1).
+# Scope/limitations: reduced DEPTH=4/AW=2 only (NOT DEPTH=256/AW=8); startup
+# Reset assumed on cycle 0 then !Reset forever (no in-flight/async reset);
+# arbitrary synchronous WrEn/RdEn/Clear/Data; manual sby invocation only
+# (run_formal.py expects <name>_formal.sv and does not list this harness).
+[options]
+mode prove
+depth 25
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv sync_fifo.v sync_fifo_formal.sv
+prep -top sync_fifo_formal
+flatten
+memory_map
+delete w:obs_* %ci1 t:$anyseq %i
+connect -set \obs_wr_ptr \dut.wr_ptr
+connect -set \obs_rd_ptr \dut.rd_ptr
+connect -set \obs_mem0 \dut.mem[0]
+connect -set \obs_mem1 \dut.mem[1]
+connect -set \obs_mem2 \dut.mem[2]
+connect -set \obs_mem3 \dut.mem[3]
+opt_clean
+
+[files]
+../../rtl/common/sync_fifo.v
+sync_fifo_formal.sv

@@ -1,0 +1,219 @@
+{
+  "simulator": "ngspice-47 (/opt/homebrew/bin/ngspice -b)",
+  "verification_date": "2026-12-27",
+  "strict_real_solve": true,
+  "circuits": {
+    "afe_electrode_emi_ac": {
+      "file": "hardware/pcb/spice/afe_electrode_emi_ac.cir",
+      "pass": true,
+      "limit_passband_attenuation_dB": 0.1,
+      "results": {
+        "10k_470pF_single_ended": {
+          "gain_0p05Hz_dB": -0.0000869,
+          "gain_45Hz_dB": -0.0000949,
+          "gain_150Hz_dB": -0.0001759,
+          "gain_500Hz_dB": -0.001076,
+          "fc_minus3dB_Hz": 33128.0,
+          "gain_100kHz_dB": -10.05,
+          "gain_1MHz_dB": -29.60,
+          "gain_10MHz_dB": -49.60
+        },
+        "22k_470pF_single_ended": {
+          "gain_500Hz_dB": -0.004977,
+          "fc_minus3dB_Hz": 15058.0,
+          "gain_100kHz_dB": -16.54,
+          "gain_1MHz_dB": -36.45,
+          "gain_10MHz_dB": -56.44
+        },
+        "10k_47pF_basic_single_ended": {
+          "gain_500Hz_dB": -0.000101,
+          "fc_minus3dB_Hz": 277174.0,
+          "gain_1MHz_dB": -11.47,
+          "gain_10MHz_dB": -31.15
+        },
+        "10k_220pF_CM_470pF_DM_differential": {
+          "gain_45Hz_dB": -0.000134,
+          "gain_150Hz_dB": -0.000615,
+          "gain_500Hz_dB": -0.005955,
+          "fc_minus3dB_Hz": 13598.0,
+          "gain_100kHz_dB": -17.41,
+          "gain_1MHz_dB": -37.33,
+          "gain_10MHz_dB": -57.33
+        }
+      },
+      "summary": "All electrode protection options achieve <= 0.006 dB loss across EEG (0.5-45 Hz), ECG (0.05-150 Hz), and EMG (10-500 Hz) — 16x better than 0.1 dB limit — while 10k + 220pF CM + 470pF DM rejects 1 MHz RF by 37.3 dB and 10 MHz RF by 57.3 dB."
+    },
+    "afe_rld_stability": {
+      "file": "hardware/pcb/spice/afe_rld_stability.cir",
+      "pass": true,
+      "limit_phase_margin_deg": 45.0,
+      "compensation_components": {
+        "Rf": "1 MOhm (C22935 Basic)",
+        "Cf": "2.2 nF (C1604 Basic)",
+        "R_rld_series": "10 kOhm (C25804 Basic)",
+        "patient_model": "51 kOhm || 47 nF electrode + 200 pF body capacitance + 100 kOhm internal sense"
+      },
+      "results": {
+        "dc_loop_gain_dB": 100.0,
+        "ugbw_Hz": 943727.0,
+        "t_phase_at_ugbw_deg": -107.46,
+        "phase_margin_deg": 72.54,
+        "phase_at_9p9MHz_deg": -163.13,
+        "mag_at_9p9MHz_dB": -30.75,
+        "gain_margin_dB_bound": ">30.75 dB (never crosses -180 deg below 9.9 MHz)",
+        "step_response_100mV": {
+          "final_V": 0.099998,
+          "peak_V": 0.100370,
+          "overshoot_pct": 0.37,
+          "t_90_after_edge_us": 4.78
+        }
+      },
+      "summary": "Active RLD loop achieves +72.54 deg phase margin (>> 45 deg min), never crosses -180 deg below 9.9 MHz, and settles with 0.37% overshoot in ~4.8 us (90%)."
+    },
+    "i2c_400khz_bus": {
+      "file": "hardware/pcb/spice/i2c_400khz_bus.cir",
+      "pass": true,
+      "limit_rise_time_ns": 300.0,
+      "limit_vol_V": 0.4,
+      "recommended_pullup": "2.2 kOhm 0603 1% (C4190, JLCPCB Basic)",
+      "results": {
+        "4k7_70pF_onboard": {
+          "tr_spice_ns": 278.92,
+          "tr_analytical_ns": 278.76,
+          "vol_V": 0.0347,
+          "pass": true,
+          "note": "Marginally passes onboard only (7% margin)."
+        },
+        "4k7_100pF_with_qwiic_cable": {
+          "tr_spice_ns": 398.46,
+          "tr_analytical_ns": 398.23,
+          "vol_V": 0.0347,
+          "pass": false,
+          "note": "EXCEEDS 300 ns Fast-Mode limit when Qwiic cable is attached!"
+        },
+        "2k2_70pF_onboard": {
+          "tr_spice_ns": 130.52,
+          "tr_analytical_ns": 130.48,
+          "vol_V": 0.0733,
+          "pass": true
+        },
+        "2k2_100pF_with_qwiic_cable": {
+          "tr_spice_ns": 186.46,
+          "tr_analytical_ns": 186.41,
+          "vol_V": 0.0733,
+          "pass": true,
+          "note": "38% margin below 300 ns limit even with 200 mm Qwiic cable."
+        }
+      },
+      "summary": "2.2 kOhm Basic pull-ups (C4190) pass 400 kHz Fast-Mode across both 70 pF onboard and 100 pF cabled loads (130.5-186.5 ns << 300 ns, V_OL=0.073 V << 0.4 V, I_OL=1.47 mA < 3 mA). 4.7 kOhm fails at 100 pF (398.5 ns)."
+    },
+    "power_rails_ldo_boost": {
+      "file": "hardware/pcb/spice/power_rails_ldo_boost.cir",
+      "pass": true,
+      "rc_filter_spice_results": {
+        "stage1_10ohm_10uF_eff6uF_fc_Hz": 2648.6,
+        "stage1_att_1kHz_dB": -0.58,
+        "stage1_att_100kHz_dB": -31.53,
+        "stage1_att_1MHz_dB": -50.33,
+        "stage1_neg_lm2776_2MHz_dB": -53.98,
+        "post_ldo_1ohm_22uF_eff12uF_100kHz_dB": -17.75,
+        "post_ldo_1ohm_22uF_eff12uF_1MHz_dB": -35.75,
+        "tran_100kHz_50mVpp_in_to_vfilt_mVpp": 1.326,
+        "tran_100kHz_2mVpp_1mVpk_ldo_to_vavdd_mVpp": 0.259,
+        "tran_stimulus_note": "In power_rails_ldo_boost.cir, V_src_p uses SIN(0 25m 100k) = 25 mVpk (50 mVpp) -> 1.326 mVpp (-31.53 dB); V_ldo_p uses SIN(0 1m 100k) = 1 mVpk (2 mVpp) -> 0.259 mVpp (-17.75 dB)."
+      },
+      "combined_psrr_plus_rc_estimate_dB": {
+        "AVDD_2p5V_TPS7A2025": {"1kHz": 82.6, "100kHz": 87.5, "1MHz": 98.3},
+        "AVSS_neg2p5V_TPS7A3001": {"1kHz": 72.6, "100kHz": 86.5, "1MHz": 92.3}
+      },
+      "ldo_thermal_and_headroom": [
+        {"rail": "AVDD +2.5V (TPS7A2025)", "i_max_mA": 30.0, "headroom_min_V": 2.25, "vdrop_V": 0.21, "p_diss_mW": 82.5, "tj_C_at_40C": 57.3, "pass": true},
+        {"rail": "AVSS -2.5V (TPS7A3001)", "i_max_mA": 30.0, "headroom_min_V": 2.10, "vdrop_V": 0.31, "p_diss_mW": 81.4, "tj_C_at_40C": 44.9, "pass": true},
+        {"rail": "DVDD_ISO +3.3V (LP5907-3.3)", "i_max_mA": 25.0, "headroom_min_V": 1.45, "vdrop_V": 0.25, "p_diss_mW": 48.8, "tj_C_at_40C": 50.7, "pass": true},
+        {"rail": "3V3_CARRIER (ME6211-3.3)", "i_max_mA": 150.0, "headroom_min_V": 1.45, "vdrop_V": 0.30, "p_diss_mW": 292.7, "tj_C_at_40C": 104.4, "pass": true, "note": "Consider AMS1117-3.3 (C6186 Basic, SOT-223) for extra thermal margin if 3V3 load > 150 mA."},
+        {"rail": "1V8_PPG (ME6211-1.8)", "i_max_mA": 20.0, "headroom_min_V": 1.40, "vdrop_V": 0.20, "p_diss_mW": 32.1, "tj_C_at_40C": 47.1, "pass": true}
+      ],
+      "boost_5v_sizer": {
+        "MT3608_dock_only_0p9A": {
+          "vin_min_3p2V": {"duty": 0.4368, "i_l_avg_A": 1.816, "i_peak_A": 2.081, "i_sat_min_A": 2.601, "i_rms_A": 1.822, "f_rhpz_kHz": 127.5, "f_c_max_kHz": 25.5},
+          "vin_nom_3p7V": {"duty": 0.3488, "i_l_avg_A": 1.571, "i_peak_A": 1.815, "i_sat_min_A": 2.269, "i_rms_A": 1.577, "f_rhpz_kHz": 170.4, "f_c_max_kHz": 34.1},
+          "vin_max_4p2V": {"duty": 0.2608, "i_l_avg_A": 1.384, "i_peak_A": 1.591, "i_sat_min_A": 1.989, "i_rms_A": 1.389, "f_rhpz_kHz": 219.6, "f_c_max_kHz": 43.9}
+        },
+        "TPS61022_dock_plus_7in_display_1p8A": {
+          "vin_min_3p2V": {"duty": 0.4112, "i_l_avg_A": 3.323, "i_peak_A": 3.622, "i_sat_min_A": 4.527, "i_rms_A": 3.327, "f_rhpz_kHz": 69.7, "f_c_max_kHz": 13.9},
+          "vin_nom_3p7V": {"duty": 0.3192, "i_l_avg_A": 2.874, "i_peak_A": 3.142, "i_sat_min_A": 3.928, "i_rms_A": 2.878, "f_rhpz_kHz": 93.1, "f_c_max_kHz": 18.6},
+          "vin_max_4p2V": {"duty": 0.2272, "i_l_avg_A": 2.532, "i_peak_A": 2.749, "i_sat_min_A": 3.436, "i_rms_A": 2.535, "f_rhpz_kHz": 120.0, "f_c_max_kHz": 24.0}
+        }
+      },
+      "vbat_divider_100k_100k_1pct": {
+        "ratio_nom": 0.500,
+        "ratio_min": 0.495,
+        "ratio_max": 0.505,
+        "worst_case_err_pct": 1.0,
+        "v_sense_3p0V": 1.500,
+        "v_sense_3p7V": 1.850,
+        "v_sense_4p2V": 2.100,
+        "v_sense_4p2V_max": 2.121,
+        "quiescent_uA_at_4p2V": 21.0,
+        "safe_for_3v3_adc": true
+      }
+    },
+    "power_3s_buck12v_to_5v": {
+      "file": "hardware/pcb/spice/power_3s_buck12v_to_5v.cir",
+      "pass": true,
+      "topology": "Synchronous Buck (TPS54302DDCR C311983, 400 kHz, 9.0-15.0 V -> 5.056 V / 2.5 A nominal, 3.0 A max)",
+      "limits": {
+        "vout_target_V": 5.056,
+        "vout_ripple_max_mVpp": 30.0,
+        "inductor_isat_rule": "I_sat >= 1.25 * I_peak",
+        "vbat_sense_max_adc_V": 3.3
+      },
+      "components": {
+        "ic": "TPS54302DDCR (C311983, TSOT-23-6, Vref=0.596 V, 400 kHz, Rdson_HS=85 mOhm, Rdson_LS=40 mOhm typ)",
+        "inductor": "FXL0630-100-M (C167223, 10 uH +/-20%, DCR=49 mOhm typ / 68 mOhm max, Isat=5.5 A, Irms=4.5 A)",
+        "c_out": "3x 22 uF 25V X5R 0805 (C45783 Basic), derated ~55% at 5V -> 36 uF eff, ESR=5 mOhm + 100 nF (C14663 Basic)",
+        "fb_divider_all_basic": "R_top=110 kOhm (100k C25803 + 10k C25804), R_bot=14.7 kOhm (10k C25804 + 4.7k C23162) -> Vout_nom=5.056 V (+1.12% vs 5.0 V to offset cable IR drop)"
+      },
+      "ngspice_transient_results": {
+        "fb_node_V": 0.596004,
+        "vin_9p0V_3s_empty": {"vout_avg_V": 5.0579, "vout_pp_mV": 5.86, "il_avg_A": 2.500, "il_pk_A": 2.770, "il_pp_A": 0.541, "isat_req_1p25x_A": 3.462, "pass": true},
+        "vin_12p6V_3s_full": {"vout_avg_V": 5.0539, "vout_pp_mV": 8.45, "il_avg_A": 2.497, "il_pk_A": 2.881, "il_pp_A": 0.766, "isat_req_1p25x_A": 3.601, "pass": true},
+        "vin_15p0V_pd_wall": {"vout_avg_V": 5.0562, "vout_pp_mV": 9.59, "il_avg_A": 2.498, "il_pk_A": 2.926, "il_pp_A": 0.856, "isat_req_1p25x_A": 3.658, "pass": true}
+      },
+      "analytical_sizing_corners": {
+        "vin_9p0V":  {"duty": 0.611, "ton_ns": 1527, "toff_ns": 973,  "dIL_A": 0.60, "ripple_pct": 24, "i_pk_2p5A": 2.80, "i_pk_3p0A_Lmin": 3.38, "i_rms_A": 2.51, "i_cin_rms_A": 1.22, "p_ind_mW": 308},
+        "vin_11p1V": {"duty": 0.495, "ton_ns": 1238, "toff_ns": 1262, "dIL_A": 0.75, "ripple_pct": 30, "i_pk_2p5A": 2.87, "i_pk_3p0A_Lmin": 3.47, "i_rms_A": 2.51, "i_cin_rms_A": 1.25, "p_ind_mW": 309},
+        "vin_12p6V": {"duty": 0.436, "ton_ns": 1090, "toff_ns": 1410, "dIL_A": 0.82, "ripple_pct": 33, "i_pk_2p5A": 2.91, "i_pk_3p0A_Lmin": 3.51, "i_rms_A": 2.51, "i_cin_rms_A": 1.24, "p_ind_mW": 309},
+        "vin_14p1V": {"duty": 0.390, "ton_ns": 974,  "toff_ns": 1526, "dIL_A": 0.88, "ripple_pct": 35, "i_pk_2p5A": 2.94, "i_pk_3p0A_Lmin": 3.55, "i_rms_A": 2.51, "i_cin_rms_A": 1.22, "p_ind_mW": 309},
+        "vin_15p0V": {"duty": 0.366, "ton_ns": 916,  "toff_ns": 1584, "dIL_A": 0.91, "ripple_pct": 36, "i_pk_2p5A": 2.96, "i_pk_3p0A_Lmin": 3.57, "i_rms_A": 2.51, "i_cin_rms_A": 1.20, "p_ind_mW": 310},
+        "load_step_2A_dV250mV_cout_min_uF": 15.8,
+        "c_out_effective_uF": 36.0
+      },
+      "cn3703_3s_charger_sizing": {
+        "ic": "CN3703 (C34452, TSSOP-16, fixed 12.60 V CV, 300 kHz)",
+        "r_cs": "0.13 Ohm 1W 2512 (C620836) -> I_chg = 200 mV / 0.13 Ohm = 1.54 A, P_diss = 0.308 W",
+        "inductor": "FXL0630-100-M (C167223, 10 uH, Isat=5.5 A)",
+        "vin_14p5V": {"duty": 0.934, "dIL_A": 0.59, "i_pk_A": 1.83, "isat_req_1p25x_A": 2.29, "pass": true},
+        "vin_15p0V": {"duty": 0.903, "dIL_A": 0.72, "i_pk_A": 1.90, "isat_req_1p25x_A": 2.37, "pass": true}
+      },
+      "thermal_margin": {
+        "ams1117_3v3_at_250mA": {"p_diss_mW": 464, "tj_C_at_40C": 74.8, "pass": true},
+        "aod4185_q_pwr_at_3p0A": {"p_diss_mW": 135, "tj_C_at_40C": 46.8, "pass": true},
+        "aod4185_q_or_bat_at_3p0A": {"p_diss_mW": 135, "vdrop_mV": 45, "pass": true},
+        "tps54302_cond_loss_at_2p5A_12p6V_mW": 373
+      },
+      "vbat_3s_divider_100k_22k_1pct": {
+        "ratio_nom": 0.18033,
+        "v_sense_9p0V": 1.623,
+        "v_sense_11p1V": 2.002,
+        "v_sense_12p6V": 2.272,
+        "v_sense_14p6V": 2.633,
+        "dc_att_dB": -14.88,
+        "rc_fc_hz_with_100nF": 88.27,
+        "quiescent_uA_at_12p6V": 103.3,
+        "safe_for_3v3_adc": true
+      },
+      "summary": "TPS54302DDCR (C311983) 9.0-15.0 V -> 5.056 V synchronous buck passes ngspice-47 transient ripple (5.86-9.59 mVpp << 30 mVpp), inductor saturation (I_pk<=2.93 A, 1.25x=3.66 A << 5.5 A Isat; even at 3.0 A/-20% L, 1.25x=4.46 A < 5.5 A), and thermal margin. CN3703 (C34452) charges 3S pack to 12.60 V at 1.54 A with 0.31 W shunt loss (1 W rated). 3S VBAT_SENSE 100k/22k maps 9.0-14.6 V to 1.623-2.633 V (< 3.3 V) with 88.3 Hz anti-alias filter."
+    }
+  }
+}

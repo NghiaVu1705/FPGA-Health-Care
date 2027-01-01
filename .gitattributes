@@ -3,3 +3,6 @@
 *.pt binary
 *.png binary
 *.bin binary
+*.gds binary
+*.step binary
+*.stl binary

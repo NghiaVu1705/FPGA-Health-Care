@@ -1,0 +1,276 @@
+{
+  "schema_version": "1.0.0",
+  "checked_date": "2026-12-26",
+  "fx_note": "EUR-to-USD scenario totals use an illustrative ENGINEERING_ESTIMATE conversion of 1 EUR = 1.08 USD solely for side-by-side comparison; official Tiny Tapeout quotes are denominated in EUR.",
+  "official_quotes": [
+    {
+      "item_id": "TT_DIGITAL_TILE",
+      "provider": "Tiny Tapeout",
+      "process": "SKY130 / IHP SG13G2",
+      "tier": "individual_base_tile",
+      "currency": "EUR",
+      "unit_amount": 80,
+      "unit": "per_tile",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/pricing",
+      "checked_date": "2026-12-26",
+      "notes": "Base individual tile cost (~€80/tile; 1x1=1 tile, 2x2=4 tiles). Exact shuttle/early-bird/academic/industry tiers confirmed dynamically via Tiny Tapeout calculator."
+    },
+    {
+      "item_id": "TT_DEVKIT_PCB",
+      "provider": "Tiny Tapeout",
+      "process": "SKY130 / IHP SG13G2",
+      "tier": "first_devkit",
+      "currency": "EUR",
+      "unit_amount": 300,
+      "unit": "per_board",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/pricing",
+      "checked_date": "2026-12-26",
+      "notes": "Physical evaluation PCB containing manufactured multi-project die."
+    },
+    {
+      "item_id": "TT_SHIPPING_ECONOMY",
+      "provider": "Tiny Tapeout",
+      "process": "All",
+      "tier": "worldwide_economy",
+      "currency": "EUR",
+      "unit_amount": 15,
+      "unit": "per_shipment",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/pricing",
+      "checked_date": "2026-12-26",
+      "notes": "Approximate economy shipping rate reported on pricing page."
+    },
+    {
+      "item_id": "TT_ANALOG_PIN_FEE",
+      "provider": "Tiny Tapeout",
+      "process": "SKY130 / IHP SG13G2",
+      "tier": "analog_add_on",
+      "currency": "EUR",
+      "unit_amount": 100,
+      "unit": "per_analog_pin",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/pricing",
+      "checked_date": "2026-12-26",
+      "notes": "Analog designs require minimum 2 tiles (1x2 or 2x2) plus per-analog-pin surcharge."
+    },
+    {
+      "item_id": "CF_CHIPIGNITE_STANDARD",
+      "provider": "ChipFoundry (Umbralogic Technologies; successor to Efabless chipIgnite)",
+      "process": "SkyWater SKY130",
+      "tier": "standard_mpw_caravel_or_caravan",
+      "currency": "USD",
+      "unit_amount": 14950,
+      "unit": "per_project",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26",
+      "notes": "Includes ~15 mm^2 user area, 38 configurable I/Os (Caravel) or 27 GPIOs + 11 bare analog pads (Caravan), 100 QFN packaged parts or bare die, and eval board. Historical Efabless price was $9,750 USD; ChipFoundry raised standard price to $14,950 USD. Contingent on minimum customer participation threshold (~20 projects)."
+    },
+    {
+      "item_id": "CF_CHIPIGNITE_DEPOSIT",
+      "provider": "ChipFoundry",
+      "process": "SkyWater SKY130",
+      "tier": "reservation_deposit",
+      "currency": "USD",
+      "unit_amount": 500,
+      "unit": "per_slot",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26",
+      "notes": "Non-refundable reservation deposit applied to shuttle slot booking."
+    },
+    {
+      "item_id": "CF_CHIPIGNITE_ML_PROTO",
+      "provider": "ChipFoundry",
+      "process": "SkyWater SKY130",
+      "tier": "chipignite_ml_proto_only",
+      "currency": "USD",
+      "unit_amount": 22250,
+      "unit": "starting_price",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26",
+      "notes": "Reference pricing for larger ML/accelerator tier if BioTF-MinGRU exceeds standard Caravel/Caravan budget."
+    },
+    {
+      "item_id": "CF_CHIPIGNITE_ML_PROTO_PROD",
+      "provider": "ChipFoundry",
+      "process": "SkyWater SKY130",
+      "tier": "chipignite_ml_proto_plus_production",
+      "currency": "USD",
+      "unit_amount": 45000,
+      "unit": "starting_price",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26",
+      "notes": "Proto + production reference tier on ChipFoundry."
+    }
+  ],
+  "official_schedules": [
+    {
+      "shuttle_id": "TTIHP27a",
+      "provider": "Tiny Tapeout",
+      "process": "IHP SG13G2",
+      "submission_close_date": "2027-03-08",
+      "estimated_ship_date": "2027-08-23",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/chips/",
+      "checked_date": "2026-12-26"
+    },
+    {
+      "shuttle_id": "TTSKY27a",
+      "provider": "Tiny Tapeout",
+      "process": "SKY130",
+      "submission_close_date": "2027-05 (planned)",
+      "estimated_ship_date": "2027-11 (planned)",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/chips/",
+      "checked_date": "2026-12-26"
+    },
+    {
+      "shuttle_id": "TTSKY27b",
+      "provider": "Tiny Tapeout",
+      "process": "SKY130",
+      "submission_close_date": "2027-09 (planned)",
+      "estimated_ship_date": "2028-04 (planned)",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://tinytapeout.com/chips/",
+      "checked_date": "2026-12-26"
+    },
+    {
+      "shuttle_id": "CI2612",
+      "provider": "ChipFoundry",
+      "process": "SKY130",
+      "commitment_date": "2026-11-04",
+      "tapeout_date": "2026-12-07",
+      "estimated_delivery_date": "2027-05-25",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26"
+    },
+    {
+      "shuttle_id": "CI2705",
+      "provider": "ChipFoundry",
+      "process": "SKY130",
+      "commitment_date": "2027-03-20",
+      "tapeout_date": "2027-05-19",
+      "estimated_delivery_date": "2027-11-03",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26"
+    },
+    {
+      "shuttle_id": "CI2709",
+      "provider": "ChipFoundry",
+      "process": "SKY130",
+      "commitment_date": "2027-07-24",
+      "tapeout_date": "2027-09-22",
+      "estimated_delivery_date": "2028-03-08",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26"
+    },
+    {
+      "shuttle_id": "CI2712",
+      "provider": "ChipFoundry",
+      "process": "SKY130",
+      "commitment_date": "TBD",
+      "tapeout_date": "2027-12-08 (projected)",
+      "estimated_delivery_date": "2028-05-24 (projected)",
+      "provenance": "OFFICIAL_QUOTE",
+      "source_url": "https://chipfoundry.io/",
+      "checked_date": "2026-12-26"
+    }
+  ],
+  "engineering_estimates": [
+    {
+      "item_id": "PCB_4LAYER_EVAL",
+      "description": "4-layer custom evaluation/carrier PCB (qty 5 fab + stencil + SMT assembly, digital-only Caravel/discrete ADC)",
+      "low_usd": 250,
+      "mid_usd": 450,
+      "high_usd": 750,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "basis": "Typical low-volume quick-turn PCB + partial SMT assembly estimate."
+    },
+    {
+      "item_id": "PCB_6LAYER_MIXED_SIGNAL",
+      "description": "6-layer low-noise mixed-signal carrier PCB (split AGND/DGND planes, guard traces, shielding cans, qty 5)",
+      "low_usd": 650,
+      "mid_usd": 1100,
+      "high_usd": 1800,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "basis": "Mixed-signal Caravan carrier PCB with external ESD diodes and low-noise analog regulation."
+    },
+    {
+      "item_id": "DISCRETE_AFE_ADC_BOM",
+      "description": "Discrete AFE/ADC evaluation BOM (MCP3204, ADS131M04, ADS1299-4 ICs/breakouts, optical PPG module, TMP117/LM75, ultra-low-noise LDOs, external ESD arrays, precision passives)",
+      "low_usd": 180,
+      "mid_usd": 380,
+      "high_usd": 700,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "basis": "Single-bench prototyping BOM; excludes official TI/ADI full evaluation kits ($150-$300 each if bought)."
+    },
+    {
+      "item_id": "BRINGUP_TEST_GEAR_DELTA",
+      "description": "Incremental bench bring-up test gear (phantom/arbitrary function adapter, logic analyzer, differential low-noise probe, ESD mat/strap)",
+      "low_usd": 400,
+      "mid_usd": 900,
+      "high_usd": 2000,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "basis": "Assumes base oscilloscope and bench PSU already available in lab."
+    },
+    {
+      "item_id": "RESPIN_RISK_TT_1X",
+      "description": "1x Tiny Tapeout 2x2 respin contingency (tile + shipping only, reusing DevKit)",
+      "low_usd": 350,
+      "mid_usd": 370,
+      "high_usd": 800,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "basis": "Scaled from Tiny Tapeout base tile price plus optional analog pin surcharge."
+    },
+    {
+      "item_id": "RESPIN_RISK_CHIPIGNITE_1X",
+      "description": "1x full ChipFoundry chipIgnite respin risk reserve (silicon + 6L PCB rev B)",
+      "low_usd": 15600,
+      "mid_usd": 16050,
+      "high_usd": 16750,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "basis": "Mirrors standard chipIgnite $14,950 quote plus rev-B carrier PCB estimate."
+    }
+  ],
+  "scenario_budgets": [
+    {
+      "scenario_id": "tiny_tapeout_2x2_digital_trial",
+      "official_quote_subtotal_eur": 635,
+      "official_quote_breakdown": "4 x €80 tiles + €300 DevKit + €15 economy shipping",
+      "engineering_estimate_mid_usd": 1280,
+      "engineering_estimate_breakdown": "4-layer eval PCB ($450) + discrete BOM ($380) + incremental test gear delta ($450 subset)",
+      "provenance": "MIXED_OFFICIAL_PLUS_ESTIMATE"
+    },
+    {
+      "scenario_id": "tiny_tapeout_2x2_analog_trial",
+      "official_quote_subtotal_eur": 1035,
+      "official_quote_breakdown": "4 x €80 tiles + 4 x €100 analog pins + €300 DevKit + €15 shipping",
+      "engineering_estimate_mid_usd": 1730,
+      "engineering_estimate_breakdown": "6-layer mixed-signal PCB ($1,100) + discrete BOM ($380) + ESD/phantom fixtures ($250)",
+      "provenance": "MIXED_OFFICIAL_PLUS_ESTIMATE"
+    },
+    {
+      "scenario_id": "chipignite_single_run_mixed_signal",
+      "official_quote_subtotal_usd": 14950,
+      "official_quote_breakdown": "Standard chipIgnite Caravan run ($14,950 incl. 100 QFN + eval board; $500 deposit credited toward slot)",
+      "engineering_estimate_mid_usd": 2380,
+      "engineering_estimate_breakdown": "6-layer Caravan carrier PCB ($1,100) + discrete AFE/ADC BOM ($380) + bring-up gear delta ($900)",
+      "provenance": "MIXED_OFFICIAL_PLUS_ESTIMATE"
+    },
+    {
+      "scenario_id": "chipignite_with_1x_respin_reserve",
+      "official_quote_subtotal_usd": 14950,
+      "engineering_estimate_mid_usd": 18430,
+      "engineering_estimate_breakdown": "Base engineering estimate ($2,380) + 1x chipIgnite respin reserve ($16,050)",
+      "provenance": "MIXED_OFFICIAL_PLUS_ESTIMATE"
+    }
+  ]
+}

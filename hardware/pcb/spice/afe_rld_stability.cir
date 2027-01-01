@@ -1,0 +1,83 @@
+* ADS1299 Active RLD (BIASOUT/BIASINV) Loop Stability & Step Response
+* Models TI ADS1299 BIAS amplifier (A0 = 100 dB, fp1 = 10 Hz, GBW = 1 MHz, fp2 = 3 MHz, Rout = 100 ohm)
+* Local compensation feedback: Rf = 1 MOhm (C22935 Basic) || Cf = 2.2 nF (C1604 Basic)
+* Series patient protection: R_rld = 10 kOhm (C25804 Basic)
+* Patient skin-electrode impedance model: R_elec = 51 kOhm || C_elec = 47 nF
+* Common-mode body capacitance to earth/chassis: C_body = 200 pF
+*
+* Breaks loop BETWEEN the op-amp inverting input (bias_inv) and the feedback summing node (sum_node)
+* so BOTH local compensation (Rf || Cf) AND the patient feedback path (R_rld -> Z_elec||C_body -> R_sense)
+* are faithfully included in the Middlebrook return ratio T(s) = -V(sum_node) / V(inj_node).
+* Target: Phase margin >= 45 deg, Gain margin > 10 dB, stable transient step settling.
+
+.title ADS1299 Active RLD Stability & Step Response
+
+* --- 1. AC Open-Loop Return Ratio T(s) (broken between sum_node and bias_inv) ---
+G_oa1  0 oa_p1  bias_ref bias_inv 1e-3
+R_oa1  oa_p1 0  1e8
+C_oa1  oa_p1 0  159.15p
+E_oa2  oa_p2 0  oa_p1 0 1.0
+R_oa2  oa_p2 oa_out_int 530
+C_oa2  oa_out_int 0 100p
+E_buf  bias_out 0 oa_out_int 0 1.0
+R_out  bias_out rld_drv 100
+
+V_ref  bias_ref 0 DC 0
+
+* Local compensation feedback (Rf = 1 MOhm Basic || Cf = 2.2 nF Basic) -> sum_node
+R_fb   sum_node rld_drv 1Meg
+C_fb   sum_node rld_drv 2.2n
+
+* Series patient protection + skin-electrode model + body capacitance -> R_sense -> sum_node
+R_rld  rld_drv elec_node 10k
+R_el   elec_node body_node 51k
+C_el   elec_node body_node 47n
+C_body body_node 0 200p
+R_sense body_node sum_node 100k
+
+* Loop break at op-amp inverting input: DC closed through L_brk, AC injected at bias_inv
+L_brk  sum_node bias_inv 1G
+C_inj  bias_inv inj_node 1G
+V_inj  inj_node 0 DC 0 AC 1
+
+* --- 2. Closed-Loop Transient Step Response (0.1 V reference step) ---
+G_tc1  0 tc_p1  tc_ref tc_inv 1e-3
+R_tc1  tc_p1 0  1e8
+C_tc1  tc_p1 0  159.15p
+E_tc2  tc_p2 0  tc_p1 0 1.0
+R_tc2  tc_p2 tc_oi 530
+C_tc2  tc_oi 0 100p
+E_tbuf tc_bout 0 tc_oi 0 1.0
+R_tout tc_bout tc_drv 100
+
+V_tref tc_ref 0 PULSE(0 0.1 100u 1u 1u 2m 5m)
+R_tfb  tc_inv tc_drv 1Meg
+C_tfb  tc_inv tc_drv 2.2n
+R_trld tc_drv tc_el 10k
+R_tel  tc_el tc_body 51k
+C_tel  tc_el tc_body 47n
+C_tbdy tc_body 0 200p
+R_tsns tc_body tc_inv 100k
+
+.control
+  ac dec 100 0.1 10Meg
+  * V(sum_node)/V(inj_node) = -T(s) at DC (starts at -180 deg). Negating gives +T(s) (0 deg at DC).
+  let t_loop = -v(sum_node) / v(inj_node)
+  let t_mag_db = db(t_loop)
+  let t_phase_deg = 180/pi * cph(t_loop)
+  meas ac dc_loop_gain_db FIND t_mag_db AT=0.1
+  meas ac ugbw_hz WHEN t_mag_db=0 CROSS=1
+  meas ac t_phase_at_ugbw_deg FIND t_phase_deg WHEN t_mag_db=0 CROSS=1
+  let phase_margin_deg = 180 + t_phase_at_ugbw_deg
+  meas ac phase_at_9p9m_deg FIND t_phase_deg AT=9.9Meg
+  meas ac mag_at_9p9m_db FIND t_mag_db AT=9.9Meg
+  print dc_loop_gain_db ugbw_hz t_phase_at_ugbw_deg phase_margin_deg phase_at_9p9m_deg mag_at_9p9m_db
+
+  tran 1u 1.5m
+  meas tran tc_v_final FIND v(tc_body) AT=1.4m
+  meas tran tc_v_peak  MAX v(tc_body) FROM=100u TO=1.4m
+  meas tran tc_t_90    WHEN v(tc_body)=0.090 CROSS=1
+  print tc_v_final tc_v_peak tc_t_90
+.endc
+
+.end

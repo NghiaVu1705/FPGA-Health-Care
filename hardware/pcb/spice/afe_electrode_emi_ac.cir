@@ -1,0 +1,85 @@
+* ADS1299 Electrode Protection & EMI Filter Network — AC Frequency Sweep
+* Models worst-case electrode path: R_series (10k or 22k) + C_emi (470pF C0G) + C_tvs (0.42pF TPD4E05U06)
+* Plus differential input model (10k/side, 220pF CM + 470pF DM, ADS1299 Zin = 1G || 10pF)
+* Verification targets:
+*   - Passband attenuation < 0.1 dB across EEG (0.5-45 Hz), ECG (0.05-150 Hz), EMG (10-500 Hz)
+*   - Strong RF/EMI attenuation at 100 kHz, 1 MHz, 10 MHz
+
+.title AFE Electrode EMI Filter AC Analysis
+
+* Nominal 10 kOhm Basic (C25804) + 470 pF C0G (C27694) + 0.42 pF TPD4E05U06 (C138714) + 10 pF ADS1299 Cin
+V_10k_470p in_a 0 DC 0 AC 1
+R_s_10k    in_a out_10k_470p 10k
+C_emi_470p out_10k_470p 0 470p
+C_tvs_a    out_10k_470p 0 0.42p
+C_in_adc_a out_10k_470p 0 10p
+R_in_adc_a out_10k_470p 0 1G
+
+* Alternate 22 kOhm Basic (C31850) + 470 pF C0G (C27694) + 0.42 pF TVS + 10 pF ADS1299 Cin
+V_22k_470p in_b 0 DC 0 AC 1
+R_s_22k    in_b out_22k_470p 22k
+C_emi_b    out_22k_470p 0 470p
+C_tvs_b    out_22k_470p 0 0.42p
+C_in_adc_b out_22k_470p 0 10p
+R_in_adc_b out_22k_470p 0 1G
+
+* Basic-only option: 10 kOhm Basic (C25804) + 47 pF C0G Basic (C1671) + 0.42 pF TVS + 10 pF ADS1299 Cin
+V_10k_47p  in_c 0 DC 0 AC 1
+R_s_10kc   in_c out_10k_47p 10k
+C_emi_c    out_10k_47p 0 47p
+C_tvs_c    out_10k_47p 0 0.42p
+C_in_adc_c out_10k_47p 0 10p
+R_in_adc_c out_10k_47p 0 1G
+
+* Differential pair with 10 kOhm/leg + 220 pF CM (C27675) + 470 pF DM (C27694)
+V_diff_p in_dp 0 DC 0 AC 0.5
+V_diff_n in_dn 0 DC 0 AC -0.5
+R_dp     in_dp out_dp 10k
+R_dn     in_dn out_dn 10k
+C_cm_p   out_dp 0 220p
+C_cm_n   out_dn 0 220p
+C_dm     out_dp out_dn 470p
+C_tvs_dp out_dp 0 0.42p
+C_tvs_dn out_dn 0 0.42p
+C_adc_dp out_dp 0 10p
+C_adc_dn out_dn 0 10p
+R_in_dp  out_dp 0 1G
+R_in_dn  out_dn 0 1G
+
+.control
+  ac dec 100 0.05 10Meg
+  let g_10k470 = vdb(out_10k_470p)
+  let g_22k470 = vdb(out_22k_470p)
+  let g_10k47  = vdb(out_10k_47p)
+  let g_diff   = db(v(out_dp) - v(out_dn))
+
+  meas ac gain_10k470_0p05hz FIND g_10k470 AT=0.05
+  meas ac gain_10k470_45hz   FIND g_10k470 AT=45
+  meas ac gain_10k470_150hz  FIND g_10k470 AT=150
+  meas ac gain_10k470_500hz  FIND g_10k470 AT=500
+  meas ac fc_10k470          WHEN g_10k470=-3.0103
+  meas ac gain_10k470_100k   FIND g_10k470 AT=100k
+  meas ac gain_10k470_1m     FIND g_10k470 AT=1Meg
+  meas ac gain_10k470_10m    FIND g_10k470 AT=10Meg
+
+  meas ac gain_22k470_500hz  FIND g_22k470 AT=500
+  meas ac fc_22k470          WHEN g_22k470=-3.0103
+  meas ac gain_22k470_100k   FIND g_22k470 AT=100k
+  meas ac gain_22k470_1m     FIND g_22k470 AT=1Meg
+  meas ac gain_22k470_10m    FIND g_22k470 AT=10Meg
+
+  meas ac gain_10k47_500hz   FIND g_10k47 AT=500
+  meas ac fc_10k47           WHEN g_10k47=-3.0103
+  meas ac gain_10k47_1m      FIND g_10k47 AT=1Meg
+  meas ac gain_10k47_10m     FIND g_10k47 AT=10Meg
+
+  meas ac diff_gain_45hz     FIND g_diff AT=45
+  meas ac diff_gain_150hz    FIND g_diff AT=150
+  meas ac diff_gain_500hz    FIND g_diff AT=500
+  meas ac diff_fc_hz         WHEN g_diff=-3.0103
+  meas ac diff_gain_100k     FIND g_diff AT=100k
+  meas ac diff_gain_1m       FIND g_diff AT=1Meg
+  meas ac diff_gain_10m      FIND g_diff AT=10Meg
+.endc
+
+.end

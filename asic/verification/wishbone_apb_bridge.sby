@@ -1,0 +1,35 @@
+[tasks]
+bmc
+prove
+cover
+bmc_ack_on_err
+prove_ack_on_err
+cover_ack_on_err
+
+[options]
+bmc: mode bmc
+bmc: depth 24
+prove: mode prove
+prove: depth 12
+cover: mode cover
+cover: depth 20
+bmc_ack_on_err: mode bmc
+bmc_ack_on_err: depth 24
+prove_ack_on_err: mode prove
+prove_ack_on_err: depth 12
+cover_ack_on_err: mode cover
+cover_ack_on_err: depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv wishbone_apb_bridge.v wishbone_apb_bridge_formal.sv
+bmc_ack_on_err: chparam -set ACK_ON_ERR 1 wishbone_apb_bridge_formal
+prove_ack_on_err: chparam -set ACK_ON_ERR 1 wishbone_apb_bridge_formal
+cover_ack_on_err: chparam -set ACK_ON_ERR 1 wishbone_apb_bridge_formal
+prep -top wishbone_apb_bridge_formal
+
+[files]
+../rtl/wishbone_apb_bridge.v
+wishbone_apb_bridge_formal.sv

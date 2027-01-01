@@ -1,4 +1,5 @@
 # OS / editor state
+/.opencode/
 .DS_Store
 .vscode/
 .idea/
@@ -61,6 +62,9 @@ tmp/
 scratch_asic_tree*.txt
 
 # Temporary publication/editor files
+*.kicad_prl
+*-backups/
+~*.lck
 *.inspect.ndjson
 *.docx.tmp
 *.pptx.tmp

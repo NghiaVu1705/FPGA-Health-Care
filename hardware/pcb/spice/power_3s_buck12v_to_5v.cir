@@ -1,0 +1,119 @@
+* Bo 2 V2 Power Verification: TPS54302DDCR (C311983) 12V -> 5.056V Synchronous Buck
+* + 3S LiPo VBAT_SENSE Divider (100k C25803 / 22k C31850 + 100nF C14663)
+*
+* Component assumptions (schematic / datasheet):
+*   TPS54302DDCR: fsw = 400 kHz, Vref = 0.596 V, Rdson_HS = 85 mOhm, Rdson_LS = 40 mOhm (typ)
+*   FXL0630-100-M (C167223): L = 10 uH, DCR = 49 mOhm typ (68 mOhm max), Isat = 5.5 A, Irms = 4.5 A
+*   C_out: 3x 22 uF 25V X5R 0805 (C45783 Basic) derated ~55% @ 5V -> C_eff = 36 uF, ESR = 5 mOhm
+*   FB divider (ALL Basic): R_top = 110k (100k+10k), R_bot = 14.7k (10k+4.7k) -> Vout_nom = 5.056 V
+*   Load: 2.5 A nominal (7" HDMI display ~0.8A + Bo 1 isolated ~0.12A + Bo 2 3V3/1V8 ~0.25A + margin)
+
+.title Bo 2 V2 TPS54302 12V->5V Buck (9V/12.6V/15V) + 3S VBAT_SENSE Divider
+
+* ---- Corner A: Vin = 12.6 V (3S LiPo full charge), 2.5 A load ----
+* Duty cycle D computed from steady-state Volt-second balance (incl. Rdson + DCR loss)
+.param fsw=400k
+.param Tsw=2.5u
+.param Vout_tgt=5.0559
+.param R_hs=0.085
+.param R_ls=0.040
+.param R_dcr=0.049
+.param Iload=2.5
+.param Vloss_12p6={Iload*(0.42*R_hs + 0.58*R_ls + R_dcr)}
+.param D_12p6={(Vout_tgt + Iload*(R_ls + R_dcr)) / (12.6 - Iload*(R_hs - R_ls))}
+.param Vloss_9={Iload*(0.59*R_hs + 0.41*R_ls + R_dcr)}
+.param D_9={(Vout_tgt + Iload*(R_ls + R_dcr)) / (9.0 - Iload*(R_hs - R_ls))}
+.param D_15={(Vout_tgt + Iload*(R_ls + R_dcr)) / (15.0 - Iload*(R_hs - R_ls))}
+
+* ---- Buck Stage 1: Vin = 9.0 V (3S empty) ----
+Vpwm_9  sw9_src  0 PULSE(0 9.0 0 10n 10n {D_9*Tsw-10n} {Tsw})
+Rsw_9   sw9_src  sw9   0.066
+L_9     sw9      lx9   10u IC=2.5
+Rl_9    lx9      vo9   0.049
+C_9     vo9      cesr9 36u IC=5.056
+Resr_9  cesr9    0     0.005
+Cbyp_9  vo9      0     100n IC=5.056
+Rload_9 vo9      0     {Vout_tgt/Iload}
+
+* ---- Buck Stage 2: Vin = 12.6 V (3S full) ----
+Vpwm_12 sw12_src 0 PULSE(0 12.6 0 10n 10n {D_12p6*Tsw-10n} {Tsw})
+Rsw_12  sw12_src sw12  0.060
+L_12    sw12     lx12  10u IC=2.5
+Rl_12   lx12     vo12  0.049
+C_12    vo12     cesr12 36u IC=5.056
+Resr_12 cesr12   0     0.005
+Cbyp_12 vo12     0     100n IC=5.056
+Rload_12 vo12    0     {Vout_tgt/Iload}
+
+* ---- Buck Stage 3: Vin = 15.0 V (USB-C PD / DC wall upper corner) ----
+Vpwm_15 sw15_src 0 PULSE(0 15.0 0 10n 10n {D_15*Tsw-10n} {Tsw})
+Rsw_15  sw15_src sw15  0.056
+L_15    sw15     lx15  10u IC=2.5
+Rl_15   lx15     vo15  0.049
+C_15    vo15     cesr15 36u IC=5.056
+Resr_15 cesr15   0     0.005
+Cbyp_15 vo15     0     100n IC=5.056
+Rload_15 vo15    0     {Vout_tgt/Iload}
+
+* ---- Feedback Divider Verification (110k Basic / 14.7k Basic) ----
+V_fb_src vo_fb 0 DC 5.0559
+R_fb_top vo_fb fb_node 110k
+R_fb_bot fb_node 0 14.7k
+
+* ---- 3S VBAT_SENSE Divider (100k C25803 / 22k C31850 + 100nF C14663) ----
+V_bat_9    vb9    0 DC 9.0
+R_top_9    vb9    vs9 100k
+R_bot_9    vs9    0   22k
+
+V_bat_11p1 vb11   0 DC 11.1
+R_top_11   vb11   vs11 100k
+R_bot_11   vs11   0    22k
+
+V_bat_12p6 vb12   0 DC 12.6 AC 1
+R_top_12   vb12   vs12 100k
+R_bot_12   vs12   0    22k
+C_filt_12  vs12   0    100n
+
+V_bat_14p6 vb14   0 DC 14.6
+R_top_14   vb14   vs14 100k
+R_bot_14   vs14   0    22k
+
+.control
+  * DC operating point for dividers
+  op
+  print v(fb_node) v(vs9) v(vs11) v(vs12) v(vs14)
+
+  * AC check for VBAT_SENSE RC anti-alias filter
+  ac dec 50 1 10k
+  meas ac vbat_dc_db FIND vdb(vs12) AT=1
+  let target_fc = vbat_dc_db - 3.0103
+  meas ac vbat_fc_hz WHEN vdb(vs12)=target_fc
+  print vbat_dc_db vbat_fc_hz
+
+  * Steady-state transient ripple (skip 400 us startup settle, measure last 25 us = 10 cycles)
+  tran 10n 425u 400u uic
+
+  meas tran vo9_avg  AVG v(vo9)  FROM=400u TO=425u
+  meas tran vo9_pp   PP  v(vo9)  FROM=400u TO=425u
+  meas tran il9_avg  AVG i(L_9)  FROM=400u TO=425u
+  meas tran il9_pk   MAX i(L_9)  FROM=400u TO=425u
+  meas tran il9_pp   PP  i(L_9)  FROM=400u TO=425u
+
+  meas tran vo12_avg AVG v(vo12) FROM=400u TO=425u
+  meas tran vo12_pp  PP  v(vo12) FROM=400u TO=425u
+  meas tran il12_avg AVG i(L_12) FROM=400u TO=425u
+  meas tran il12_pk  MAX i(L_12) FROM=400u TO=425u
+  meas tran il12_pp  PP  i(L_12) FROM=400u TO=425u
+
+  meas tran vo15_avg AVG v(vo15) FROM=400u TO=425u
+  meas tran vo15_pp  PP  v(vo15) FROM=400u TO=425u
+  meas tran il15_avg AVG i(L_15) FROM=400u TO=425u
+  meas tran il15_pk  MAX i(L_15) FROM=400u TO=425u
+  meas tran il15_pp  PP  i(L_15) FROM=400u TO=425u
+
+  print vo9_avg vo9_pp il9_avg il9_pk il9_pp
+  print vo12_avg vo12_pp il12_avg il12_pk il12_pp
+  print vo15_avg vo15_pp il15_avg il15_pk il15_pp
+.endc
+
+.end

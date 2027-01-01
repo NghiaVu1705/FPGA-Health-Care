@@ -1,0 +1,1854 @@
+{
+  "schema_version": "1.0.0",
+  "layer": "L4_MIXED_SIGNAL_DIE",
+  "policy": "HUMAN_MANUAL_ONLY_NO_AUTO_LAYOUT",
+  "top_cell": "healthcare_mixed_signal_die",
+  "target_carrier": "Caravan (ChipFoundry/Efabless SKY130)",
+  "gds_repo_path": "asic/layout/gds/healthcare_mixed_signal_die.gds",
+  "die_dimensions_um": {
+    "width": 2920.0,
+    "height": 3520.0
+  },
+  "gds_hierarchy_summary": {
+    "total_cells": 216,
+    "dbu_um": 0.001,
+    "gds_size_bytes": 41197808
+  },
+  "domains": {
+    "PD_ANALOG_AFE": {
+      "pwr_net": "AVDD",
+      "gnd_net": "AVSS",
+      "bbox_um": [
+        300.0,
+        2860.0,
+        2620.0,
+        3440.0
+      ],
+      "guard_ring": {
+        "dnwell_bbox_um": [
+          321.5,
+          2881.5,
+          2598.5,
+          3418.5
+        ],
+        "outer_nwell_bbox_um": [
+          320.0,
+          2880.0,
+          2600.0,
+          3420.0
+        ],
+        "avdd_ring_center_xy": [
+          321.5,
+          2881.5,
+          2598.5,
+          3418.5
+        ],
+        "avss_ring_center_xy": [
+          328.5,
+          2888.5,
+          2591.5,
+          3411.5
+        ],
+        "inner_clear_bbox_um": [
+          332.5,
+          2892.5,
+          2587.5,
+          3407.5
+        ]
+      },
+      "isolation_method": "Deep N-Well (dnwell) + enclosing AVDD N-well ring + inner isolated P-well AVSS ring"
+    },
+    "ISOLATION_MOAT": {
+      "bbox_um": [
+        80.0,
+        2750.0,
+        2840.0,
+        2860.0
+      ],
+      "width_um": 110.0,
+      "min_required_um": 20.0,
+      "digital_crossings": 0
+    },
+    "PD_DIG_NONAI": {
+      "pwr_net": "DVDD",
+      "gnd_net": "DVSS",
+      "bbox_um": [
+        80.0,
+        80.0,
+        2840.0,
+        2750.0
+      ],
+      "psub_collector_y_um": 2736.0
+    },
+    "PD_AI_BOUNDARY": {
+      "pwr_net": "vccd2",
+      "gnd_net": "vssd2",
+      "bbox_um": [
+        2020.0,
+        240.0,
+        2760.0,
+        1620.0
+      ],
+      "status": "KEEP_OUT_RESERVATION"
+    }
+  },
+  "placed_macros": [
+    {
+      "name": "sky130_afe_ota_macro",
+      "layer": "L1_ANALOG",
+      "domain": "PD_ANALOG_AFE",
+      "gds_path": "asic/layout/gds/sky130_afe_ota_macro.gds",
+      "origin_um": [
+        1340.0,
+        3006.0
+      ],
+      "placed_bbox_um": [
+        1340.5,
+        3007.0,
+        1579.5,
+        3273.0
+      ],
+      "pin_count": 10,
+      "connected_pins": {
+        "AVDD": "AVDD",
+        "AVSS": "AVSS",
+        "VINP": "io_analog[0]",
+        "VINN": "io_analog[1]",
+        "BYP_ENB": "io_analog[2]",
+        "BYP_IN": "io_analog[3]",
+        "BYP_OUT": "io_analog[4]",
+        "BYP_EN": "io_analog[5]",
+        "IBIAS": "io_analog[8]",
+        "VOUT": "io_analog[9]"
+      },
+      "provenance": "REAL_CUSTOM_SKY130_ANALOG_TRANSISTOR_MIM_POLYRES_MACRO"
+    },
+    {
+      "name": "sky130_sram_1rw1r_64x256_8",
+      "layer": "L3_OPENRAM",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "sky130ram/sky130_sram_1rw1r_64x256_8/sky130_sram_1rw1r_64x256_8.gds",
+      "origin_um": [
+        180.0,
+        2190.0
+      ],
+      "placed_bbox_um": [
+        179.755,
+        2189.755,
+        1221.005,
+        2593.29
+      ],
+      "pin_count": 223,
+      "connected_pins": {
+        "vdd": "DVDD",
+        "gnd": "DVSS",
+        "clk0": "wb_clk_i",
+        "clk1": "wb_clk_i"
+      },
+      "provenance": "REAL_UPSTREAM_SKY130_OPENRAM_2KIB_MACRO"
+    },
+    {
+      "name": "wishbone_apb_bridge",
+      "top_cell": "wishbone_apb_bridge",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/wishbone_apb_bridge.gds",
+      "origin_um": [
+        810.2,
+        249.6
+      ],
+      "placed_bbox_um": [
+        800.0,
+        240.0,
+        1031.54,
+        624.28
+      ],
+      "stdcell_count": 627,
+      "pin_count": 752,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "wb_clk_i": "wb_clk_i",
+        "wb_rst_i": "wb_rst_i",
+        "penable": "apb_penable",
+        "pwrite": "apb_pwrite",
+        "wbs_stb_i": "wbs_stb_i",
+        "wbs_cyc_i": "wbs_cyc_i",
+        "wbs_we_i": "wbs_we_i",
+        "wbs_ack_o": "wbs_ack_o",
+        "wbs_err_o": "wbs_err_o"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    },
+    {
+      "name": "watchdog_timer",
+      "top_cell": "watchdog_timer",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/watchdog_timer.gds",
+      "origin_um": [
+        1364.07,
+        1999.6
+      ],
+      "placed_bbox_um": [
+        1340.0,
+        1990.0,
+        1640.22,
+        2599.62
+      ],
+      "stdcell_count": 1013,
+      "pin_count": 1061,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "pclk": "wb_clk_i",
+        "presetn": "wb_rst_i",
+        "penable": "apb_penable",
+        "pwrite": "apb_pwrite",
+        "wdt_reset_o": "mprj_io[37]"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    },
+    {
+      "name": "i2c_master",
+      "top_cell": "i2c_master",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/i2c_master.gds",
+      "origin_um": [
+        1980.2,
+        2149.6
+      ],
+      "placed_bbox_um": [
+        1970.0,
+        2140.0,
+        2230.06,
+        2598.24
+      ],
+      "stdcell_count": 801,
+      "pin_count": 850,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "pclk": "wb_clk_i",
+        "presetn": "wb_rst_i",
+        "penable": "apb_penable",
+        "pwrite": "apb_pwrite",
+        "scl_oe_o": "mprj_io[31]",
+        "sda_oe_o": "mprj_io[32]"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    },
+    {
+      "name": "spi_master",
+      "top_cell": "spi_master",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/spi_master.gds",
+      "origin_um": [
+        810.2,
+        1329.6
+      ],
+      "placed_bbox_um": [
+        800.0,
+        1320.0,
+        1162.64,
+        2021.24
+      ],
+      "stdcell_count": 1463,
+      "pin_count": 1511,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "pclk": "wb_clk_i",
+        "presetn": "wb_rst_i",
+        "penable": "apb_penable",
+        "pwrite": "apb_pwrite",
+        "spi_sclk_o": "mprj_io[7]",
+        "spi_mosi_o": "mprj_io[8]",
+        "spi_miso_i": "mprj_io[9]",
+        "spi_cs_n_o[0]": "mprj_io[10]",
+        "spi_cs_n_o[1]": "mprj_io[11]",
+        "spi_cs_n_o[2]": "mprj_io[12]"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    },
+    {
+      "name": "spi_tft_ctrl",
+      "top_cell": "spi_tft_ctrl",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/spi_tft_ctrl.gds",
+      "origin_um": [
+        2290.2,
+        1709.6
+      ],
+      "placed_bbox_um": [
+        2280.0,
+        1700.0,
+        2714.4,
+        2600.8
+      ],
+      "stdcell_count": 2078,
+      "pin_count": 2165,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "clk": "wb_clk_i",
+        "rst": "wb_rst_i",
+        "sck": "mprj_io[25]",
+        "mosi": "mprj_io[26]",
+        "cs_n": "mprj_io[27]",
+        "dc": "mprj_io[28]",
+        "tft_rst_n": "mprj_io[29]",
+        "busy": "mprj_io[30]"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    },
+    {
+      "name": "uart_waveform_streamer",
+      "top_cell": "uart_waveform_streamer",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/uart_waveform_streamer.gds",
+      "origin_um": [
+        1373.27,
+        249.6
+      ],
+      "placed_bbox_um": [
+        1340.0,
+        240.0,
+        1937.38,
+        1765.22
+      ],
+      "stdcell_count": 3118,
+      "pin_count": 3195,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "pclk": "wb_clk_i",
+        "presetn": "wb_rst_i",
+        "penable": "apb_penable",
+        "pwrite": "apb_pwrite",
+        "uart_tx_o": "mprj_io[33]"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    },
+    {
+      "name": "asic_boot_diag_ctrl",
+      "top_cell": "asic_boot_diag_ctrl",
+      "layer": "L2_DIGITAL",
+      "domain": "PD_DIG_NONAI",
+      "gds_path": "asic/layout/gds/asic_boot_diag_ctrl.gds",
+      "origin_um": [
+        192.11,
+        249.6
+      ],
+      "placed_bbox_um": [
+        180.0,
+        240.0,
+        714.82,
+        1924.74
+      ],
+      "stdcell_count": 3534,
+      "pin_count": 3630,
+      "connected_pins": {
+        "VPWR": "DVDD",
+        "VGND": "DVSS",
+        "pclk": "wb_clk_i",
+        "presetn": "wb_rst_i",
+        "penable": "apb_penable",
+        "pwrite": "apb_pwrite"
+      },
+      "provenance": "REAL_SKY130_FD_SC_HD_EXPLICIT_PLACED_ROUTED_MACRO"
+    }
+  ],
+  "unrouted_digital_keepouts": [
+    {
+      "name": "sensor_acq_ctrl",
+      "bbox_um": [
+        800.0,
+        700.0,
+        1160.0,
+        1240.0
+      ],
+      "status": "UNROUTED_KEEP_OUT"
+    }
+  ],
+  "ai_boundary_reservation": {
+    "name": "AI_BIOTFM_KEEP_OUT",
+    "status": "KEEP_OUT_RESERVATION",
+    "honesty_note": "Reserved physical area + Fix 1 met3 interface landing pads ONLY; BioTF-MinGRU AI logic/SRAM is NOT routed inside this box.",
+    "bbox_um": [
+      2020.0,
+      240.0,
+      2760.0,
+      1620.0
+    ],
+    "area_mm2": 1.0212,
+    "landing_pad_count": 126,
+    "landing_pads": [
+      {
+        "signal": "ai_apb_paddr[0]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          270.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[1]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          278.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[2]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          286.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[3]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          294.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[4]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          302.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[5]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          310.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[6]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          318.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[7]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          326.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[8]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          334.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[9]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          342.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[10]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          350.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[11]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          358.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[12]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          366.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[13]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          374.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[14]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          382.0
+        ]
+      },
+      {
+        "signal": "ai_apb_paddr[15]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          390.0
+        ]
+      },
+      {
+        "signal": "ai_apb_psel",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          398.0
+        ]
+      },
+      {
+        "signal": "ai_apb_penable",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          406.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwrite",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          414.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pready",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          422.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pslverr",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          430.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[0]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          438.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[1]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          446.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[2]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          454.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[3]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          462.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[4]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          470.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[5]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          478.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[6]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          486.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[7]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          494.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[8]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          502.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[9]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          510.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[10]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          518.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[11]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          526.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[12]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          534.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[13]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          542.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[14]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          550.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[15]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          558.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[16]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          566.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[17]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          574.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[18]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          582.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[19]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          590.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[20]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          598.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[21]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          606.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[22]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          614.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[23]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          622.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[24]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          630.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[25]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          638.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[26]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          646.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[27]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          654.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[28]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          662.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[29]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          670.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[30]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          678.0
+        ]
+      },
+      {
+        "signal": "ai_apb_pwdata[31]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          686.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[0]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          694.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[1]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          702.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[2]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          710.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[3]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          718.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[4]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          726.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[5]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          734.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[6]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          742.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[7]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          750.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[8]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          758.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[9]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          766.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[10]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          774.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[11]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          782.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[12]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          790.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[13]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          798.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[14]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          806.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[15]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          814.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[16]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          822.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[17]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          830.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[18]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          838.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[19]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          846.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[20]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          854.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[21]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          862.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[22]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          870.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[23]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          878.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[24]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          886.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[25]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          894.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[26]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          902.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[27]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          910.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[28]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          918.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[29]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          926.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[30]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          934.0
+        ]
+      },
+      {
+        "signal": "ai_apb_prdata[31]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          942.0
+        ]
+      },
+      {
+        "signal": "ai_sample_valid",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          950.0
+        ]
+      },
+      {
+        "signal": "ai_sample_ready",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          958.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[0]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          966.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[1]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          974.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[2]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          982.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[3]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          990.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[4]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          998.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[5]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1006.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[6]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1014.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[7]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1022.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[8]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1030.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[9]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1038.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[10]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1046.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[11]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1054.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[12]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1062.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[13]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1070.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[14]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1078.0
+        ]
+      },
+      {
+        "signal": "ai_sample_data[15]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1086.0
+        ]
+      },
+      {
+        "signal": "ai_sample_ch[0]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1094.0
+        ]
+      },
+      {
+        "signal": "ai_sample_ch[1]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1102.0
+        ]
+      },
+      {
+        "signal": "ai_sample_ch[2]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1110.0
+        ]
+      },
+      {
+        "signal": "ai_sample_ch[3]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1118.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[0]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1126.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[1]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1134.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[2]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1142.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[3]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1150.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[4]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1158.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[5]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1166.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[6]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1174.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[7]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1182.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[8]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1190.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[9]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1198.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[10]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1206.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[11]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1214.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[12]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1222.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[13]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1230.0
+        ]
+      },
+      {
+        "signal": "ai_sram_tile_base[14]",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1238.0
+        ]
+      },
+      {
+        "signal": "ai_irq",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1246.0
+        ]
+      },
+      {
+        "signal": "ai_busy",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1254.0
+        ]
+      },
+      {
+        "signal": "vccd2_ai_stub",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1262.0
+        ]
+      },
+      {
+        "signal": "vssd2_ai_stub",
+        "layer": "met3",
+        "center_um": [
+          2018.0,
+          1270.0
+        ]
+      }
+    ]
+  },
+  "caravan_pins": [
+    {
+      "caravan_pin": "io_analog[0]",
+      "signal_name": "afe_in_p",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        600.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[1]",
+      "signal_name": "afe_in_n",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        770.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[2]",
+      "signal_name": "afe_ref_out",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        940.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[3]",
+      "signal_name": "afe_rld_out",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        1110.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[4]",
+      "signal_name": "afe_vcm_buf",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        1280.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[5]",
+      "signal_name": "afe_cal_in",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        1450.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[6]",
+      "signal_name": "afe_pga_out_mon",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        1620.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[7]",
+      "signal_name": "afe_lpf_out_mon",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        1790.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[8]",
+      "signal_name": "afe_ibias_ext",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        1960.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[9]",
+      "signal_name": "afe_bypass_p",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        2130.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "io_analog[10]",
+      "signal_name": "afe_bypass_n",
+      "domain": "PD_ANALOG_AFE",
+      "esd": "NO_ONCHIP_ESD_REQ_EXT",
+      "layer": "met4",
+      "center_um": [
+        2300.0,
+        3511.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[0]",
+      "signal_name": "hk_jtag_or_diag0",
+      "subsystem": "Boot/Housekeeping",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        260.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[1]",
+      "signal_name": "hk_flash_sdo",
+      "subsystem": "SPI_Flash/Boot",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        400.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[2]",
+      "signal_name": "hk_flash_sdi",
+      "subsystem": "SPI_Flash/Boot",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        540.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[3]",
+      "signal_name": "hk_flash_csb",
+      "subsystem": "SPI_Flash/Boot",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        680.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[4]",
+      "signal_name": "hk_flash_sck",
+      "subsystem": "SPI_Flash/Boot",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        820.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[5]",
+      "signal_name": "hk_uart_rx",
+      "subsystem": "Housekeeping_UART",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        960.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[6]",
+      "signal_name": "hk_uart_tx",
+      "subsystem": "Housekeeping_UART",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1100.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[7]",
+      "signal_name": "spi_sclk_o",
+      "subsystem": "Sensor_SPI",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1240.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[8]",
+      "signal_name": "spi_mosi_o",
+      "subsystem": "Sensor_SPI",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1380.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[9]",
+      "signal_name": "spi_miso_i",
+      "subsystem": "Sensor_SPI",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1520.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[10]",
+      "signal_name": "spi_cs_n_0",
+      "subsystem": "Sensor_SPI",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1660.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[11]",
+      "signal_name": "spi_cs_n_1",
+      "subsystem": "Sensor_SPI",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1800.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[12]",
+      "signal_name": "spi_cs_n_2",
+      "subsystem": "Sensor_SPI",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        1940.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[13]",
+      "signal_name": "drdy_i",
+      "subsystem": "Sensor_Acq",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        9.0,
+        2080.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[25]",
+      "signal_name": "tft_sclk_o",
+      "subsystem": "SPI_TFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        2360.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[26]",
+      "signal_name": "tft_mosi_o",
+      "subsystem": "SPI_TFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        2220.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[27]",
+      "signal_name": "tft_cs_n_o",
+      "subsystem": "SPI_TFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        2080.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[28]",
+      "signal_name": "tft_dc_o",
+      "subsystem": "SPI_TFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1940.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[29]",
+      "signal_name": "tft_rst_n_o",
+      "subsystem": "SPI_TFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1800.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[30]",
+      "signal_name": "tft_bl_or_busy",
+      "subsystem": "SPI_TFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1660.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[31]",
+      "signal_name": "i2c_scl_od",
+      "subsystem": "Sensor_I2C",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1520.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[32]",
+      "signal_name": "i2c_sda_od",
+      "subsystem": "Sensor_I2C",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1380.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[33]",
+      "signal_name": "uart_wave_tx_o",
+      "subsystem": "UART_Streamer",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1240.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[34]",
+      "signal_name": "uart_cmd_rx_i",
+      "subsystem": "UART_Streamer",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        1100.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[35]",
+      "signal_name": "safe_boot_en_i",
+      "subsystem": "Boot_Diag_DFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        960.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[36]",
+      "signal_name": "dft_loopback_en_i",
+      "subsystem": "Boot_Diag_DFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        820.0
+      ]
+    },
+    {
+      "caravan_pin": "mprj_io[37]",
+      "signal_name": "wdt_or_diag_irq_o",
+      "subsystem": "Boot_Diag_DFT",
+      "domain": "PD_DIG_NONAI",
+      "layer": "met3",
+      "center_um": [
+        2911.0,
+        680.0
+      ]
+    }
+  ],
+  "caravan_pin_counts": {
+    "digital_gpio_mprj_io": 27,
+    "analog_bare_io_analog": 11,
+    "wishbone_south_pins": 28,
+    "power_pins": 4,
+    "ai_boundary_landing_pads": 126
+  },
+  "display_boundary": {
+    "spi_tft_ctrl_asic_only": true,
+    "fpga_hdmi_untouched": true
+  },
+  "verification_summary": {
+    "overall_status": "PASS",
+    "magic_drc_new_violations": 0,
+    "magic_drc_upstream_openram_baseline": 1827,
+    "klayout_drc_new_violations": 0,
+    "klayout_drc_upstream_openram_baseline": 263230,
+    "klayout_full_die_delta": 0,
+    "netgen_lvs_status": "PASS_MATCH_UNIQUE",
+    "pex_erc_status": "PASS",
+    "pex_erc_errors": 0,
+    "extracted_mos_transistors": 542,
+    "extracted_parasitic_caps": 1054635,
+    "domain_isolation": "100%_ISOLATED",
+    "rail_ext_nodes": {
+      "AVDD": "node",
+      "AVSS": "node",
+      "DVDD": "node",
+      "DVSS": "substrate"
+    },
+    "global_substrate_net": "DVSS",
+    "klayout_full_die_total_violations": 263230
+  }
+}

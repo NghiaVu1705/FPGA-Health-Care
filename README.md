@@ -21,13 +21,21 @@ An edge multi-modal biomedical monitoring System-on-Chip targeting the **Sipeed 
 
 ---
 
-## 1. Repository Layout (Canonical Single-Markdown Structure)
+## 1. Repository layout and hardware guides
 
-The repository maintains **strictly one tracked Markdown file (`README.md`)**, zero `v1..v5` version suffixes in tracked filenames, zero duplicate ROM mirrors, and zero large raw `.npy`/`.fs` binaries in Git:
+| Task | Start here |
+|---|---|
+| Build the FPGA demo | [Gowin project](fpga/healthcare_soc.gprj) · [Build scripts](fpga/scripts/) |
+| Connect sensors and run host checks | [Drivers](firmware/sensors/drivers/) · [Host tools](firmware/sensors/host/) · [Tests](verification/sensors/) |
+| Review the two PCBs | [Hardware report](hardware/pcb/HARDWARE_VERIFICATION_REPORT.md) · [Carrier pin map](hardware/pcb/fpga_carrier/pin_mapping.md) · [BOM audit](hardware/pcb/bom_master/pcba_cost_and_bom_audit.md) |
+| Print or assemble the enclosure | [Parts and assemblies](hardware/enclosure/) · [Mechanical contract](hardware/enclosure/mechanical_contract.json) |
+| Inspect the SKY130A Caravan prototype | [ASIC RTL](asic/rtl/) · [Layout targets](asic/layout/tapeout/tapeout_target_config.json) · [Package pinout](asic/packaging/package_pinout.csv) |
+
+**ASIC status — Wave 3, Non-AI.** The repository stores [run72](asic/layout/gds/semi_final.gds) as the comparison baseline. The separate RC2 v47 candidate (`42769625…`) passed the project's internal checks. Shuttle approval, production SRAM integration and package confirmation are pending. The FPGA metrics below apply to the Gowin implementation.
 
 ```text
 HealthCare_System/
-├── README.md                          # Single canonical Markdown specification, results & build guide
+├── README.md                          # Project index, FPGA specification, results and build guide
 ├── LICENSE                            # MIT License (original code; vendor IP under Gowin EDA terms)
 ├── .github/workflows/ci.yml           # Full CI: ML, config, CDC, HIL, ESP32, AE350, lint, Icarus, Verilator, SVA, pyuvm, mutation, coverage, formal
 │
@@ -62,11 +70,20 @@ HealthCare_System/
 │   ├── constraints/                   # tang_mega_138k_pro.cst (FPG676A pins + INS_LOC), tang_mega_138k_pro.sdc (69/69 Active)
 │   └── scripts/                       # build_gowin.tcl & build_gowin.sh (prepare | syn | all)
 │
-├── firmware/                          # Bare-metal AE350 RV32IMAC & ESP32-S3 stimulus firmware
+├── asic/                              # Caravan RTL, boot firmware, analog circuits, layout and verification
+│   ├── layout/                        # Analog and digital macros, memory, die and wrapper flows
+│   ├── packaging/                     # Pinout, bonding plan and diagrams
+│   └── third_party/                   # IP sources, provenance and licenses
+├── hardware/
+│   ├── pcb/                           # ADS1299 front end, FPGA carrier, BOM, Gerbers and SPICE
+│   └── enclosure/                     # STEP assemblies, printable STL parts and generators
+├── firmware/                          # AE350, sensor interfaces and ESP32-S3 stimulus
+│   ├── sensors/                       # Drivers, register HAL, host CLI and ESP32 reader
 │   ├── ae350/                         # RV32IMAC firmware (build/itcm0..3 tracked), coproc.{c,h}, coproc_weights.h, live 7-axis OOD guard, honest severity, CLI, host co-sim & 13 tests
 │   └── esp32_stimulus/                # ESP32-S3 stimulus_node/ sketch synced to real PhysioNet replay ROMs, host checks & tests
 │
 └── verification/                      # pyuvm, cocotb, SVA, mutation, Line+Toggle cov, SymbiYosys formal & offline HIL
+    ├── sensors/                       # Sensor, display, firmware and mixed-signal checks
     ├── Makefile, filelists/           # Unified Verilator / Icarus runner (uvm_regression, mutation_gate, coverage_code, coverage_toggle, formal)
     ├── env/                           # Reusable pyuvm agents (APB+RAL, 832-beat DDR3, SPI/UART/I2C), passive SocMonitor, Scoreboards, Coverage
     ├── tests/                         # unit/, subsystem/ (incl. 90/90 unbiased_real_parity), memory/, integration/ (incl. 3/3 ae350_cosim), uvm/, native/, release/

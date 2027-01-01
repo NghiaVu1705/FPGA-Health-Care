@@ -1,0 +1,99 @@
+{
+  "ip_name": "sky130_cw_sar_10b",
+  "upstream_repo": "https://github.com/efabless/sky130_cw_ip",
+  "commit_sha": "9f21b1c5f3ec63a3006bba63fbe757b25f3bd55b",
+  "license": "Apache-2.0",
+  "pdk": "sky130A",
+  "top_cell": "sar_10b",
+  "voltage_domain": "1.8V (avdd/avss/dvdd/dvss)",
+  "bbox_um": [
+    0.0,
+    0.0,
+    527.82,
+    162.83
+  ],
+  "pins": [
+    "avdd",
+    "avss",
+    "dvdd",
+    "dvss",
+    "vinp",
+    "vinn",
+    "clk",
+    "rstn",
+    "en",
+    "cal",
+    "valid",
+    "result0",
+    "result1",
+    "result2",
+    "result3",
+    "result4",
+    "result5",
+    "result6",
+    "result7",
+    "result8",
+    "result9"
+  ],
+  "local_patches": [
+    "Shifted violating met3 wire & 3 via__M2_M3 instances in sard__bssw_hv + aligned sar__dac stub to clear 2024-08-18 capm.2b_a and met3.2 DRC to 0.",
+    "Extended sar_10b vp/vn met2 bus overlap over via__M2_M3 by 0.40 um to remove hierarchical butt-touch open.",
+    "Stripped internal subcell text/pin shapes and flattened to 21 clean top-level ports (eliminating hierarchical negative coupling caps and ensuring 0/0 DRC + 0 Antenna)."
+  ],
+  "verification": {
+    "magic_drc_full": 0,
+    "klayout_sky130A_mr_drc_20240818": 0,
+    "magic_antennacheck": 0,
+    "pex_ngspice_tt_ss_ff_codes": {
+      "tt_n720mv": {
+        "vin_diff_v": -0.72,
+        "valid_v": 1.8,
+        "code": 298
+      },
+      "tt_n360mv": {
+        "vin_diff_v": -0.36,
+        "valid_v": 1.8,
+        "code": 406
+      },
+      "tt_0mv": {
+        "vin_diff_v": 0.0,
+        "valid_v": 1.8,
+        "code": 512
+      },
+      "tt_p360mv": {
+        "vin_diff_v": 0.36,
+        "valid_v": 1.8,
+        "code": 620
+      },
+      "tt_p720mv": {
+        "vin_diff_v": 0.72,
+        "valid_v": 1.8,
+        "code": 728
+      },
+      "ss_p360mv": {
+        "vin_diff_v": 0.36,
+        "valid_v": 1.8,
+        "code": 618
+      },
+      "ff_p360mv": {
+        "vin_diff_v": 0.36,
+        "valid_v": 1.8,
+        "code": 629
+      }
+    }
+  },
+  "files": {
+    "LICENSE": {
+      "size_bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "gds/sar_10b.gds": {
+      "size_bytes": 6190338,
+      "sha256": "3529bb1bbb3d2a4702e7011317729fc6a72d9b3b43deeaa16f3d7c4d080fe004"
+    },
+    "netlist/layout/sar_10b.lay.spice": {
+      "size_bytes": 449360,
+      "sha256": "daf09147d254c0e62b8b6aa229d65b3889f9dcfd72a8a9acc84eea0ed9fd23bd"
+    }
+  }
+}

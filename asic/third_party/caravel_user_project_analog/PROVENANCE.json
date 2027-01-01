@@ -1,0 +1,41 @@
+{
+  "ip_name": "caravel_user_project_analog",
+  "upstream_repo": "https://github.com/efabless/caravel_user_project_analog",
+  "commit_sha": "7f1055518a0ae50541981cb8a5cded9b2cdf9e65",
+  "license": "Apache-2.0",
+  "pdk": "sky130A",
+  "usage": "Official empty Caravan user_analog_project_wrapper boundary/pin template (2920 x 3520 um) for Wave 3 tape-out assembly and XOR verification.",
+  "modifications": [
+    "Replaced `tech $PDK` with `tech sky130A` in user_analog_project_wrapper_empty.mag for standalone Magic export.",
+    "Renamed top cell from user_analog_project_wrapper_empty to user_analog_project_wrapper when writing user_analog_project_wrapper_empty.gds."
+  ],
+  "verification": {
+    "pr_boundary_um": [
+      0.0,
+      0.0,
+      2920.0,
+      3520.0
+    ],
+    "pin_label_count": 690,
+    "pin_group_count": 32,
+    "klayout_db_read": "PASS"
+  },
+  "files": {
+    "LICENSE": {
+      "size_bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "gds/user_analog_project_wrapper_empty.gds": {
+      "size_bytes": 145338,
+      "sha256": "c12d6c9a248b4e0ed0def61e6ae3718f8c1b14b643fb069d2b8bedafc43df284"
+    },
+    "mag/user_analog_project_wrapper_empty.mag": {
+      "size_bytes": 90795,
+      "sha256": "3342a7cf0faad5e81abd89cf81d67cbeaab43a119148ba5cb6f6da42d080bc17"
+    },
+    "verilog/rtl/user_analog_project_wrapper.v": {
+      "size_bytes": 5658,
+      "sha256": "8c95204d7790c1ad33ca9a4e18ecabf83cca3f1b8e364703a22b4eb10af06aec"
+    }
+  }
+}

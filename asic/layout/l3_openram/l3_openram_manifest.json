@@ -1,0 +1,979 @@
+{
+  "schema_version": "1.0.0",
+  "layer": "L3_OPENRAM",
+  "policy": "HUMAN_MANUAL_ONLY_NO_AUTO_LAYOUT",
+  "macro_name": "sky130_sram_1rw1r_64x256_8",
+  "provenance": "REAL_UPSTREAM_SKY130_OPENRAM_2KIB_MACRO",
+  "capacity_bytes": 2048,
+  "organization": "256 words x 64 bits (8-bit write mask, 1RW1R dual-port)",
+  "discovery_relative_hint": "ORFS_Source/flow/platforms/sky130ram/sky130_sram_1rw1r_64x256_8",
+  "collateral_files": {
+    "gds": "sky130_sram_1rw1r_64x256_8.gds",
+    "lef": "sky130_sram_1rw1r_64x256_8.lef",
+    "lvs_sp": "sky130_sram_1rw1r_64x256_8.lvs.sp",
+    "verilog": "sky130_sram_1rw1r_64x256_8.v"
+  },
+  "dimensions_um": {
+    "lef_width": 1040.76,
+    "lef_height": 403.035,
+    "gds_bbox": {
+      "x0": -0.245,
+      "y0": -0.245,
+      "x1": 1041.005,
+      "y1": 403.29,
+      "width": 1041.25,
+      "height": 403.535
+    }
+  },
+  "hierarchy": {
+    "top_cell": "sky130_sram_1rw1r_64x256_8",
+    "dbu_um": 0.001,
+    "total_cells": 167,
+    "gds_size_bytes": 6900388,
+    "internal_met4_shape_count": 432,
+    "internal_met4_keepout_bbox_um": {
+      "x0_um": 97.57,
+      "y0_um": 3.14,
+      "x1_um": 870.745,
+      "y1_um": 60.475
+    },
+    "internal_met5_shape_count": 0
+  },
+  "pins": {
+    "total_count": 223,
+    "bus_groups": {
+      "addr0": {
+        "bit_count": 8,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          75.325,
+          2.69,
+          87.335,
+          195.685
+        ]
+      },
+      "addr1": {
+        "bit_count": 8,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          948.575,
+          53.745,
+          966.425,
+          395.785
+        ]
+      },
+      "clk0": {
+        "bit_count": 1,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          15.435,
+          45.03,
+          15.575,
+          45.17
+        ]
+      },
+      "clk1": {
+        "bit_count": 1,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          1025.605,
+          399.62,
+          1025.745,
+          399.76
+        ]
+      },
+      "csb0": {
+        "bit_count": 1,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          0.685,
+          44.445,
+          1.015,
+          44.705
+        ]
+      },
+      "csb1": {
+        "bit_count": 1,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          1039.745,
+          400.085,
+          1040.075,
+          400.345
+        ]
+      },
+      "din0": {
+        "bit_count": 64,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          139.565,
+          2.69,
+          507.815,
+          2.95
+        ]
+      },
+      "dout0": {
+        "bit_count": 64,
+        "direction": "OUTPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met1"
+        ],
+        "bbox_um": [
+          166.455,
+          71.605,
+          869.905,
+          72.875
+        ]
+      },
+      "dout1": {
+        "bit_count": 64,
+        "direction": "OUTPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met1"
+        ],
+        "bbox_um": [
+          166.455,
+          386.055,
+          869.905,
+          387.325
+        ]
+      },
+      "gnd": {
+        "bit_count": 1,
+        "direction": "INOUT",
+        "use": "GROUND",
+        "layers": [
+          "met3"
+        ],
+        "bbox_um": [
+          -0.245,
+          -0.245,
+          1041.005,
+          403.29
+        ]
+      },
+      "vdd": {
+        "bit_count": 1,
+        "direction": "INOUT",
+        "use": "POWER",
+        "layers": [
+          "met3"
+        ],
+        "bbox_um": [
+          -0.245,
+          6.825,
+          1041.005,
+          396.21
+        ]
+      },
+      "web0": {
+        "bit_count": 1,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          0.685,
+          52.945,
+          1.015,
+          53.205
+        ]
+      },
+      "wmask0": {
+        "bit_count": 8,
+        "direction": "INPUT",
+        "use": "SIGNAL",
+        "layers": [
+          "met2"
+        ],
+        "bbox_um": [
+          92.845,
+          2.69,
+          134.055,
+          2.95
+        ]
+      }
+    },
+    "key_signal_pins": {
+      "addr0[0]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          87.005,
+          2.69,
+          87.335,
+          2.95
+        ],
+        "center_um": [
+          87.17,
+          2.82
+        ]
+      },
+      "addr0[7]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          75.325,
+          195.425,
+          75.655,
+          195.685
+        ],
+        "center_um": [
+          75.49,
+          195.555
+        ]
+      },
+      "addr1[0]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          948.575,
+          395.525,
+          948.905,
+          395.785
+        ],
+        "center_um": [
+          948.74,
+          395.655
+        ]
+      },
+      "addr1[7]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          966.095,
+          53.745,
+          966.425,
+          54.005
+        ],
+        "center_um": [
+          966.26,
+          53.875
+        ]
+      },
+      "clk0": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          15.435,
+          45.03,
+          15.575,
+          45.17
+        ],
+        "center_um": [
+          15.505,
+          45.1
+        ]
+      },
+      "clk1": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          1025.605,
+          399.62,
+          1025.745,
+          399.76
+        ],
+        "center_um": [
+          1025.675,
+          399.69
+        ]
+      },
+      "csb0": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          0.685,
+          44.445,
+          1.015,
+          44.705
+        ],
+        "center_um": [
+          0.85,
+          44.575
+        ]
+      },
+      "csb1": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          1039.745,
+          400.085,
+          1040.075,
+          400.345
+        ],
+        "center_um": [
+          1039.91,
+          400.215
+        ]
+      },
+      "din0[0]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          139.565,
+          2.69,
+          139.895,
+          2.95
+        ],
+        "center_um": [
+          139.73,
+          2.82
+        ]
+      },
+      "din0[63]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          507.485,
+          2.69,
+          507.815,
+          2.95
+        ],
+        "center_um": [
+          507.65,
+          2.82
+        ]
+      },
+      "dout0[0]": {
+        "direction": "OUTPUT",
+        "layer": "met1",
+        "rect_um": [
+          166.455,
+          71.605,
+          166.685,
+          72.875
+        ],
+        "center_um": [
+          166.57,
+          72.24
+        ]
+      },
+      "dout0[63]": {
+        "direction": "OUTPUT",
+        "layer": "met1",
+        "rect_um": [
+          869.675,
+          71.605,
+          869.905,
+          72.875
+        ],
+        "center_um": [
+          869.79,
+          72.24
+        ]
+      },
+      "dout1[0]": {
+        "direction": "OUTPUT",
+        "layer": "met1",
+        "rect_um": [
+          166.455,
+          386.055,
+          166.685,
+          387.325
+        ],
+        "center_um": [
+          166.57,
+          386.69
+        ]
+      },
+      "dout1[63]": {
+        "direction": "OUTPUT",
+        "layer": "met1",
+        "rect_um": [
+          869.675,
+          386.055,
+          869.905,
+          387.325
+        ],
+        "center_um": [
+          869.79,
+          386.69
+        ]
+      },
+      "web0": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          0.685,
+          52.945,
+          1.015,
+          53.205
+        ],
+        "center_um": [
+          0.85,
+          53.075
+        ]
+      },
+      "wmask0[0]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          92.845,
+          2.69,
+          93.175,
+          2.95
+        ],
+        "center_um": [
+          93.01,
+          2.82
+        ]
+      },
+      "wmask0[7]": {
+        "direction": "INPUT",
+        "layer": "met2",
+        "rect_um": [
+          133.725,
+          2.69,
+          134.055,
+          2.95
+        ],
+        "center_um": [
+          133.89,
+          2.82
+        ]
+      }
+    },
+    "safe_met3_power_taps": {
+      "vdd": [
+        {
+          "layer": "met3",
+          "rect_um": [
+            1.995,
+            104.47,
+            2.485,
+            104.96
+          ],
+          "center_um": [
+            2.24,
+            104.715
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            112.37,
+            82.96,
+            112.86,
+            83.45
+          ],
+          "center_um": [
+            112.615,
+            83.205
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            197.855,
+            97.06,
+            198.345,
+            97.55
+          ],
+          "center_um": [
+            198.1,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            283.905,
+            97.06,
+            284.395,
+            97.55
+          ],
+          "center_um": [
+            284.15,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            384.365,
+            97.06,
+            384.855,
+            97.55
+          ],
+          "center_um": [
+            384.61,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            474.275,
+            97.06,
+            474.765,
+            97.55
+          ],
+          "center_um": [
+            474.52,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            572.805,
+            97.06,
+            573.295,
+            97.55
+          ],
+          "center_um": [
+            573.05,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            654.545,
+            97.06,
+            655.035,
+            97.55
+          ],
+          "center_um": [
+            654.79,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            763.175,
+            97.06,
+            763.665,
+            97.55
+          ],
+          "center_um": [
+            763.42,
+            97.305
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            851.155,
+            97.06,
+            851.645,
+            97.55
+          ],
+          "center_um": [
+            851.4,
+            97.305
+          ]
+        }
+      ],
+      "gnd": [
+        {
+          "layer": "met3",
+          "rect_um": [
+            5.675,
+            98.87,
+            6.165,
+            99.36
+          ],
+          "center_um": [
+            5.92,
+            99.115
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            112.37,
+            90.03,
+            112.86,
+            90.52
+          ],
+          "center_um": [
+            112.615,
+            90.275
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            205.385,
+            81.57,
+            205.875,
+            82.06
+          ],
+          "center_um": [
+            205.63,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            299.605,
+            81.57,
+            300.095,
+            82.06
+          ],
+          "center_um": [
+            299.85,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            400.065,
+            81.57,
+            400.555,
+            82.06
+          ],
+          "center_um": [
+            400.31,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            488.045,
+            81.57,
+            488.535,
+            82.06
+          ],
+          "center_um": [
+            488.29,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            576.025,
+            81.57,
+            576.515,
+            82.06
+          ],
+          "center_um": [
+            576.27,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            657.765,
+            81.57,
+            658.255,
+            82.06
+          ],
+          "center_um": [
+            658.01,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            758.225,
+            81.57,
+            758.715,
+            82.06
+          ],
+          "center_um": [
+            758.47,
+            81.815
+          ]
+        },
+        {
+          "layer": "met3",
+          "rect_um": [
+            846.205,
+            81.57,
+            846.695,
+            82.06
+          ],
+          "center_um": [
+            846.45,
+            81.815
+          ]
+        }
+      ],
+      "upstream_lef_vdd_gnd_close_rects": {
+        "vdd_within_2um_of_gnd": 1332,
+        "gnd_within_2um_of_vdd": 1260,
+        "total_vdd_met3_rects": 1859,
+        "total_gnd_met3_rects": 1692
+      }
+    },
+    "verilog_bus_ports": [
+      "clk0",
+      "csb0",
+      "web0",
+      "wmask0",
+      "addr0",
+      "din0",
+      "dout0",
+      "clk1",
+      "csb1",
+      "addr1",
+      "dout1"
+    ],
+    "lvs_subckt_port_count": 223
+  },
+  "verification": {
+    "magic_drc_baseline": {
+      "tool": "magic",
+      "drc_style": "drc(full)",
+      "methodology": "isolated_unique_leaf_and_control_subcells_drc_full",
+      "elapsed_sec": 3.91,
+      "upstream_baseline_checked_subcells": {
+        "sky130_fd_bd_sram__openram_dp_cell": {
+          "total_violations": 189,
+          "rule_count": 31
+        },
+        "sky130_fd_bd_sram__openram_sense_amp": {
+          "total_violations": 3,
+          "rule_count": 2
+        },
+        "sky130_fd_bd_sram__openram_write_driver": {
+          "total_violations": 2,
+          "rule_count": 1
+        },
+        "sky130_fd_bd_sram__openram_sram_dff": {
+          "total_violations": 16,
+          "rule_count": 2
+        },
+        "control_logic_rw": {
+          "total_violations": 830,
+          "rule_count": 10
+        },
+        "control_logic_r": {
+          "total_violations": 787,
+          "rule_count": 10
+        },
+        "wordline_driver": {
+          "total_violations": 0,
+          "rule_count": 0
+        }
+      },
+      "upstream_baseline_total_violations": 1827,
+      "upstream_baseline_rule_count": 38,
+      "upstream_baseline_rules": [
+        {
+          "rule": "Metal2 overlap of via2 < 0.05um in one direction (via2.4a - via2.4)",
+          "count": 837
+        },
+        {
+          "rule": "Metal3 overlap of via2 < 0.03um (met3.4)",
+          "count": 495
+        },
+        {
+          "rule": "N-diff distance to P-tap must be < 15.0um (LU.2)",
+          "count": 213
+        },
+        {
+          "rule": "P-diff distance to N-tap must be < 15.0um (LU.3)",
+          "count": 171
+        },
+        {
+          "rule": "Local interconnect spacing < 0.17um (li.3)",
+          "count": 141
+        },
+        {
+          "rule": "poly spacing to Diffusion < 0.08um (poly.4)",
+          "count": 73
+        },
+        {
+          "rule": "N-Diffusion spacing to N-well < 0.34um (diff/tap.9)",
+          "count": 41
+        },
+        {
+          "rule": "P-tap minimum area < 0.07011um^2 (psd.10b)",
+          "count": 38
+        },
+        {
+          "rule": "This layer can't abut or partially overlap between subcells",
+          "count": 32
+        },
+        {
+          "rule": "Local interconnect width < 0.17um (li.1)",
+          "count": 30
+        },
+        {
+          "rule": "Via1 width < 0.26um (via.1a + 2 * via.4a)",
+          "count": 28
+        },
+        {
+          "rule": "N-diffusion overlap of N-diffusion contact < 0.04um (licon.5a)",
+          "count": 27
+        },
+        {
+          "rule": "poly overhang of SRAM core transistor < 0.11um (poly.8)",
+          "count": 26
+        },
+        {
+          "rule": "poly contact spacing to diffusion < 0.19um (licon.14)",
+          "count": 20
+        },
+        {
+          "rule": "N-tap minimum area < 0.07011um^2 (nsd.10b)",
+          "count": 19
+        },
+        {
+          "rule": "poly overlap of poly contact < 0.05um (licon.8)",
+          "count": 18
+        },
+        {
+          "rule": "P-tap overlap of P-tap contact < 0.12um in one direction (licon.7)",
+          "count": 16
+        },
+        {
+          "rule": "Diffusion width < 0.15um (diff/tap.1)",
+          "count": 15
+        },
+        {
+          "rule": "Metal1 overlap of local interconnect contact < 0.03um (met1.4)",
+          "count": 12
+        },
+        {
+          "rule": "P-diffusion overlap of P-diffusion contact < 0.06um in one direction (licon.5c)",
+          "count": 12
+        },
+        {
+          "rule": "Core local interconnect spacing < 0.14um (li.c2)",
+          "count": 12
+        },
+        {
+          "rule": "N-diffusion contact width < 0.17um (licon.1)",
+          "count": 12
+        },
+        {
+          "rule": "poly contact width        < 0.17um (licon.1)",
+          "count": 11
+        },
+        {
+          "rule": "N-well overlap of N-tap < 0.18um (diff/tap.10)",
+          "count": 11
+        },
+        {
+          "rule": "poly width < 0.15um (poly.1a)",
+          "count": 10
+        }
+      ],
+      "note": "Upstream PDK-internal OpenRAM dense bitcell & periphery baseline (waived upstream foundry macro); L4 top-level integration must introduce 0 NEW violations."
+    },
+    "klayout_drc_baseline": {
+      "tool": "klayout_native",
+      "drc_deck_name": "sky130A_mr.drc",
+      "exit_code": 0,
+      "elapsed_sec": 60.86,
+      "upstream_baseline_total_violations": 263230,
+      "upstream_baseline_rule_count": 11,
+      "upstream_baseline_rules": [
+        {
+          "rule": "'m1.4'",
+          "count": 216262
+        },
+        {
+          "rule": "'li.3'",
+          "count": 35134
+        },
+        {
+          "rule": "'li.1'",
+          "count": 4397
+        },
+        {
+          "rule": "'m3.2'",
+          "count": 2871
+        },
+        {
+          "rule": "'m1.2'",
+          "count": 2088
+        },
+        {
+          "rule": "'ct.2'",
+          "count": 780
+        },
+        {
+          "rule": "'via.2'",
+          "count": 779
+        },
+        {
+          "rule": "'via2.1a'",
+          "count": 520
+        },
+        {
+          "rule": "'m2.2'",
+          "count": 386
+        },
+        {
+          "rule": "'ct.4'",
+          "count": 11
+        },
+        {
+          "rule": "'li.5'",
+          "count": 2
+        }
+      ],
+      "status": "BASELINE_RECORDED"
+    },
+    "lvs": {
+      "interface_consistency": {
+        "lef_pin_count": 223,
+        "gds_label_count": 223,
+        "lvs_sp_port_count": 223,
+        "lef_equals_lvs_sp": true,
+        "gds_equals_lvs_sp": true,
+        "missing_in_gds": [],
+        "missing_in_lef": [],
+        "extra_in_gds": [],
+        "has_vdd_gnd": true
+      },
+      "magic_extracted_port_count": 223,
+      "magic_extracted_ports_match_lvs_sp": true,
+      "clean_lef_zero_vdd_gnd_short": true,
+      "blackbox_lvs_ready": true,
+      "extract_elapsed_sec": 0.42,
+      "netgen_elapsed_sec": 0.02,
+      "standalone_netgen_status": "PASS_BLACKBOX_INTERFACE_MATCH_UNIQUE",
+      "netgen_key_lines": [
+        "Subcircuit pins:",
+        "Subcircuit pins:",
+        "Final result: Circuits match uniquely."
+      ],
+      "top_level_lvs_strategy": "Hierarchical blackbox (`property LEFview TRUE` via clean LEF abstract with all 223 exact ports) during L4 top-level Netgen LVS; upstream OpenRAM flat GDS contains dense foundry bitcell `sky130_fd_pr__special_nfet_latch` and 260 overlapping LEF vdd/gnd met3 pin rects documented here."
+    }
+  }
+}

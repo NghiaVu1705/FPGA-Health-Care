@@ -1,0 +1,228 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Verified datasheet & architectural comparison of discrete external ADCs vs integrated SKY130 1.8 V CMOS ADCs for wearable biopotential (EEG/ECG/EMG) acquisition",
+  "safety_disclaimer": "Engineering evaluation and SPICE modeling reference ONLY. Not a medical device specification; NEVER connect uncertified evaluation hardware or electrodes to a human subject.",
+  "adcs": [
+    {
+      "id": "MCP3204",
+      "vendor": "Microchip",
+      "provenance": "DATASHEET_VERIFIED",
+      "datasheet_ref": "Microchip DS21298E (MCP3204/3208 2.7V 4-Channel/8-Channel 12-Bit A/D Converters with SPI Serial Interface)",
+      "architecture": "12-bit SAR with internal 20 pF sample-and-hold",
+      "resolution_bits": 12,
+      "enob_typical_bits": 11.8,
+      "linearity": "INL +/-1 LSB max (B-grade) / +/-2 LSB max (C-grade); DNL +/-1 LSB max",
+      "input_referred_noise_note": "Quantization-limited: 1 LSB = 805.7 uV @ 3.3 V Vref (~232.6 uVrms quantization floor). Requires external 40-60 dB AFE gain & anti-aliasing buffer.",
+      "cmrr_db_typical": null,
+      "cmrr_note": "Not formally specified; pseudo-differential inputs lack an instrumentation amplifier front-end",
+      "vdd_min_v": 2.7,
+      "vdd_max_v": 5.5,
+      "max_sps_by_vdd": {
+        "2.7V": 50000,
+        "5.0V": 100000
+      },
+      "power_mw_typical": 1.6,
+      "power_detail": "320 uA typ / 400 uA max active @ 5 V (~1.6 mW typ); 500 nA typ standby",
+      "channels": 4,
+      "channel_topology": "4 single-ended or 2 pseudo-differential pairs (multiplexed, non-simultaneous)",
+      "interface": "SPI (modes 0,0 and 1,1)",
+      "integrated_pga": false,
+      "integrated_biopotential_features": [],
+      "suitability": {
+        "EEG": "POOR without high-gain (>=60 dB) external low-noise AFE; 12-bit quantization and pseudo-differential input limit dynamic range against motion artifacts",
+        "ECG": "FAIR with external 40 dB instrumentation AFE and low-Z buffer (<1 kOhm source impedance)",
+        "EMG": "GOOD with external 40-54 dB AFE; 50-100 kSPS easily covers 20-500 Hz surface EMG"
+      },
+      "pros": [
+        "Very low cost, simple 3-wire/4-wire SPI, easy RTL controller bringup",
+        "Low active power (~1.6 mW @ 5 V, ~0.7 mW @ 2.7 V) and 500 nA standby"
+      ],
+      "cons": [
+        "Only 12-bit resolution (806 uV/LSB @ 3.3 V) — cannot digitize uV-level EEG/ECG directly",
+        "Pseudo-differential multiplexed inputs (no simultaneous sampling, no specified CMRR)",
+        "20 pF switched-cap input suffers severe kickback/settling error unless driven by low-Z buffer"
+      ]
+    },
+    {
+      "id": "ADS131M04",
+      "vendor": "Texas Instruments",
+      "provenance": "DATASHEET_VERIFIED",
+      "datasheet_ref": "TI SBAS890 (ADS131M04 4-Channel, Simultaneously-Sampling, 24-Bit, Delta-Sigma ADC)",
+      "architecture": "24-bit simultaneous-sampling Delta-Sigma with integrated PGA and 1.2 V reference",
+      "resolution_bits": 24,
+      "enob_typical_bits": 16.6,
+      "enob_detail": "~102 dB dynamic range at Gain=1, 4 kSPS (~16.6 ENOB); ~80 dB at Gain=64, 4 kSPS",
+      "input_referred_noise_uvrms": 5.35,
+      "input_referred_noise_note": "5.35 uVrms typ at Gain=1, 4 kSPS (decreases at lower ODR/data rates and higher PGA gain up to 128x)",
+      "cmrr_db_typical": 100,
+      "cmrr_50_60hz_db_typical": 94,
+      "vdd_min_v": 2.7,
+      "vdd_max_v": 3.6,
+      "max_sps_by_vdd": {
+        "3.3V": 64000
+      },
+      "power_mw_typical": 3.3,
+      "power_detail": "3.3 mW total typical @ 3.0 V AVDD/DVDD (~0.83 mW/ch), fast 0.5 ms startup",
+      "channels": 4,
+      "channel_topology": "4 simultaneous-sampling fully differential channels with negative charge pump (down to -1.3 V)",
+      "interface": "SPI with optional frame/register CRC and DRDY interrupt",
+      "integrated_pga": true,
+      "pga_gains": [1, 2, 4, 8, 16, 32, 64, 128],
+      "integrated_biopotential_features": [
+        "Integrated 1.2 V low-drift reference",
+        "Integrated PGA (1..128) with >=330 kOhm (G=1..4) / >=1 MOhm (G=8..128) input impedance",
+        "Below-ground input swing to -1.3 V via internal negative charge pump"
+      ],
+      "suitability": {
+        "EEG": "FAIR_TO_GOOD at low ODR (250-500 SPS) and PGA=64-128, though lacks dedicated RLD/lead-off and has higher input current/lower Rin than ADS1299",
+        "ECG": "GOOD — 24-bit simultaneous sampling, 94 dB CMRR @ 50/60 Hz, 3.3 mW total power",
+        "EMG": "EXCELLENT — up to 64 kSPS simultaneous 4-ch differential, wide PGA 1..128, 3.3 V single-rail friendly"
+      },
+      "pros": [
+        "Single 3.3 V rail (no 5 V bipolar analog rail required) and very low 3.3 mW total power",
+        "24-bit simultaneous sampling up to 64 kSPS with PGA 1..128 and SPI CRC",
+        "Lower BOM cost and smaller footprint than ADS1299-4"
+      ],
+      "cons": [
+        "Modulator switched-cap input impedance (330 kOhm - 1 MOhm) is much lower than ADS1299-4 (~1 GOhm)",
+        "No integrated RLD (patient bias) amplifier or electrode lead-off detection",
+        "Higher noise floor than ADS1299-4 for sub-10 uV EEG unless preceded by low-noise pre-amp"
+      ]
+    },
+    {
+      "id": "ADS1299-4",
+      "vendor": "Texas Instruments",
+      "provenance": "DATASHEET_VERIFIED",
+      "datasheet_ref": "TI SBAS499C (ADS1299-x Low-Noise, 4-, 6-, 8-Channel, 24-Bit, Analog-to-Digital Converter for EEG and Biopotential Measurements)",
+      "architecture": "24-bit simultaneous-sampling biopotential Delta-Sigma with ultra-low-noise continuous-time PGA",
+      "resolution_bits": 24,
+      "enob_typical_bits": 20.5,
+      "enob_detail": "1.0 uVpp (~0.15-0.20 uVrms) input-referred noise over 70 Hz BW at 250 SPS, Gain=24",
+      "input_referred_noise_uvpp_70hz": 1.0,
+      "input_referred_noise_uvrms_est": 0.17,
+      "cmrr_db_typical": 110,
+      "cmrr_50_60hz_db_typical": 110,
+      "vdd_min_v": 4.75,
+      "vdd_max_v": 5.25,
+      "dvdd_range_v": [1.8, 3.6],
+      "max_sps_by_vdd": {
+        "5.0V_AVDD": 16000
+      },
+      "power_mw_typical": 24.0,
+      "power_detail": "5 mW/channel typical (~24 mW total package including reference, oscillator, and bias drive)",
+      "channels": 4,
+      "channel_topology": "4 simultaneous-sampling fully differential channels, 300 pA input bias current",
+      "interface": "SPI with DRDY, daisy-chainable",
+      "integrated_pga": true,
+      "pga_gains": [1, 2, 4, 6, 8, 12, 24],
+      "integrated_biopotential_features": [
+        "Integrated bias-drive / RLD amplifier for common-mode rejection",
+        "Programmable AC/DC electrode lead-off detection",
+        "Built-in calibration test signal generator",
+        "Ultra-high input impedance (300 pA input bias current) isolating electrodes from modulator"
+      ],
+      "suitability": {
+        "EEG": "EXCELLENT — gold-standard 1.0 uVpp noise floor, 110 dB CMRR, 300 pA bias, built-in bias drive & lead-off",
+        "ECG": "EXCELLENT — 24-bit dynamic range handles +/-300 mV electrode DC offset without AC coupling saturation",
+        "EMG": "EXCELLENT — simultaneous 4-ch up to 16 kSPS covers full surface EMG band with huge dynamic range"
+      },
+      "pros": [
+        "Industry-benchmark 1.0 uVpp noise (70 Hz BW) and 110 dB CMRR tailored for EEG/ECG",
+        "300 pA input bias current & high-Z continuous-time PGA prevent switched-cap electrode kickback",
+        "Built-in bias drive, lead-off detection, test signals, and 1.8 V-compatible DVDD SPI"
+      ],
+      "cons": [
+        "Requires 5 V analog supply (4.75-5.25 V single or +/-2.5 V dual) alongside 1.8-3.6 V DVDD",
+        "Higher power (~24 mW total vs 3.3 mW for ADS131M04) and larger 64-TQFP package",
+        "Highest unit BOM cost among the discrete options"
+      ]
+    },
+    {
+      "id": "SKY130_1V8_INTEGRATED_SAR",
+      "vendor": "Custom ASIC (SkyWater SKY130 130 nm)",
+      "provenance": "ENGINEERING_ESTIMATE_AND_SPICE_SIMULATED",
+      "datasheet_ref": "Simulated in asic/analog/adc_sampling_compare.sp (BSIM4 SKY130 TG switch) + first-principles kT/C & MIM cap matching",
+      "architecture": "Integrated 10-to-12-bit differential capacitive-DAC SAR ADC on 1.8 V analog rail",
+      "resolution_bits": 12,
+      "enob_typical_bits": 9.8,
+      "enob_detail": "10-10.5 ENOB realistic first-silicon on SKY130 1.8 V without digital calibration (MIM cap matching ~0.1%, signal-dependent TG charge injection ~1.1 mV, kT/C = 32.2 uVrms @ 4 pF)",
+      "input_referred_noise_uvrms": 160.0,
+      "input_referred_noise_note": "At 10 ENOB on 1.8 Vpp full-scale (~1.76 mV/LSB -> ~500 uVrms total ADC floor), requires >=60 dB preceding low-noise AFE for EEG",
+      "cmrr_db_typical": 75,
+      "vdd_min_v": 1.62,
+      "vdd_max_v": 1.98,
+      "max_sps_by_vdd": {
+        "1.8V": 100000
+      },
+      "power_mw_typical": 0.15,
+      "power_detail": "~50-150 uW per channel @ 10-100 kSPS (ultra-low power, major advantage for implantable/wearable SoC)",
+      "channels": 4,
+      "channel_topology": "Differential capacitive-DAC SAR (4-ch muxed or per-channel); requires Caravan bare analog pads",
+      "interface": "On-chip parallel register/APB bus (zero off-chip SPI pins)",
+      "integrated_pga": false,
+      "integrated_biopotential_features": [
+        "Can share die with on-chip capacitive-coupled SKY130 LNA (afe_sky130_ota_core.sp)"
+      ],
+      "suitability": {
+        "EEG": "HIGH_RISK on first silicon — requires chopper-stabilized LNA (unchopped SKY130 OTA measures ~5 uVrms in BSIM4) + calibrated SAR",
+        "ECG": "MODERATE — feasible with 40 dB on-chip LNA + 10-bit SAR, but carries high first-tapeout analog yield/mismatch risk",
+        "EMG": "GOOD if preceded by 40-54 dB on-chip AFE and verified via post-PEX Monte Carlo"
+      },
+      "pros": [
+        "Ultra-low power (~0.1-0.2 mW total) and single-chip integration with zero ADC BOM cost at volume",
+        "No external SPI bottleneck; tight coupling to on-chip DSP/AI accelerator"
+      ],
+      "cons": [
+        "1.8 V headroom severely restricts un-bootstrapped CMOS switch linearity (BSIM4 sim shows ~1.15 mV signal-dependent charge injection at Vin=0.3 V)",
+        "High first-silicon risk (MIM cap mismatch, comparator offset, digital substrate noise coupling, no post-fab silicon guarantee without respin)",
+        "Significant manual analog layout effort + dedicated Caravan bare analog pads + area overhead (~0.15-0.35 mm^2)"
+      ]
+    },
+    {
+      "id": "SKY130_1V8_INTEGRATED_DS",
+      "vendor": "Custom ASIC (SkyWater SKY130 130 nm)",
+      "provenance": "ENGINEERING_ESTIMATE",
+      "datasheet_ref": "Architectural engineering estimate for 2nd-order switched-cap or continuous-time Delta-Sigma modulator in SKY130 1.8 V",
+      "architecture": "Integrated 14-to-16-bit oversampling Delta-Sigma modulator + digital SINC3 decimation filter on 1.8 V rail",
+      "resolution_bits": 16,
+      "enob_typical_bits": 13.5,
+      "enob_detail": "13-15 ENOB achievable in 0.5-500 Hz band with OSR=128-256 and chopper-stabilized 1st integrator, but requires precision bandgap/reference and careful substrate isolation",
+      "input_referred_noise_uvrms": 12.0,
+      "input_referred_noise_note": "Without chopper stabilization, SKY130 1/f flicker noise limits low-frequency ENOB; with chopping + 40 dB LNA, sub-2 uVrms is feasible at high design/verification cost",
+      "cmrr_db_typical": 80,
+      "vdd_min_v": 1.62,
+      "vdd_max_v": 1.98,
+      "max_sps_by_vdd": {
+        "1.8V": 4000
+      },
+      "power_mw_typical": 0.4,
+      "power_detail": "~0.25-0.60 mW for 4 channels including modulators + on-chip reference buffer",
+      "channels": 4,
+      "channel_topology": "4 simultaneous modulators with digital SINC decimation; requires Caravan bare analog pads and clean isolated vdda1/vssa1 domain",
+      "interface": "On-chip parallel/APB bus",
+      "integrated_pga": false,
+      "integrated_biopotential_features": [
+        "Simultaneous multi-channel sampling and built-in digital anti-aliasing via SINC filter"
+      ],
+      "suitability": {
+        "EEG": "HIGH_RISK on first tapeout without silicon-proven chopper integrator and low-noise on-chip bandgap",
+        "ECG": "MODERATE_TO_GOOD once silicon-validated, but high design & respin cost compared to external ADS131M04/ADS1299-4",
+        "EMG": "MODERATE — OSR tradeoff limits bandwidth unless modulator clock and power are increased"
+      },
+      "pros": [
+        "Higher resolution (13-15 ENOB) than integrated SAR in low-frequency biopotential band",
+        "Low power (<0.6 mW) and relaxed external anti-aliasing filter requirements"
+      ],
+      "cons": [
+        "Highest analog design, verification, and manual layout complexity (modulator stability, clock jitter, 1/f noise chopping, reference noise)",
+        "Severe first-silicon respin risk on an educational/research MPW shuttle (chipIgnite/Tiny Tapeout)",
+        "Consumes substantial die area (~0.4-0.8 mm^2 for 4 channels + bandgap + reference buffers)"
+      ]
+    }
+  ],
+  "engineering_recommendation": {
+    "primary_prototype_choice": "ADS1299-4 for EEG+ECG+EMG multi-modal benchtop/eval-board acquisition (gold-standard 1.0 uVpp noise, 110 dB CMRR, 300 pA bias, 1.8 V DVDD SPI compatibility), OR ADS131M04 when single-3.3V ultra-low-power (3.3 mW) ECG/EMG acquisition is prioritized.",
+    "low_cost_bringup_choice": "MCP3204 only for basic SPI bringup or high-level buffered ECG/EMG (>1 mV) tests with a low-Z (<1 kOhm) external AFE buffer.",
+    "integrated_sky130_strategy": "Keep the primary digital HealthCare_System ASIC tapeout low-risk by interfacing externally via SPI to ADS1299-4 / ADS131M04, while optionally placing a standalone test-structure SKY130 LNA (`afe_sky130_ota_core.sp`) on Caravan bare analog pads (with bypass/mux) for silicon characterization without blocking digital SoC bringup."
+  }
+}

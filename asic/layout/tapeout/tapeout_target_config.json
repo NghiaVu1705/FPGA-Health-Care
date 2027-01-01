@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "active_profile": "baseline_run72",
+  "profiles": {
+    "baseline_run72": {
+      "candidate_id": "run72_baseline",
+      "description": "Preserved historical Wave 3 run72 baseline GDS archive (read-only reference until Coordinator promotes a verified Wave 3 closure candidate).",
+      "gds_path": "asic/layout/gds/semi_final.gds",
+      "expected_sha256": "7b33c2228ca0318f88555cd71e9492bc7f95206b3105d4f85ae58beef17c0784",
+      "manifest_path": "asic/layout/tapeout/user_analog_project_wrapper_manifest.json",
+      "golden_spice_path": "asic/layout/tapeout/user_analog_project_wrapper_golden.spice",
+      "la_tie_bank_present": false,
+      "sram_macro_name": "sky130_sram_1rw1r_64x256_8"
+    }
+  },
+  "allowed_archived_baseline_files": [
+    {
+      "repo_path": "asic/layout/gds/semi_final.gds",
+      "sha256": "7b33c2228ca0318f88555cd71e9492bc7f95206b3105d4f85ae58beef17c0784",
+      "reason": "Preserved run72 baseline archive referenced by Wave 3 audit checksums"
+    }
+  ]
+}

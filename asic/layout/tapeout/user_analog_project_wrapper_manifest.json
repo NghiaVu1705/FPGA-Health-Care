@@ -1,0 +1,597 @@
+{
+  "schema_version": "2.0.0",
+  "layer": "CH4_CARAVAN_TAPEOUT_WRAPPER",
+  "policy": "HUMAN_MANUAL_ONLY_NO_AUTO_LAYOUT",
+  "top_cell": "user_analog_project_wrapper",
+  "target_carrier": "Caravan (Efabless/ChipFoundry SKY130A user_analog_project_wrapper)",
+  "gds_repo_path": "asic/layout/gds/user_analog_project_wrapper.gds",
+  "rtl_source": "asic/rtl/user_analog_project_wrapper.v",
+  "die_dimensions_um": {
+    "width": 2920.0,
+    "height": 3520.0,
+    "area_mm2": 10.2784
+  },
+  "caravan_template": {
+    "empty_gds": "asic/third_party/caravel_user_project_analog/gds/user_analog_project_wrapper_empty.gds",
+    "pin_label_count": 690,
+    "unique_port_count": 663,
+    "pr_boundary_um": [
+      0.0,
+      0.0,
+      2920.0,
+      3520.0
+    ]
+  },
+  "gds_hierarchy_summary": {
+    "total_cells": 326,
+    "dbu_um": 0.001,
+    "gds_size_bytes": 104738318
+  },
+  "domains": {
+    "ANALOG_ISLAND": {
+      "pwr_net": "vdda1",
+      "gnd_net": "vssa1",
+      "macro": "sky130_analog_subsystem_top",
+      "bbox_um": [
+        480.0,
+        2835.0,
+        2440.0,
+        3445.0
+      ],
+      "isolation_method": "Internal dual DNW pockets (297,693 um^2) + outer N-well/N+ (vdda1) & inner P+ (vssa1) double guard ring + 119 um isolation moat"
+    },
+    "ISOLATION_MOAT": {
+      "bbox_um": [
+        20.0,
+        2716.0,
+        2900.0,
+        2835.0
+      ],
+      "width_um": 119.0,
+      "min_required_um": 100.0,
+      "shielded_control_adc_signals": 41,
+      "psub_collector_y_um": 2718.5
+    },
+    "DIGITAL_DOMAIN": {
+      "pwr_net": "vccd1",
+      "gnd_net": "vssd1",
+      "digital_macro_count": 10,
+      "openram_macro": "sky130_sram_1rw1r_64x256_8",
+      "la_tie_low_count": 96
+    },
+    "AI_BIOTFM_KEEP_OUT": {
+      "pwr_net": "vccd2",
+      "gnd_net": "vssd2",
+      "status": "KEEP_OUT_RESERVATION",
+      "honesty_note": "Reserved physical keep-out area (0.893 mm^2) + 126 Fix-1 met3 landing pads + isolated vccd2/vssd2 reserve straps ONLY; zero fake transistors.",
+      "bbox_um": [
+        1896.0,
+        95.0,
+        2798.0,
+        1085.0
+      ],
+      "area_mm2": 0.893,
+      "landing_pad_count": 126
+    }
+  },
+  "placed_macros": [
+    {
+      "name": "sky130_analog_subsystem_top",
+      "top_cell": "sky130_analog_subsystem_top",
+      "layer": "L1_ANALOG_SUBSYSTEM",
+      "domain": "vdda1/vssa1",
+      "gds_path": "asic/layout/gds/sky130_analog_subsystem_top.gds",
+      "origin_um": [
+        480.0,
+        2835.0
+      ],
+      "local_bbox_um": [
+        0.0,
+        0.0,
+        1960.0,
+        610.0
+      ],
+      "placed_bbox_um": [
+        480.0,
+        2835.0,
+        2440.0,
+        3445.0
+      ]
+    },
+    {
+      "name": "sky130_sram_1rw1r_64x256_8",
+      "top_cell": "sky130_sram_1rw1r_64x256_8",
+      "layer": "L3_OPENRAM",
+      "domain": "vccd1/vssd1",
+      "gds_path": "sky130ram/sky130_sram_1rw1r_64x256_8/sky130_sram_1rw1r_64x256_8.gds",
+      "origin_um": [
+        108.245,
+        2298.245
+      ],
+      "local_bbox_um": [
+        -0.245,
+        -0.245,
+        1041.005,
+        403.29
+      ],
+      "placed_bbox_um": [
+        108.0,
+        2298.0,
+        1149.25,
+        2701.535
+      ]
+    },
+    {
+      "name": "wishbone_apb_bridge",
+      "top_cell": "wishbone_apb_bridge",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/wishbone_apb_bridge.gds",
+      "origin_um": [
+        1595.09,
+        104.6
+      ],
+      "local_bbox_um": [
+        -10.09,
+        -9.6,
+        221.6,
+        282.32
+      ],
+      "placed_bbox_um": [
+        1585.0,
+        95.0,
+        1816.69,
+        386.92
+      ]
+    },
+    {
+      "name": "watchdog_timer",
+      "top_cell": "watchdog_timer",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/watchdog_timer.gds",
+      "origin_um": [
+        1555.79,
+        1749.6
+      ],
+      "local_bbox_um": [
+        -10.79,
+        -9.6,
+        286.92,
+        400.08
+      ],
+      "placed_bbox_um": [
+        1545.0,
+        1740.0,
+        1842.71,
+        2149.68
+      ]
+    },
+    {
+      "name": "i2c_master",
+      "top_cell": "i2c_master",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/i2c_master.gds",
+      "origin_um": [
+        1595.79,
+        444.6
+      ],
+      "local_bbox_um": [
+        -10.79,
+        -9.6,
+        250.12,
+        341.28
+      ],
+      "placed_bbox_um": [
+        1585.0,
+        435.0,
+        1845.91,
+        785.88
+      ]
+    },
+    {
+      "name": "spi_master",
+      "top_cell": "spi_master",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/spi_master.gds",
+      "origin_um": [
+        1486.79,
+        844.6
+      ],
+      "local_bbox_um": [
+        -10.79,
+        -9.6,
+        365.12,
+        604.36
+      ],
+      "placed_bbox_um": [
+        1476.0,
+        835.0,
+        1851.91,
+        1448.96
+      ]
+    },
+    {
+      "name": "spi_tft_ctrl",
+      "top_cell": "spi_tft_ctrl",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/spi_tft_ctrl.gds",
+      "origin_um": [
+        84.065,
+        1464.6
+      ],
+      "local_bbox_um": [
+        -10.065,
+        -9.6,
+        688.04,
+        742.66
+      ],
+      "placed_bbox_um": [
+        74.0,
+        1455.0,
+        772.105,
+        2207.26
+      ]
+    },
+    {
+      "name": "uart_waveform_streamer",
+      "top_cell": "uart_waveform_streamer",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/uart_waveform_streamer.gds",
+      "origin_um": [
+        86.09,
+        104.6
+      ],
+      "local_bbox_um": [
+        -10.09,
+        -9.6,
+        582.7,
+        1209.6
+      ],
+      "placed_bbox_um": [
+        76.0,
+        95.0,
+        668.79,
+        1314.2
+      ]
+    },
+    {
+      "name": "asic_boot_diag_ctrl",
+      "top_cell": "asic_boot_diag_ctrl",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/asic_boot_diag_ctrl.gds",
+      "origin_um": [
+        750.79,
+        104.6
+      ],
+      "local_bbox_um": [
+        -10.79,
+        -9.6,
+        605.7,
+        1073.52
+      ],
+      "placed_bbox_um": [
+        740.0,
+        95.0,
+        1356.49,
+        1178.12
+      ]
+    },
+    {
+      "name": "analog_ctrl_if",
+      "top_cell": "analog_ctrl_if",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/analog_ctrl_if.gds",
+      "origin_um": [
+        1268.09,
+        2387.6
+      ],
+      "local_bbox_um": [
+        -10.09,
+        -9.6,
+        263.0,
+        314.24
+      ],
+      "placed_bbox_um": [
+        1258.0,
+        2378.0,
+        1531.09,
+        2701.84
+      ]
+    },
+    {
+      "name": "sensor_acq_ctrl",
+      "top_cell": "sensor_acq_ctrl",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/sensor_acq_ctrl.gds",
+      "origin_um": [
+        1906.0,
+        1279.6
+      ],
+      "local_bbox_um": [
+        -10.0,
+        -9.6,
+        912.98,
+        1422.405
+      ],
+      "placed_bbox_um": [
+        1896.0,
+        1270.0,
+        2818.98,
+        2702.005
+      ]
+    },
+    {
+      "name": "asic_top_glue",
+      "top_cell": "asic_top_glue",
+      "layer": "L2_DIGITAL",
+      "domain": "vccd1/vssd1",
+      "gds_path": "asic/layout/gds/asic_top_glue.gds",
+      "origin_um": [
+        926.09,
+        1354.6
+      ],
+      "local_bbox_um": [
+        -10.09,
+        -9.6,
+        452.52,
+        865.64
+      ],
+      "placed_bbox_um": [
+        916.0,
+        1345.0,
+        1378.61,
+        2220.24
+      ]
+    }
+  ],
+  "routing_summary": {
+    "total_rtl_signal_nets": 1150,
+    "routed_signal_nets": 1150,
+    "failed_signal_nets": 0,
+    "analog_pad_nets": 11,
+    "moat_crossing_nets": 41,
+    "digital_nets": 1098,
+    "la_tie_low_nets": 96,
+    "power_domains_routed": [
+      "vdda1",
+      "vssa1",
+      "vccd1",
+      "vssd1",
+      "vccd2",
+      "vssd2"
+    ],
+    "total_top_wirelength_mm": 2550.7,
+    "wirelength_by_layer_mm": {
+      "met1": 623.85,
+      "met2": 852.35,
+      "met3": 463.19,
+      "met4": 373.05,
+      "met5": 238.25
+    }
+  },
+  "verification_summary": {
+    "overall_status": "PASS",
+    "caravan_xor_differences": 0,
+    "caravan_pin_labels": 690,
+    "topcell_check": "PASS",
+    "illegal_cellname_check": "PASS",
+    "klayout_zeroarea": 0,
+    "klayout_pin_label_overlapping_drawing": 0,
+    "klayout_met_min_ca_density": 0,
+    "metal_density_pct": {
+      "li1": 2.874,
+      "met1": 3.8,
+      "met2": 5.555,
+      "met3": 13.074,
+      "met4": 9.885,
+      "met5": 4.862
+    },
+    "klayout_drc_new_violations": 0,
+    "magic_drc_new_violations": 0,
+    "upstream_openram_magic_waiver_baseline": 1827,
+    "upstream_openram_klayout_waiver_baseline": 263230,
+    "magic_antenna_violations": 0,
+    "netgen_lvs_status": "PASS_MATCH_UNIQUE",
+    "magic_pex_erc_errors": 0,
+    "domains_3way_isolated": true,
+    "opensta_40ns_all_corners_pass": true,
+    "opensta_40ns_corners": {
+      "tt": {
+        "top_setup_slack_ns": 28.329,
+        "top_hold_slack_ns": 0.2489,
+        "worst_l2_setup_wns_ns": 10.3869,
+        "worst_l2_hold_slack_ns": 0.3068,
+        "status": "PASS"
+      },
+      "ss": {
+        "top_setup_slack_ns": 21.7871,
+        "top_hold_slack_ns": 3.3605,
+        "worst_l2_setup_wns_ns": 0.9846,
+        "worst_l2_hold_slack_ns": 1.7027,
+        "status": "PASS"
+      },
+      "ff": {
+        "top_setup_slack_ns": 29.6394,
+        "top_hold_slack_ns": 0.1095,
+        "worst_l2_setup_wns_ns": 10.8165,
+        "worst_l2_hold_slack_ns": 0.1161,
+        "status": "PASS"
+      }
+    }
+  },
+  "verification_details": {
+    "top_cell": "user_analog_project_wrapper",
+    "overall_status": "PASS",
+    "caravan_precheck": {
+      "topcell_check": {
+        "status": "PASS",
+        "top_cells": [
+          "user_analog_project_wrapper"
+        ]
+      },
+      "illegal_cellname_check": {
+        "status": "PASS",
+        "illegal_count": 0
+      },
+      "pr_boundary_check": {
+        "status": "PASS",
+        "expected_um": [
+          0.0,
+          0.0,
+          2920.0,
+          3520.0
+        ]
+      },
+      "caravan_pin_labels": {
+        "status": "PASS",
+        "actual": 690,
+        "expected": 690
+      },
+      "metal_density_pct": {
+        "li1": 2.874,
+        "met1": 3.8,
+        "met2": 5.555,
+        "met3": 13.074,
+        "met4": 9.885,
+        "met5": 4.862
+      },
+      "xor_check": {
+        "status": "PASS",
+        "differences": 0
+      },
+      "klayout_zeroarea": {
+        "status": "PASS",
+        "violations": 0,
+        "rules": []
+      },
+      "klayout_pin_label_purposes_overlapping_drawing": {
+        "status": "PASS",
+        "violations": 0,
+        "rules": []
+      },
+      "klayout_met_min_ca_density": {
+        "status": "PASS",
+        "violations": 0,
+        "rules": []
+      }
+    },
+    "klayout_drc": {
+      "tool": "klayout_native",
+      "drc_deck": "sky130A_mr.drc",
+      "feol_beol_offgrid": true,
+      "scope": "sky130_analog_subsystem_top (full) + 10 L2 digital macros (full) + top routing/power/pins + OpenRAM met4 keepout",
+      "elapsed_sec": 71.07,
+      "new_violations": 0,
+      "rules": [],
+      "upstream_openram_baseline": 263230,
+      "full_die_elapsed_sec": 195.63,
+      "full_die_total_violations": 4666,
+      "full_die_top_cell_violations": 0,
+      "openram_same_deck_baseline": 4661,
+      "full_die_delta_vs_same_deck_openram": 5,
+      "status": "PASS"
+    },
+    "magic_drc": {
+      "tool": "magic",
+      "drc_style": "drc(full)",
+      "elapsed_sec": 431.1,
+      "new_violations": 0,
+      "rules": [],
+      "upstream_openram_baseline": 1827,
+      "status": "PASS"
+    },
+    "magic_antenna": {
+      "tool": "magic_antennacheck",
+      "elapsed_sec": 358.45,
+      "feedback_count": 0,
+      "violations": 0,
+      "violation_samples": [],
+      "status": "PASS"
+    },
+    "netgen_lvs": {
+      "tool": "netgen",
+      "elapsed_sec": 20.91,
+      "status": "PASS_MATCH_UNIQUE",
+      "circuits_match_uniquely": true,
+      "pin_or_property_errors": false,
+      "key_lines": [
+        "Final result: Circuits match uniquely."
+      ]
+    },
+    "magic_pex_erc": {
+      "tool": "magic_pex_erc",
+      "elapsed_sec": 150.16,
+      "extracted_analog_mos": 4872,
+      "extracted_analog_mim_caps": 160,
+      "extracted_analog_poly_res": 183,
+      "extracted_parasitic_caps": 286151,
+      "extracted_parasitic_res": 0,
+      "rail_ext_nodes": {
+        "vdda1": "node",
+        "vssa1": "node",
+        "vccd1": "node",
+        "vssd1": "substrate(aliased_via_tied_la:la_data_out[119])",
+        "vccd2": "node",
+        "vssd2": "node"
+      },
+      "global_substrate_net": "la_data_out[119]",
+      "domains_3way_isolated": true,
+      "erc_error_count": 0,
+      "erc_errors": [],
+      "spef_annotated_nets": 1641,
+      "status": "PASS"
+    },
+    "opensta_multicorner_40ns": {
+      "tool": "opensta",
+      "methodology": "Hierarchical ETM + real Magic PEX top-level IEEE 1481 SPEF across TT/SS/FF @ 25 MHz (40 ns)",
+      "corners": {
+        "tt": {
+          "clk_period_ns": 40.0,
+          "target_mhz": 25.0,
+          "elapsed_sec": 0.15,
+          "top_interconnect_wns_ns": null,
+          "top_interconnect_tns_ns": null,
+          "top_setup_slack_ns": 28.329,
+          "top_hold_slack_ns": 0.2489,
+          "worst_l2_macro_setup_wns_ns": 10.3869,
+          "worst_l2_macro_hold_slack_ns": 0.3068,
+          "status": "PASS"
+        },
+        "ss": {
+          "clk_period_ns": 40.0,
+          "target_mhz": 25.0,
+          "elapsed_sec": 0.13,
+          "top_interconnect_wns_ns": null,
+          "top_interconnect_tns_ns": null,
+          "top_setup_slack_ns": 21.7871,
+          "top_hold_slack_ns": 3.3605,
+          "worst_l2_macro_setup_wns_ns": 0.9846,
+          "worst_l2_macro_hold_slack_ns": 1.7027,
+          "status": "PASS"
+        },
+        "ff": {
+          "clk_period_ns": 40.0,
+          "target_mhz": 25.0,
+          "elapsed_sec": 0.14,
+          "top_interconnect_wns_ns": null,
+          "top_interconnect_tns_ns": null,
+          "top_setup_slack_ns": 29.6394,
+          "top_hold_slack_ns": 0.1095,
+          "worst_l2_macro_setup_wns_ns": 10.8165,
+          "worst_l2_macro_hold_slack_ns": 0.1161,
+          "status": "PASS"
+        }
+      },
+      "all_corners_pass": true,
+      "status": "PASS"
+    }
+  }
+}

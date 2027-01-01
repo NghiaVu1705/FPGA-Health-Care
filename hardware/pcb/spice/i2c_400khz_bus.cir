@@ -1,0 +1,64 @@
+* I2C 400 kHz Fast-Mode Bus Rise-Time & V_OL Verification
+* Devices on Bo 2 3.3V I2C bus (D25 SDA / L18 SCL):
+*   - Tang Mega 138K Pro FPGA pin (C_io ~ 6 pF)
+*   - MAX30102EFD+T (0x57, C_in ~ 5 pF)
+*   - TMP117AIDRVR (0x49, C_in ~ 5 pF)
+*   - TCA9534PWR (0x20, C_in ~ 7 pF)
+*   - ADS1115 fallback header (0x48, C_in ~ 10 pF)
+*   - Qwiic / STEMMA QT spare cable (worst-case 200 mm ~ 25 pF)
+*   - PCB traces (~ 12 pF)
+* Total estimated C_bus: ~70 pF typical, ~100 pF worst-case with external Qwiic cable.
+*
+* Compares Rp = 4.7 kOhm (C23162 Basic) vs Rp = 2.2 kOhm (C4190 Basic)
+* I2C Fast-Mode (400 kHz) limits:
+*   - Rise time t_r (0.3*VDD to 0.7*VDD = 0.99V to 2.31V) <= 300 ns
+*   - Low-level output voltage V_OL <= 0.4 V at I_OL = 3 mA (R_on <= 133 ohm)
+
+.title I2C 400 kHz Bus Pull-Up Transient Analysis
+
+.param VDD=3.3
+
+* Case A: Rp = 4.7 kOhm, C_bus = 70 pF (typical onboard + short cable)
+V_dd_a vdd_a 0 DC {VDD}
+R_p_a  vdd_a sda_4k7_70p 4.7k
+C_b_a  sda_4k7_70p 0 70p
+S_a    sda_4k7_70p 0 ctrl 0 SW_OD
+
+* Case B: Rp = 4.7 kOhm, C_bus = 100 pF (worst-case with Qwiic cable)
+V_dd_b vdd_b 0 DC {VDD}
+R_p_b  vdd_b sda_4k7_100p 4.7k
+C_b_b  sda_4k7_100p 0 100p
+S_b    sda_4k7_100p 0 ctrl 0 SW_OD
+
+* Case C: Rp = 2.2 kOhm, C_bus = 70 pF (recommended Fast-Mode Basic C4190)
+V_dd_c vdd_c 0 DC {VDD}
+R_p_c  vdd_c sda_2k2_70p 2.2k
+C_b_c  sda_2k2_70p 0 70p
+S_c    sda_2k2_70p 0 ctrl 0 SW_OD
+
+* Case D: Rp = 2.2 kOhm, C_bus = 100 pF (worst-case with Qwiic cable)
+V_dd_d vdd_d 0 DC {VDD}
+R_p_d  vdd_d sda_2k2_100p 2.2k
+C_b_d  sda_2k2_100p 0 100p
+S_d    sda_2k2_100p 0 ctrl 0 SW_OD
+
+* Open-drain driver model: R_on = 50 ohm (typical 3 mA @ 0.15 V, worst-case <= 133 ohm)
+.model SW_OD SW(Vt=1.5 Vh=0.1 Ron=50 Roff=10Meg)
+
+* 400 kHz square wave (period = 2.5 us, 50% duty)
+V_ctrl ctrl 0 PULSE(5 0 0.2u 10n 10n 1.25u 2.5u)
+
+.control
+  tran 1n 5u
+  meas tran tr_4k7_70p  TRIG v(sda_4k7_70p)  VAL=0.99 RISE=1 TARG v(sda_4k7_70p)  VAL=2.31 RISE=1
+  meas tran vol_4k7_70p FIND v(sda_4k7_70p)  AT=2.4u
+  meas tran tr_4k7_100p TRIG v(sda_4k7_100p) VAL=0.99 RISE=1 TARG v(sda_4k7_100p) VAL=2.31 RISE=1
+  meas tran vol_4k7_100p FIND v(sda_4k7_100p) AT=2.4u
+  meas tran tr_2k2_70p  TRIG v(sda_2k2_70p)  VAL=0.99 RISE=1 TARG v(sda_2k2_70p)  VAL=2.31 RISE=1
+  meas tran vol_2k2_70p FIND v(sda_2k2_70p)  AT=2.4u
+  meas tran tr_2k2_100p TRIG v(sda_2k2_100p) VAL=0.99 RISE=1 TARG v(sda_2k2_100p) VAL=2.31 RISE=1
+  meas tran vol_2k2_100p FIND v(sda_2k2_100p) AT=2.4u
+  print tr_4k7_70p vol_4k7_70p tr_4k7_100p vol_4k7_100p tr_2k2_70p vol_2k2_70p tr_2k2_100p vol_2k2_100p
+.endc
+
+.end

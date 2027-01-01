@@ -1,0 +1,276 @@
+{
+  "schema_version": "1.0",
+  "cell_name": "sky130_afe_ota_macro",
+  "provenance": "100% hand-crafted explicit coordinate SKY130A analog macro (zero auto-layout, real BSIM4/MiM/poly-R silicon geometry)",
+  "simulation_disclaimer": "Pre-silicon layout verification and SPICE simulation ONLY (not physical silicon measurement). NEVER connect uncertified circuits or electrodes to a human subject.",
+  "gds_repo_path": "asic/layout/gds/sky130_afe_ota_macro.gds",
+  "ref_spice_repo_path": "asic/layout/l1_analog/sky130_afe_ota_macro_ref.sp",
+  "build_script_repo_path": "asic/layout/l1_analog/build_afe_ota_macro.py",
+  "verify_script_repo_path": "asic/layout/l1_analog/verify_l1_analog.py",
+  "bbox_um": [
+    0.5,
+    1.0,
+    239.5,
+    267.0
+  ],
+  "width_um": 239.0,
+  "height_um": 266.0,
+  "area_um2": 63574.0,
+  "pins": [
+    {
+      "name": "VOUT",
+      "layer": "m3",
+      "bbox_um": [
+        236.5,
+        53.4,
+        239.5,
+        56.6
+      ],
+      "center_um": [
+        238.0,
+        55.0
+      ],
+      "direction": "output",
+      "use": "signal"
+    },
+    {
+      "name": "IBIAS",
+      "layer": "m3",
+      "bbox_um": [
+        236.5,
+        201.6,
+        239.5,
+        203.6
+      ],
+      "center_um": [
+        238.0,
+        202.6
+      ],
+      "direction": "input",
+      "use": "signal"
+    },
+    {
+      "name": "VINN",
+      "layer": "m3",
+      "bbox_um": [
+        0.5,
+        161.0,
+        3.5,
+        163.0
+      ],
+      "center_um": [
+        2.0,
+        162.0
+      ],
+      "direction": "input",
+      "use": "signal"
+    },
+    {
+      "name": "VINP",
+      "layer": "m3",
+      "bbox_um": [
+        0.5,
+        171.0,
+        3.5,
+        173.0
+      ],
+      "center_um": [
+        2.0,
+        172.0
+      ],
+      "direction": "input",
+      "use": "signal"
+    },
+    {
+      "name": "BYP_ENB",
+      "layer": "m3",
+      "bbox_um": [
+        0.5,
+        110.5,
+        3.5,
+        112.5
+      ],
+      "center_um": [
+        2.0,
+        111.5
+      ],
+      "direction": "input",
+      "use": "signal"
+    },
+    {
+      "name": "BYP_IN",
+      "layer": "m3",
+      "bbox_um": [
+        0.5,
+        51.8,
+        3.5,
+        53.8
+      ],
+      "center_um": [
+        2.0,
+        52.8
+      ],
+      "direction": "inout",
+      "use": "signal"
+    },
+    {
+      "name": "BYP_OUT",
+      "layer": "m3",
+      "bbox_um": [
+        0.5,
+        47.5,
+        3.5,
+        49.5
+      ],
+      "center_um": [
+        2.0,
+        48.5
+      ],
+      "direction": "inout",
+      "use": "signal"
+    },
+    {
+      "name": "BYP_EN",
+      "layer": "m3",
+      "bbox_um": [
+        0.5,
+        43.0,
+        3.5,
+        45.0
+      ],
+      "center_um": [
+        2.0,
+        44.0
+      ],
+      "direction": "input",
+      "use": "signal"
+    },
+    {
+      "name": "AVDD",
+      "layer": "m4",
+      "bbox_um": [
+        20.0,
+        259.0,
+        220.0,
+        263.0
+      ],
+      "center_um": [
+        120.0,
+        261.0
+      ],
+      "direction": "inout",
+      "use": "power"
+    },
+    {
+      "name": "AVSS",
+      "layer": "m4",
+      "bbox_um": [
+        20.0,
+        5.0,
+        220.0,
+        9.0
+      ],
+      "center_um": [
+        120.0,
+        7.0
+      ],
+      "direction": "inout",
+      "use": "ground"
+    }
+  ],
+  "architecture": {
+    "diff_pair": "Quad-row 2D common-centroid PMOS Xm1/Xm2 (4 rows x 16 fingers/side x W=20u, L=2u = 1280u/side) in dedicated isolated tail N-well + 8 dummies",
+    "nmos_mirror": "Interdigitated common-centroid Xm3/Xm4 (D|33444433|D, W=16u, L=6u/side) + 2 dummies in isolated AVSS P-well",
+    "pmos_bias_load": "Interdigitated Xmbp0 (8x20u/2u) + Xm7 (24x20u/2u) + 2 dummies; tail source Xm5 (24x20u/3u) + 2 dummies in AVDD N-well",
+    "stage2_nmos": "Xm6 (6x12u/2u = 72u/2u) + 2 dummies in isolated AVSS P-well",
+    "miller_cap": "16 parallel sky130_fd_pr__cap_mim_m3_1 (4x4 array of 19.2x19.2 um, ~12.03 pF)",
+    "miller_res": "sky130_fd_pr__res_high_po_1p41 (w=1.41u, l_drawn=10.90u -> l_ext=11.06u, ~2.80 kOhm)",
+    "bypass_switch": "CMOS TG Xsw_n (4x5u/0.5u) + Xsw_p (8x5u/0.5u)",
+    "isolation": "Solid deep N-well (dnwell) isolated AVSS P-well + inner P+ AVSS guard ring + outer AVDD N-well perimeter guard ring"
+  },
+  "verification": {
+    "all_gates_pass": true,
+    "gate1_magic_drc": {
+      "style": "drc(full)",
+      "total_violations": 0,
+      "status": "PASS"
+    },
+    "gate2_klayout_drc": {
+      "deck": "sky130A_mr.drc",
+      "total_violations": 0,
+      "status": "PASS"
+    },
+    "gate3_netgen_lvs": {
+      "setup": "sky130A_setup.tcl",
+      "circuits_match_uniquely": true,
+      "property_errors": false,
+      "pin_mismatch": false,
+      "device_summary": {
+        "sky130_fd_pr__pfet_01v8": "(204->8)",
+        "sky130_fd_pr__cap_mim_m3_1": "(16->1)",
+        "sky130_fd_pr__nfet_01v8": "(22->5)",
+        "sky130_fd_pr__res_high_po_1p41": "(1)"
+      },
+      "status": "PASS"
+    },
+    "gate4_magic_pex_erc": {
+      "cthresh_ff": 0.01,
+      "rthresh_ohm": 10.0,
+      "extracted_devices": 243,
+      "parasitic_capacitors": 6332,
+      "parasitic_resistors": 10709,
+      "avss_isolated_pwell": true,
+      "avdd_avss_short": false,
+      "erc_error_count": 0,
+      "status": "PASS"
+    },
+    "gate5_ngspice_pre_vs_post": {
+      "tool": "ngspice",
+      "corner": "tt",
+      "supply_v": 1.8,
+      "cload_pf": 5.0,
+      "pre_layout": {
+        "aol_dc_db": 95.205,
+        "ugbw_mhz": 2.1021,
+        "phase_margin_deg": 75.08,
+        "cmrr_50hz_db": 83.95,
+        "cmrr_60hz_db": 83.95,
+        "psrr_50hz_db": 99.4,
+        "psrr_60hz_db": 99.4,
+        "noise_0p5_150hz_uvrms": 4.936,
+        "power_uw": 104.51,
+        "step_100mv_settle_1pct_us": 0.157,
+        "step_overshoot_pct": 4.7,
+        "bypass_tg_ron_ohm": 962.14,
+        "bypass_tg_off_iso_100hz_db": 275.36,
+        "bypass_tg_off_iso_1khz_db": 255.36
+      },
+      "post_layout_pex": {
+        "aol_dc_db": 95.227,
+        "ugbw_mhz": 1.993,
+        "phase_margin_deg": 71.27,
+        "cmrr_50hz_db": 83.64,
+        "cmrr_60hz_db": 83.64,
+        "psrr_50hz_db": 97.96,
+        "psrr_60hz_db": 97.95,
+        "noise_0p5_150hz_uvrms": 4.922,
+        "power_uw": 104.76,
+        "step_100mv_settle_1pct_us": 0.176,
+        "step_overshoot_pct": 7.95,
+        "bypass_tg_ron_ohm": 1025.52,
+        "bypass_tg_off_iso_100hz_db": 140.25,
+        "bypass_tg_off_iso_1khz_db": 120.25
+      },
+      "checks": {
+        "post_aol_ge_70db": true,
+        "post_pm_ge_60deg": true,
+        "post_cmrr50_ge_80db": true,
+        "post_psrr50_ge_70db": true,
+        "post_noise_le_10uvrms": true,
+        "post_byp_ron_le_1500ohm": true,
+        "post_byp_off_iso_ge_50db": true
+      },
+      "status": "PASS"
+    }
+  }
+}

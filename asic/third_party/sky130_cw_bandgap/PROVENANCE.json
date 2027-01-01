@@ -1,0 +1,75 @@
+{
+  "ip_name": "sky130_cw_bandgap",
+  "upstream_repo": "https://github.com/efabless/sky130_cw_ip",
+  "commit_sha": "9f21b1c5f3ec63a3006bba63fbe757b25f3bd55b",
+  "license": "Apache-2.0",
+  "pdk": "sky130A",
+  "top_cell": "bandgap",
+  "voltage_domain": "1.8V (vdd/vss)",
+  "bbox_um": [
+    0.0,
+    0.0,
+    210.24,
+    74.125
+  ],
+  "pins": [
+    "vdd",
+    "vss",
+    "vbg",
+    "bias",
+    "trim[0]",
+    "trim[1]",
+    "trim[2]",
+    "trim[3]",
+    "trim[4]",
+    "trim[5]",
+    "trim[6]",
+    "trim[7]",
+    "trim[8]",
+    "trim[9]",
+    "trim[10]",
+    "trim[11]",
+    "trim[12]",
+    "trim[13]",
+    "trim[14]",
+    "trim[15]"
+  ],
+  "extraction_note": "Extracted standalone cell `bandgap` from sky130_cw_ip/gds/design.gds.gz using klayout.db without modifying any geometry.",
+  "verification": {
+    "magic_drc_full": 0,
+    "klayout_sky130A_mr_drc_20240818": 0,
+    "magic_antennacheck": 0,
+    "netgen_lvs": "Circuits match uniquely.",
+    "ngspice_tt_27c_1v8": {
+      "vbg_v": 1.204706,
+      "idd_ua": 2.60035,
+      "power_uw": 4.6806,
+      "temp_range_c": [
+        -40,
+        85
+      ],
+      "vbg_min_v": 1.197588,
+      "vbg_max_v": 1.205227,
+      "tc_ppm_per_c": 50.73,
+      "bias_condition": "Vbias=1.2V, trim[8]=1.8V (others 0V), untrimmed mid-code"
+    }
+  },
+  "files": {
+    "LICENSE": {
+      "size_bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "gds/bandgap.gds": {
+      "size_bytes": 606476,
+      "sha256": "586a114df31880e0955c9a860a7b7f4b6654905c66f4e5fefcc805630315b86e"
+    },
+    "netlist/layout/bandgap.lay.spice": {
+      "size_bytes": 30749,
+      "sha256": "35364fcbd3884520b04afcc3e1be63ea034a39d71cd3264e6ab8f78064ab6b66"
+    },
+    "netlist/schematic/bandgap.sch.spice": {
+      "size_bytes": 19243,
+      "sha256": "7b67d7aecbcb37d9b3cb4e278248925a2c4a4fa481f56eabdc9eef2be6b1c2d7"
+    }
+  }
+}

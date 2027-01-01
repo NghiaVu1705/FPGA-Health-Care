@@ -1,0 +1,169 @@
+{
+  "spec_version": "1.0.0",
+  "policy": "HUMAN_MANUAL_ONLY_NO_AUTO_LAYOUT",
+  "auto_layout_permitted": false,
+  "pdk": {
+    "name": "sky130A",
+    "node": "130nm CMOS",
+    "stdcell_library": "sky130_fd_sc_hd",
+    "nominal_supply_v": 1.8,
+    "manufacturing_grid_um": 0.005,
+    "supply_nets": {
+      "power": "VPWR",
+      "ground": "VGND"
+    }
+  },
+  "trial_block": {
+    "block_name": "manual_trial_wb_wdt_wrapper",
+    "included_modules": [
+      "wishbone_apb_bridge",
+      "watchdog_timer"
+    ],
+    "selection_rationale": "Representative mixed control/register/datapath wrapper combining Wishbone B4 classic slave-to-APB3 master handshake, timeout counter, lockable WDT down-counter, magic-key comparator, and synchronous reset logic before scaling manual layout to full peripheral subsystem.",
+    "target_stdcell_count": {
+      "nominal": 500,
+      "min_acceptable": 425,
+      "max_acceptable": 575,
+      "provenance": "ENGINEERING_ESTIMATE",
+      "note": "Cross-check exact post-synthesis cell count against Yosys stat -liberty output from asic-digital package before starting manual floorplanning."
+    },
+    "estimated_die_box_um": {
+      "width_um": 140.0,
+      "height_um": 120.0,
+      "area_um2": 16800.0,
+      "target_core_utilization_pct": "35-45%",
+      "provenance": "ENGINEERING_ESTIMATE",
+      "note": "Deliberately conservative utilization to leave manual routing tracks, tapcell columns, shielding, and clock spine channels."
+    }
+  },
+  "metal_layer_allocation": [
+    {
+      "layer": "li1",
+      "preferred_direction": "local_only",
+      "min_width_um": 0.17,
+      "min_spacing_um": 0.17,
+      "role": "Intra-cell and short abutment local interconnect only; no long bus runs."
+    },
+    {
+      "layer": "met1",
+      "preferred_direction": "horizontal",
+      "min_width_um": 0.14,
+      "min_spacing_um": 0.14,
+      "role": "Standard-cell VPWR/VGND follow-pin rails (width 0.48 um) and short horizontal pin escapes."
+    },
+    {
+      "layer": "met2",
+      "preferred_direction": "vertical",
+      "min_width_um": 0.14,
+      "min_spacing_um": 0.14,
+      "role": "Local vertical signal routing, clock branch stubs, register-bank interconnects."
+    },
+    {
+      "layer": "met3",
+      "preferred_direction": "horizontal",
+      "min_width_um": 0.30,
+      "min_spacing_um": 0.30,
+      "role": "Block-level horizontal buses (wb_adr/wb_dat/pwdata/prdata) and clock spine feeders."
+    },
+    {
+      "layer": "met4",
+      "preferred_direction": "vertical",
+      "min_width_um": 0.30,
+      "min_spacing_um": 0.30,
+      "role": "Vertical PDN straps (VPWR/VGND) and top-level port trunks; optional clock H-tree trunk shielded by VGND."
+    },
+    {
+      "layer": "met5",
+      "preferred_direction": "horizontal",
+      "min_width_um": 1.60,
+      "min_spacing_um": 1.60,
+      "role": "Macro-level horizontal PDN ring/straps feeding met4 via double/quad via4 arrays."
+    }
+  ],
+  "clock_tree_rules": {
+    "topology": "manual_balanced_h_tree_with_central_spine",
+    "clock_net": "wb_clk_i",
+    "primary_period_ns": 40.0,
+    "primary_freq_mhz": 25.0,
+    "sensitivity_period_ns": 20.0,
+    "sensitivity_freq_mhz": 50.0,
+    "preferred_buffer_cells": [
+      "sky130_fd_sc_hd__clkbuf_2",
+      "sky130_fd_sc_hd__clkbuf_4",
+      "sky130_fd_sc_hd__clkbuf_8"
+    ],
+    "max_fanout_per_leaf_buf": 16,
+    "max_target_skew_ps": 250,
+    "max_target_slew_ps": 400,
+    "routing_layer_policy": "Route trunk on met3/met4 with double spacing (2x min spacing) and parallel VGND shield lines along segments > 40 um.",
+    "symmetry_requirement": "Match Manhattan wirelength and via count across left/right and upper/lower H-tree branches within +/- 10 um."
+  },
+  "power_grid_rules": {
+    "stdcell_rail_layer": "met1",
+    "stdcell_rail_width_um": 0.48,
+    "vertical_strap_layer": "met4",
+    "vertical_strap_width_um": 1.6,
+    "vertical_strap_pitch_um": 35.0,
+    "horizontal_strap_layer": "met5",
+    "horizontal_strap_width_um": 1.6,
+    "horizontal_strap_pitch_um": 40.0,
+    "outer_ring_layers": ["met4", "met5"],
+    "outer_ring_width_um": 2.4,
+    "via_stack_policy": "Minimum 2x2 via arrays at every met4-met5 intersection and redundant via1/via2/via3 stacks down to met1 rails.",
+    "tapcell_well_tie_rules": {
+      "cell": "sky130_fd_sc_hd__tapvpwrvgnd_1",
+      "max_distance_to_any_fet_um": 15.0,
+      "placement_pattern": "Staggered vertical columns every <= 28.0 um horizontally, abutting every stdcell row plus perimeter tap rings.",
+      "decap_filler_cells": [
+        "sky130_fd_sc_hd__decap_4",
+        "sky130_fd_sc_hd__decap_8",
+        "sky130_fd_sc_hd__fill_1",
+        "sky130_fd_sc_hd__fill_2"
+      ]
+    }
+  },
+  "macro_boundary_keepouts": {
+    "pin_edge_margin_um": 2.0,
+    "routing_halo_um": 4.0,
+    "nwell_clearance_to_boundary_um": 1.2,
+    "analog_moat_keepout_if_adjacent_um": 20.0,
+    "obs_obstruction_policy": "Export clean LEF/MAG obstruction boundaries over met1-met3 internal logic and declare top-level pins on met2/met3/met4 aligned to routing tracks."
+  },
+  "signoff_gates": [
+    {
+      "gate_id": "G1_MAGIC_DRC",
+      "tool": "magic",
+      "script": "asic/manual_layout/run_drc.sh --tool magic --magic-style full",
+      "rule_coverage": "FEOL + BEOL + well/tap latch-up rules (drc(full))",
+      "pass_criterion": "total_violations == 0"
+    },
+    {
+      "gate_id": "G2_KLAYOUT_DRC",
+      "tool": "klayout_native",
+      "script": "asic/manual_layout/run_drc.sh --tool klayout",
+      "rule_coverage": "sky130A_mr.drc (BEOL + OFFGRID; FEOL verified by G1_MAGIC_DRC)",
+      "pass_criterion": "total_violations == 0"
+    },
+    {
+      "gate_id": "G3_NETGEN_LVS",
+      "tool": "netgen",
+      "script": "asic/manual_layout/run_lvs.sh",
+      "rule_coverage": "Extracted SPICE vs golden schematic SPICE/Verilog using sky130A_setup.tcl",
+      "pass_criterion": "status == PASS_MATCH_UNIQUE and pin_or_property_warning == false"
+    },
+    {
+      "gate_id": "G4_MAGIC_PEX_ERC",
+      "tool": "magic_pex_erc",
+      "script": "asic/manual_layout/run_pex_erc.sh --cthresh 0.01 --rthresh 10",
+      "rule_coverage": "R+C parasitic extraction + VPWR/VGND short check + bulk/well tie sanity",
+      "pass_criterion": "status == PASS and pwr_gnd_short == false and erc_errors == []"
+    },
+    {
+      "gate_id": "G5_PEX_BACKANNOTATED_STA",
+      "tool": "opensta",
+      "script": "external OpenSTA run using extracted SPEF/SPICE parasitics (outside manual_layout scripts)",
+      "rule_coverage": "Setup/hold corners TT/SS/FF at 25 MHz (40 ns) primary and 50 MHz (20 ns) sensitivity",
+      "pass_criterion": "WNS >= 0.0 ns and TNS == 0.0 ns on primary 25 MHz constraint; sensitivity slack recorded"
+    }
+  ]
+}
